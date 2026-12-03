@@ -10,11 +10,11 @@ const EXPECTED_LAYERS: Array[String] = ["wall", "player", "enemy", "bullet", "mi
 func _ready() -> void:
 	var lines: PackedStringArray = PackedStringArray()
 	lines.append(_check("TILE_SIZE = 32", Constants.TILE_SIZE == 32))
-	lines.append(_check("STAGE_COLS = 22", Constants.STAGE_COLS == 22))
-	lines.append(_check("STAGE_ROWS = 16", Constants.STAGE_ROWS == 16))
+	lines.append(_check("STAGE_COLS = 26", Constants.STAGE_COLS == 26))
+	lines.append(_check("STAGE_ROWS = 18", Constants.STAGE_ROWS == 18))
 	var width: int = ProjectSettings.get_setting("display/window/size/viewport_width")
 	var height: int = ProjectSettings.get_setting("display/window/size/viewport_height")
-	lines.append(_check("画面サイズ 704x512", width == 704 and height == 512))
+	lines.append(_check("画面サイズ 832x576", width == 832 and height == 576))
 	for index: int in EXPECTED_LAYERS.size():
 		var setting: String = "layer_names/2d_physics/layer_%d" % (index + 1)
 		var layer_name: String = ProjectSettings.get_setting(setting, "")

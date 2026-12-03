@@ -3,8 +3,8 @@ extends RefCounted
 ## ゲーム全体で使う定数。
 
 const TILE_SIZE: int = 32
-const STAGE_COLS: int = 22
-const STAGE_ROWS: int = 16
+const STAGE_COLS: int = 26
+const STAGE_ROWS: int = 18
 
 # 2D物理レイヤー（ビットマスク）。project.godot の [layer_names] と同じ並び。
 # AGENTS.md が無いための仮の割り当て。番号を変えるときはここと project.godot だけを直す。

@@ -17,10 +17,10 @@ config/icon="res://icon.svg"
 
 [display]
 
-window/size/viewport_width=704
-window/size/viewport_height=512
-window/size/window_width_override=1056
-window/size/window_height_override=768
+window/size/viewport_width=832
+window/size/viewport_height=576
+window/size/window_width_override=1248
+window/size/window_height_override=864
 window/stretch/mode="canvas_items"
 window/stretch/aspect="keep"
 
