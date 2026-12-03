@@ -1,6 +1,6 @@
 extends Node2D
 ## 段階7の確認用: 面を選んで、自機と敵を置く（クリアやミスの処理はまだ無い）。
-## 1 / 2 / 3 キーで面を選び、R キーで同じ面をやり直す。
+## 1 / 2 / 3 / 4 キーで面を選び、R キーで同じ面をやり直す。
 
 var _world: World = null
 var _stage_number: int = 1
@@ -23,7 +23,7 @@ func _process(_delta: float) -> void:
 	for enemy: Enemy in _world.get_enemies():
 		states.append(enemy.get_state_name())
 	var player_text: String = "生存" if is_instance_valid(_world.player) else "撃破"
-	_label.text = "段階7 STAGE %d  自機 %s  敵 %d [%s]   [1][2][3] 面  [R] やり直し" % [
+	_label.text = "段階7 STAGE %d  自機 %s  敵 %d [%s]   [1][2][3][4] 面  [R] やり直し" % [
 			_stage_number, player_text, _world.enemies_left, ", ".join(states)]
 
 
@@ -38,6 +38,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_start_stage(2)
 		KEY_3:
 			_start_stage(3)
+		KEY_4:
+			_start_stage(4)
 		KEY_R:
 			_start_stage(_stage_number)
 

@@ -1,6 +1,6 @@
 extends Node2D
 ## 段階2の確認用: ステージを読み込んで壁を表示する。
-## 1 / 2 / 3 キーで面を切り替え、E キーでわざと壊れたデータを読ませる。
+## 1 / 2 / 3 / 4 キーで面を切り替え、E キーでわざと壊れたデータを読ませる。
 
 const STAGE_SCENE: PackedScene = preload("res://scenes/stage.tscn")
 const BROKEN_STAGE_TEXT: String = "######\n#.P..#\n######"
@@ -33,6 +33,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_show_stage(2)
 		KEY_3:
 			_show_stage(3)
+		KEY_4:
+			_show_stage(4)
 		KEY_E:
 			var broken: StageData = StageLoader.parse(BROKEN_STAGE_TEXT, "壊れたテストデータ")
 			_label.text = "壊れたデータ: %s" % ("読み込まなかった (OK)" if broken == null else "読み込んでしまった (NG)")
@@ -51,7 +53,7 @@ func _show_stage(stage_number: int) -> void:
 		_add_marker("g", cell)
 	for cell: Vector2i in data.brown_cells:
 		_add_marker("b", cell)
-	_label.text = "STAGE %d   壁 %d マス / 灰 %d / 茶 %d   [1][2][3] 切り替え  [E] 壊れたデータ" % [
+	_label.text = "STAGE %d   壁 %d マス / 灰 %d / 茶 %d   [1][2][3][4] 切り替え  [E] 壊れたデータ" % [
 			stage_number, data.wall_cells.size(), data.gray_cells.size(), data.brown_cells.size()]
 	print(_label.text)
 

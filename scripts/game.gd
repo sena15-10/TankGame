@@ -10,7 +10,7 @@ enum Phase {
 	ALL_CLEAR,
 }
 
-const STAGE_COUNT: int = 3
+const STAGE_COUNT: int = 4
 const START_LIVES: int = 3
 const INTRO_SECONDS: float = 2.0
 const CLEAR_SECONDS: float = 2.0
