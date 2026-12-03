@@ -4,6 +4,7 @@ extends RefCounted
 ## 形式が正しくないときは push_error でエラーを出し、null を返す。
 
 const SYMBOL_WALL: String = "#"
+const SYMBOL_BREAKABLE_WALL: String = "x"
 const SYMBOL_FLOOR: String = "."
 const SYMBOL_PLAYER: String = "P"
 const SYMBOL_GRAY: String = "g"
@@ -54,6 +55,8 @@ static func parse(text: String, source_name: String) -> StageData:
 			match symbol:
 				SYMBOL_WALL:
 					data.wall_cells.append(cell)
+				SYMBOL_BREAKABLE_WALL:
+					data.breakable_cells.append(cell)
 				SYMBOL_FLOOR:
 					pass
 				SYMBOL_PLAYER:

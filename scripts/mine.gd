@@ -5,7 +5,7 @@ extends StaticBody2D
 ## ・弾が当たった
 ## ・置いてから ARM_SECONDS たった後に、戦車が TRIGGER_RADIUS 以内に近づいた
 ## 爆風は BLAST_RADIUS の円で、かかった戦車（置いた本人もふくむ）を撃破し、
-## 弾を消し、ほかの地雷を誘爆させる。壁では防げない。
+## 弾を消し、ほかの地雷を誘爆させ、壊れる壁を壊す。壁では防げない。
 
 ## 置いてから自動で爆発するまでの時間（秒）。
 const FUSE_SECONDS: float = 10.0
@@ -18,7 +18,7 @@ const RADIUS: float = 8.0
 const TRIGGER_RADIUS: float = 30.0
 ## 爆風の半径（1.5マス）。
 const BLAST_RADIUS: float = 48.0
-const MAX_BLAST_HITS: int = 32
+const MAX_BLAST_HITS: int = 64
 const BLINK_SECONDS: float = 0.5
 const WARNING_BLINK_SECONDS: float = 0.125
 const BODY_COLOR: Color = Color(0.95, 0.8, 0.15)
@@ -68,8 +68,9 @@ func explode() -> void:
 	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
 	query.shape = circle
 	query.transform = Transform2D(0.0, global_position)
+	# 壊れる壁は壁のレイヤーにあるので、壁もふくめて調べる（普通の壁は何もしない）。
 	query.collision_mask = (Constants.LAYER_PLAYER | Constants.LAYER_ENEMY
-			| Constants.LAYER_BULLET | Constants.LAYER_MINE)
+			| Constants.LAYER_BULLET | Constants.LAYER_MINE | Constants.LAYER_WALL)
 	query.exclude = [get_rid()]
 	var hits: Array[Dictionary] = get_world_2d().direct_space_state.intersect_shape(
 			query, MAX_BLAST_HITS)
@@ -81,6 +82,8 @@ func explode() -> void:
 			(collider as Bullet).queue_free()
 		elif collider is Mine:
 			(collider as Mine).explode()
+		elif collider is BreakableWall:
+			(collider as BreakableWall).destroy()
 	queue_free()
 
 

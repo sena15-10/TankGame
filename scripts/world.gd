@@ -12,6 +12,7 @@ const STAGE_SCENE: PackedScene = preload("res://scenes/stage.tscn")
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const ENEMY_GRAY_SCENE: PackedScene = preload("res://scenes/enemy_gray.tscn")
 const ENEMY_BROWN_SCENE: PackedScene = preload("res://scenes/enemy_brown.tscn")
+const BREAKABLE_WALL_SCENE: PackedScene = preload("res://scenes/breakable_wall.tscn")
 
 var player: Player = null
 var enemies_left: int = 0
@@ -22,6 +23,11 @@ func build(data: StageData) -> void:
 	var stage: Stage = STAGE_SCENE.instantiate() as Stage
 	add_child(stage)
 	stage.build(data)
+
+	for cell: Vector2i in data.breakable_cells:
+		var breakable_wall: BreakableWall = BREAKABLE_WALL_SCENE.instantiate() as BreakableWall
+		breakable_wall.position = StageData.cell_to_position(cell)
+		add_child(breakable_wall)
 
 	player = PLAYER_SCENE.instantiate() as Player
 	player.position = StageData.cell_to_position(data.player_cell)

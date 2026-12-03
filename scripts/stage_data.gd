@@ -3,6 +3,8 @@ extends RefCounted
 ## テキストから読み込んだ1面分のデータ。座標はマス単位（左上が 0,0）。
 
 var wall_cells: Array[Vector2i] = []
+## 壊れる壁（地雷の爆風で壊れる）のマス。
+var breakable_cells: Array[Vector2i] = []
 var player_cell: Vector2i = Vector2i.ZERO
 var gray_cells: Array[Vector2i] = []
 var brown_cells: Array[Vector2i] = []
