@@ -6,7 +6,7 @@ extends Tank
 func _ready() -> void:
 	super()
 	collision_layer = Constants.LAYER_PLAYER
-	collision_mask = Constants.LAYER_WALL | Constants.LAYER_ENEMY
+	collision_mask = Constants.LAYER_WALL | Constants.LAYER_ENEMY | Constants.LAYER_BULLET
 
 
 func _physics_process(delta: float) -> void:

@@ -2,17 +2,23 @@ class_name Tank
 extends CharacterBody2D
 ## 自機と敵に共通する戦車の土台。車体（Body）と砲台（Turret）は別々に回る。
 ## 戦車そのもの（このノード）は回さないので、当たり判定の形は向きで変わらない。
+## 弾が1発当たると撃破される。
+
+## 撃破されたときに出す。
+signal destroyed(tank: Tank)
 
 ## 車体が進む方向へ向き直る速さ（度/秒）。
 const BODY_TURN_SPEED_DEG: float = 720.0
 const TURRET_DARKEN: float = 0.25
 const BARREL_DARKEN: float = 0.45
 const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
+const EXPLOSION_SCENE: PackedScene = preload("res://scenes/explosion.tscn")
 
 @export var stats: TankStats
 
 var _live_bullets: int = 0
 var _fire_cooldown: float = 0.0
+var _is_destroyed: bool = false
 
 @onready var _body: Node2D = $Body
 @onready var _hull: Polygon2D = $Body/Hull
@@ -39,6 +45,13 @@ func move_tank(direction: Vector2, delta: float) -> void:
 		_body.rotation = rotate_toward(
 				_body.rotation, direction.angle(), deg_to_rad(BODY_TURN_SPEED_DEG) * delta)
 	move_and_slide()
+	# 自分から弾にぶつかった場合も撃破される（止まっているときは弾の側で判定する）。
+	for i: int in get_slide_collision_count():
+		var bullet: Bullet = get_slide_collision(i).get_collider() as Bullet
+		if bullet != null and not bullet.is_queued_for_deletion():
+			bullet.queue_free()
+			take_hit()
+			return
 
 
 ## 砲台を target_position（グローバル座標）の方向へすぐに向ける。
@@ -49,22 +62,44 @@ func aim_turret_at(target_position: Vector2) -> void:
 	_turret.global_rotation = to_target.angle()
 
 
+## 弾が当たったときに呼ぶ。爆発を出して消える。
+func take_hit() -> void:
+	if _is_destroyed:
+		return
+	_is_destroyed = true
+	var explosion: Explosion = EXPLOSION_SCENE.instantiate() as Explosion
+	explosion.position = position
+	get_parent().add_child(explosion)
+	destroyed.emit(self)
+	queue_free()
+
+
 ## 射撃の間隔を数える。毎フレーム（_physics_process から）呼ぶ。
 func update_fire_cooldown(delta: float) -> void:
 	_fire_cooldown = maxf(_fire_cooldown - delta, 0.0)
 
 
-## いま撃てるか（間隔・同時弾数・砲身の先が壁に埋まっていないか）。
+## いま撃てるか（撃破されていないか・間隔・同時弾数）。
 func can_fire() -> bool:
-	# 小数の誤差で1フレーム余分に待たないよう、ほぼ0なら撃てることにする。
-	if not is_zero_approx(_fire_cooldown) or _live_bullets >= stats.max_bullets:
+	if _is_destroyed or _live_bullets >= stats.max_bullets:
 		return false
-	return not _is_muzzle_blocked()
+	# 小数の誤差で1フレーム余分に待たないよう、ほぼ0なら撃てることにする。
+	return is_zero_approx(_fire_cooldown)
 
 
 ## 撃てるなら砲身の先端から弾を1発出す。撃てたら true。
 func try_fire() -> bool:
 	if not can_fire():
+		return false
+	var obstacle: Object = _find_muzzle_obstacle()
+	if obstacle is Tank:
+		# 砲身が相手に重なるほど近いときは、弾を出さずにその場で命中させる
+		# （相手の体の中に弾が出て、当たり判定がおかしくなるのを防ぐ）。
+		(obstacle as Tank).take_hit()
+		_fire_cooldown = stats.fire_interval
+		return true
+	if obstacle != null:
+		# 砲身の先が壁の中にあるときは撃てない（弾が壁の中に出てしまうため）。
 		return false
 	var bullet: Bullet = BULLET_SCENE.instantiate() as Bullet
 	bullet.setup(_muzzle.global_position, Vector2.from_angle(_turret.global_rotation))
@@ -75,15 +110,17 @@ func try_fire() -> bool:
 	return true
 
 
-## 戦車の中心から砲身の先（弾の半径ぶん先）までの間に壁があるか。
-## 壁に砲身を突っ込んだまま撃つと、弾が壁の中に出てしまうため。
-func _is_muzzle_blocked() -> bool:
-	var tip: Vector2 = _muzzle.global_position \
-			+ Vector2.from_angle(_turret.global_rotation) * Bullet.RADIUS
+## 戦車の中心から砲身の先（弾の半径ぶん先）までの間にある壁か、ほかの戦車を返す。
+## 何もなければ null。
+func _find_muzzle_obstacle() -> Object:
+	var tip: Vector2 = _muzzle.global_position 			+ Vector2.from_angle(_turret.global_rotation) * Bullet.RADIUS
+	var mask: int = Constants.LAYER_WALL | Constants.LAYER_PLAYER | Constants.LAYER_ENEMY
 	var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
-			global_position, tip, Constants.LAYER_WALL)
+			global_position, tip, mask, [get_rid()])
 	var hit: Dictionary = get_world_2d().direct_space_state.intersect_ray(query)
-	return not hit.is_empty()
+	if hit.is_empty():
+		return null
+	return hit["collider"] as Object
 
 
 func _on_bullet_removed() -> void:

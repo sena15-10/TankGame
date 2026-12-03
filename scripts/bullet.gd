@@ -1,6 +1,7 @@
 class_name Bullet
 extends CharacterBody2D
 ## 弾。まっすぐ飛び、壁で1回だけ反射し、2回目に壁に当たると消える。
+## 撃った本人をふくむすべての戦車に当たり、弾どうしが当たると両方消える。
 ## すり抜けを防ぐため、移動は move_and_collide() で行う。
 
 const SPEED: float = 192.0
@@ -29,7 +30,8 @@ func setup(start_position: Vector2, shoot_direction: Vector2) -> void:
 func _ready() -> void:
 	add_to_group(GROUP)
 	collision_layer = Constants.LAYER_BULLET
-	collision_mask = Constants.LAYER_WALL
+	collision_mask = (Constants.LAYER_WALL | Constants.LAYER_PLAYER
+			| Constants.LAYER_ENEMY | Constants.LAYER_BULLET)
 	var circle: CircleShape2D = CircleShape2D.new()
 	circle.radius = RADIUS
 	($CollisionShape2D as CollisionShape2D).shape = circle
@@ -41,6 +43,16 @@ func _physics_process(delta: float) -> void:
 		var collision: KinematicCollision2D = move_and_collide(motion)
 		if collision == null:
 			return
+		var collider: Object = collision.get_collider()
+		if collider is Tank:
+			(collider as Tank).take_hit()
+			queue_free()
+			return
+		if collider is Bullet:
+			(collider as Bullet).queue_free()
+			queue_free()
+			return
+		# ここから下は壁に当たった場合。
 		if _bounces_left <= 0:
 			queue_free()
 			return
