@@ -122,17 +122,30 @@ func try_fire() -> bool:
 	return true
 
 
-## 戦車の中心から砲身の先（弾の半径ぶん先）までの間にある壁か、ほかの戦車を返す。
-## 何もなければ null。
+## 弾を出すじゃまになる壁か、ほかの戦車を返す。何もなければ null。
+## 戦車の中心から砲身の先までの線の上と、弾を置く場所（砲身の先の円）の両方を調べる。
 func _find_muzzle_obstacle() -> Object:
-	var tip: Vector2 = _muzzle.global_position 			+ Vector2.from_angle(_turret.global_rotation) * Bullet.RADIUS
+	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
 	var mask: int = Constants.LAYER_WALL | Constants.LAYER_PLAYER | Constants.LAYER_ENEMY
-	var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
-			global_position, tip, mask, [get_rid()])
-	var hit: Dictionary = get_world_2d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
+	var muzzle_position: Vector2 = _muzzle.global_position
+
+	var ray_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
+			global_position, muzzle_position, mask, [get_rid()])
+	var ray_hit: Dictionary = space.intersect_ray(ray_query)
+	if not ray_hit.is_empty():
+		return ray_hit["collider"] as Object
+
+	var circle: CircleShape2D = CircleShape2D.new()
+	circle.radius = Bullet.RADIUS
+	var shape_query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	shape_query.shape = circle
+	shape_query.transform = Transform2D(0.0, muzzle_position)
+	shape_query.collision_mask = mask
+	shape_query.exclude = [get_rid()]
+	var overlaps: Array[Dictionary] = space.intersect_shape(shape_query, 1)
+	if overlaps.is_empty():
 		return null
-	return hit["collider"] as Object
+	return overlaps[0]["collider"] as Object
 
 
 func _on_bullet_removed() -> void:
