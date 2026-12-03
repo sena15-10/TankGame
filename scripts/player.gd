@@ -1,6 +1,6 @@
 class_name Player
 extends Tank
-## 自機。WASD で8方向に動き、砲台は常にマウスカーソルを向く。左クリックで撃つ。
+## 自機。WASD で8方向に動き、砲台は常にマウスカーソルを向く。左クリックで撃ち、右クリックかスペースで地雷を置く。
 
 
 func _ready() -> void:
@@ -19,3 +19,5 @@ func _physics_process(delta: float) -> void:
 	# 押しっぱなしでも、射撃の間隔ごとに撃ち続ける。
 	if Input.is_action_pressed(&"fire"):
 		try_fire()
+	if Input.is_action_just_pressed(&"place_mine"):
+		try_place_mine()

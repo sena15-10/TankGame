@@ -13,10 +13,13 @@ const TURRET_DARKEN: float = 0.25
 const BARREL_DARKEN: float = 0.45
 const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const EXPLOSION_SCENE: PackedScene = preload("res://scenes/explosion.tscn")
+const MINE_SCENE: PackedScene = preload("res://scenes/mine.tscn")
+const GROUP: StringName = &"tanks"
 
 @export var stats: TankStats
 
 var _live_bullets: int = 0
+var _live_mines: int = 0
 var _fire_cooldown: float = 0.0
 var _is_destroyed: bool = false
 
@@ -29,6 +32,7 @@ var _is_destroyed: bool = false
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	if stats == null:
 		push_error("%s: stats（TankStats）が設定されていません" % name)
 		set_physics_process(false)
@@ -146,6 +150,27 @@ func _find_muzzle_obstacle() -> Object:
 	if overlaps.is_empty():
 		return null
 	return overlaps[0]["collider"] as Object
+
+
+## あと何個、地雷を置けるか。
+func get_mines_available() -> int:
+	return maxi(stats.max_mines - _live_mines, 0)
+
+
+## 置けるなら、いまいる場所に地雷を1個置く。置けたら true。
+func try_place_mine() -> bool:
+	if _is_destroyed or get_mines_available() <= 0:
+		return false
+	var mine: Mine = MINE_SCENE.instantiate() as Mine
+	mine.position = position
+	mine.tree_exited.connect(_on_mine_removed)
+	get_parent().add_child(mine)
+	_live_mines += 1
+	return true
+
+
+func _on_mine_removed() -> void:
+	_live_mines = maxi(_live_mines - 1, 0)
 
 
 func _on_bullet_removed() -> void:

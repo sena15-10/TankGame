@@ -6,6 +6,7 @@
 radius = 15.0
 
 [node name="Tank" type="CharacterBody2D"]
+z_index = 1
 motion_mode = 1
 script = ExtResource("1")
 

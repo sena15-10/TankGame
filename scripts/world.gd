@@ -43,10 +43,10 @@ func get_enemies() -> Array[Enemy]:
 	return enemies
 
 
-## 画面にある弾をすべて消す。
-func remove_all_bullets() -> void:
+## 画面にある弾と地雷をすべて消す（地雷は爆発させずに消す）。
+func remove_bullets_and_mines() -> void:
 	for child: Node in get_children():
-		if child is Bullet:
+		if child is Bullet or child is Mine:
 			child.queue_free()
 
 

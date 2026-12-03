@@ -3,4 +3,5 @@
 [ext_resource type="Script" path="res://scripts/explosion.gd" id="1"]
 
 [node name="Explosion" type="Node2D"]
+z_index = 3
 script = ExtResource("1")

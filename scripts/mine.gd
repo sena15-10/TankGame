@@ -1,0 +1,108 @@
+class_name Mine
+extends StaticBody2D
+## 地雷。次のどれかで爆発する:
+## ・置いてから FUSE_SECONDS たった
+## ・弾が当たった
+## ・置いてから ARM_SECONDS たった後に、戦車が TRIGGER_RADIUS 以内に近づいた
+## 爆風は BLAST_RADIUS の円で、かかった戦車（置いた本人もふくむ）を撃破し、
+## 弾を消し、ほかの地雷を誘爆させる。壁では防げない。
+
+## 置いてから自動で爆発するまでの時間（秒）。
+const FUSE_SECONDS: float = 10.0
+## 置いてから、戦車が近づいても反応しない時間（秒）。置いた本人が逃げるため。
+const ARM_SECONDS: float = 2.0
+## 爆発の直前、点滅が速くなる時間（秒）。
+const WARNING_SECONDS: float = 2.0
+const RADIUS: float = 8.0
+## 戦車の中心がこの距離以内に入ると爆発する。
+const TRIGGER_RADIUS: float = 30.0
+## 爆風の半径（1.5マス）。
+const BLAST_RADIUS: float = 48.0
+const MAX_BLAST_HITS: int = 32
+const BLINK_SECONDS: float = 0.5
+const WARNING_BLINK_SECONDS: float = 0.125
+const BODY_COLOR: Color = Color(0.95, 0.8, 0.15)
+const OUTLINE_COLOR: Color = Color(0.1, 0.1, 0.1)
+const OUTLINE_WIDTH: float = 2.0
+const LAMP_RADIUS: float = 3.0
+const LAMP_OFF_COLOR: Color = Color(0.35, 0.3, 0.1)
+const LAMP_ON_COLOR: Color = Color(0.95, 0.1, 0.1)
+const EXPLOSION_SCENE: PackedScene = preload("res://scenes/explosion.tscn")
+
+var _elapsed: float = 0.0
+var _exploded: bool = false
+
+
+func _ready() -> void:
+	collision_layer = Constants.LAYER_MINE
+	collision_mask = 0
+	var circle: CircleShape2D = CircleShape2D.new()
+	circle.radius = RADIUS
+	($CollisionShape2D as CollisionShape2D).shape = circle
+
+
+func _physics_process(delta: float) -> void:
+	_elapsed += delta
+	if _elapsed >= FUSE_SECONDS:
+		explode()
+		return
+	if _elapsed >= ARM_SECONDS and _is_tank_near():
+		explode()
+		return
+	queue_redraw()
+
+
+## 爆発する。爆風の中の戦車を撃破し、弾を消し、ほかの地雷を誘爆させる。
+func explode() -> void:
+	if _exploded:
+		return
+	_exploded = true
+
+	var explosion: Explosion = EXPLOSION_SCENE.instantiate() as Explosion
+	explosion.position = position
+	explosion.scale = Vector2.ONE * (BLAST_RADIUS / Explosion.MAX_RADIUS)
+	get_parent().add_child(explosion)
+
+	var circle: CircleShape2D = CircleShape2D.new()
+	circle.radius = BLAST_RADIUS
+	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
+	query.shape = circle
+	query.transform = Transform2D(0.0, global_position)
+	query.collision_mask = (Constants.LAYER_PLAYER | Constants.LAYER_ENEMY
+			| Constants.LAYER_BULLET | Constants.LAYER_MINE)
+	query.exclude = [get_rid()]
+	var hits: Array[Dictionary] = get_world_2d().direct_space_state.intersect_shape(
+			query, MAX_BLAST_HITS)
+	for hit: Dictionary in hits:
+		var collider: Object = hit["collider"] as Object
+		if collider is Tank:
+			(collider as Tank).take_hit()
+		elif collider is Bullet:
+			(collider as Bullet).queue_free()
+		elif collider is Mine:
+			(collider as Mine).explode()
+	queue_free()
+
+
+func _is_tank_near() -> bool:
+	for node: Node in get_tree().get_nodes_in_group(Tank.GROUP):
+		var tank: Tank = node as Tank
+		if tank == null or tank.is_queued_for_deletion():
+			continue
+		if tank.global_position.distance_to(global_position) <= TRIGGER_RADIUS:
+			return true
+	return false
+
+
+func _draw() -> void:
+	draw_circle(Vector2.ZERO, RADIUS, OUTLINE_COLOR)
+	draw_circle(Vector2.ZERO, RADIUS - OUTLINE_WIDTH, BODY_COLOR)
+	# ランプ: 反応しない間は消灯、反応するようになると点滅、爆発の直前は速く点滅。
+	var lamp_color: Color = LAMP_OFF_COLOR
+	if _elapsed >= ARM_SECONDS:
+		var blink: float = BLINK_SECONDS
+		if _elapsed >= FUSE_SECONDS - WARNING_SECONDS:
+			blink = WARNING_BLINK_SECONDS
+		if fmod(_elapsed, blink * 2.0) < blink:
+			lamp_color = LAMP_ON_COLOR
+	draw_circle(Vector2.ZERO, LAMP_RADIUS, lamp_color)

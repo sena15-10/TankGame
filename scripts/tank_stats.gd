@@ -8,6 +8,8 @@ extends Resource
 @export var turret_turn_speed_deg: float = 0.0
 ## 画面に同時に出せる自分の弾の数。
 @export var max_bullets: int = 1
+## 同時に置いておける地雷の数。0 なら地雷を使わない。
+@export var max_mines: int = 0
 ## 射撃の間隔（秒）。
 @export var fire_interval: float = 1.0
 ## 車体の色。

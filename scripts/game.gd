@@ -44,6 +44,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_start_new_game()
 
 
+func _process(_delta: float) -> void:
+	# 置ける地雷の数は置く・爆発するたびに変わるので、表示を毎フレーム更新する。
+	_update_status()
+
+
 func _start_new_game() -> void:
 	_lives = START_LIVES
 	_start_stage(1)
@@ -100,8 +105,8 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	# ミスが先に決まっていたら、その後に敵が全滅してもクリアにしない。
 	if _phase != Phase.PLAYING or enemies_left > 0:
 		return
-	# クリアが決まった後に流れ弾でミスにならないよう、弾を消す。
-	_world.remove_all_bullets()
+	# クリアが決まった後に流れ弾や地雷でミスにならないよう、弾と地雷を消す。
+	_world.remove_bullets_and_mines()
 	if _stage_number >= STAGE_COUNT:
 		_phase = Phase.ALL_CLEAR
 		_show_message("ALL CLEAR", RESTART_HINT)
@@ -127,4 +132,8 @@ func _show_message(message: String, hint: String) -> void:
 
 func _update_status() -> void:
 	var enemies_left: int = _world.enemies_left if _world != null else 0
-	_status_label.text = "STAGE %d    残機 %d    敵 %d" % [_stage_number, _lives, enemies_left]
+	var mines_available: int = 0
+	if _world != null and is_instance_valid(_world.player):
+		mines_available = _world.player.get_mines_available()
+	_status_label.text = "STAGE %d    残機 %d    敵 %d    地雷 %d" % [
+			_stage_number, _lives, enemies_left, mines_available]
