@@ -1,0 +1,130 @@
+extends Node2D
+## ゲーム全体の流れ: 開始表示 → プレイ → クリア / ミス → 次の面 / やり直し / 終了。
+
+enum Phase {
+	INTRO,  ## 「STAGE n」を表示中。誰も動けない。
+	PLAYING,
+	CLEARED,  ## 「CLEAR」を表示中。
+	MISSED,  ## 自機が撃破された直後。
+	GAME_OVER,
+	ALL_CLEAR,
+}
+
+const STAGE_COUNT: int = 3
+const START_LIVES: int = 3
+const INTRO_SECONDS: float = 2.0
+const CLEAR_SECONDS: float = 2.0
+## 自機が撃破されてから、やり直し（または GAME OVER）までの時間。爆発を見せるため。
+const MISS_SECONDS: float = 1.5
+const RESTART_HINT: String = "R キーで 1面からやり直す"
+
+var _phase: Phase = Phase.INTRO
+var _stage_number: int = 1
+var _lives: int = START_LIVES
+var _world: World = null
+
+@onready var _status_label: Label = $Hud/StatusLabel
+@onready var _message_label: Label = $Hud/MessageLabel
+@onready var _hint_label: Label = $Hud/HintLabel
+@onready var _phase_timer: Timer = $PhaseTimer
+
+
+func _ready() -> void:
+	_phase_timer.timeout.connect(_on_phase_timer_timeout)
+	_start_new_game()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key_event: InputEventKey = event as InputEventKey
+	if key_event == null or not key_event.pressed or key_event.echo:
+		return
+	if key_event.physical_keycode != KEY_R:
+		return
+	if _phase == Phase.GAME_OVER or _phase == Phase.ALL_CLEAR:
+		_start_new_game()
+
+
+func _start_new_game() -> void:
+	_lives = START_LIVES
+	_start_stage(1)
+
+
+## 面を最初から作り直し、開始表示を出す。
+func _start_stage(stage_number: int) -> void:
+	_stage_number = stage_number
+	if _world != null:
+		remove_child(_world)
+		_world.queue_free()
+		_world = null
+
+	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number))
+	if data == null:
+		_phase = Phase.GAME_OVER
+		_show_message("STAGE %d ERROR" % stage_number, RESTART_HINT)
+		_update_status()
+		return
+
+	_world = World.new()
+	_world.name = "World"
+	add_child(_world)
+	_world.build(data)
+	_world.player_destroyed.connect(_on_player_destroyed)
+	_world.enemy_destroyed.connect(_on_enemy_destroyed)
+	# 開始表示の間は、面の中身をまるごと止める。
+	_world.process_mode = Node.PROCESS_MODE_DISABLED
+
+	_phase = Phase.INTRO
+	_show_message("STAGE %d" % stage_number, "")
+	_update_status()
+	_phase_timer.start(INTRO_SECONDS)
+
+
+func _on_phase_timer_timeout() -> void:
+	match _phase:
+		Phase.INTRO:
+			_world.process_mode = Node.PROCESS_MODE_INHERIT
+			_phase = Phase.PLAYING
+			_show_message("", "")
+		Phase.CLEARED:
+			_start_stage(_stage_number + 1)
+		Phase.MISSED:
+			if _lives <= 0:
+				_phase = Phase.GAME_OVER
+				_show_message("GAME OVER", RESTART_HINT)
+			else:
+				_start_stage(_stage_number)
+
+
+func _on_enemy_destroyed(enemies_left: int) -> void:
+	_update_status()
+	# ミスが先に決まっていたら、その後に敵が全滅してもクリアにしない。
+	if _phase != Phase.PLAYING or enemies_left > 0:
+		return
+	# クリアが決まった後に流れ弾でミスにならないよう、弾を消す。
+	_world.remove_all_bullets()
+	if _stage_number >= STAGE_COUNT:
+		_phase = Phase.ALL_CLEAR
+		_show_message("ALL CLEAR", RESTART_HINT)
+	else:
+		_phase = Phase.CLEARED
+		_show_message("CLEAR", "")
+		_phase_timer.start(CLEAR_SECONDS)
+
+
+func _on_player_destroyed() -> void:
+	if _phase != Phase.PLAYING:
+		return
+	_lives -= 1
+	_phase = Phase.MISSED
+	_update_status()
+	_phase_timer.start(MISS_SECONDS)
+
+
+func _show_message(message: String, hint: String) -> void:
+	_message_label.text = message
+	_hint_label.text = hint
+
+
+func _update_status() -> void:
+	var enemies_left: int = _world.enemies_left if _world != null else 0
+	_status_label.text = "STAGE %d    残機 %d    敵 %d" % [_stage_number, _lives, enemies_left]
