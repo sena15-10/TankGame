@@ -2,10 +2,13 @@ class_name Enemy
 extends Tank
 ## 敵の戦車。状態遷移で動く: 巡回・待機 → 照準 → 射撃。自機を見失うと巡回・待機に戻る。
 ## 灰・茶・緑・水色などの違いは、stats（data/ の .tres）の数値だけで決まる。
+## stats.use_ricochet_aim が true の敵は、壁での反射を計算して、壁の向こうの自機も狙う。
+## stats.patrol_while_ricochet_aim も true の敵（茶）は、自機が直接見えるときだけ止まり、
+## 反射で狙っている間は巡回を続けながら撃つ。
 
 enum State {
 	PATROL,  ## 巡回・待機。move_speed が 0 ならその場で待つ。
-	AIM,  ## 止まって砲台を自機（または反射角）へ向ける。
+	AIM,  ## 砲台を自機（または反射角）へ向ける。ふつうは止まるが、設定によっては巡回を続ける。
 	FIRE,  ## 弾を撃つ（撃ったらすぐ照準に戻る）。
 }
 
@@ -16,8 +19,14 @@ const RICOCHET_FIRE_ANGLE_TOLERANCE_DEG: float = 1.0
 ## 反射計算で飛ばすレイの角度刻み（度）と本数（360度 ÷ 2度 = 180本）。
 const RICOCHET_ANGLE_STEP_DEG: float = 2.0
 const RICOCHET_RAY_COUNT: int = 180
-## 反射レイ1区間ぶんの長さ。
-const RICOCHET_RAY_LENGTH: float = 2000.0
+## 反射の道のりをなぞるとき、1区間ぶんに飛ばす長さ（ステージの対角線より長くする）。
+const RICOCHET_CAST_LENGTH: float = 1000.0
+## 1区間を何回に分けて調べるか（2回で、およそ 0.02 ピクセルの精度になる）。
+const RICOCHET_CAST_STEPS: int = 2
+## レイキャストで見つけた角度のうち、弾の太さで確かめ直す数の上限（道のりが短い順）。
+const RICOCHET_MAX_VERIFY: int = 24
+## 当たった相手を調べるときに、食い込ませる深さ。
+const RICOCHET_CAST_MARGIN: float = 0.5
 ## 反射計算を行う間隔（秒）。
 const RICOCHET_UPDATE_INTERVAL: float = 0.25
 ## 反射点から壁の法線方向へ少し離す距離（同じ壁に再ヒットしないため）。
@@ -27,6 +36,11 @@ const PATROL_PROBE_LENGTH: float = 2000.0
 const PROBE_DIRECTIONS: Array[Vector2] = [
 	Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP,
 ]
+## 向きを変えるのは、マスの中心からこの距離以内にいるときだけ（通路からはみ出さないため）。
+const CELL_SNAP_LIMIT: float = 2.0
+## 気まぐれに向きを変える間隔は、stats.patrol_turn_interval のこの倍率の範囲でばらつかせる。
+const TURN_INTERVAL_MIN_RATIO: float = 0.5
+const TURN_INTERVAL_MAX_RATIO: float = 1.5
 
 ## ねらう相手（自機）。いなくなったら巡回・待機に戻る。
 var target: Tank = null
@@ -37,6 +51,8 @@ var _ricochet_timer: float = 0.0
 var _has_ricochet_aim: bool = false
 var _ricochet_aim_angle: float = 0.0
 var _aim_error_rad: float = 0.0
+var _turn_timer: float = 0.0
+var _cast_query: PhysicsShapeQueryParameters2D = null
 
 
 func _ready() -> void:
@@ -44,6 +60,9 @@ func _ready() -> void:
 	collision_layer = Constants.LAYER_ENEMY
 	collision_mask = (Constants.LAYER_WALL | Constants.LAYER_PLAYER
 			| Constants.LAYER_ENEMY | Constants.LAYER_BULLET)
+	# 敵どうしで反射の計算が同じフレームに重ならないよう、最初のタイミングをずらす。
+	_ricochet_timer = randf() * RICOCHET_UPDATE_INTERVAL
+	_reset_turn_timer()
 
 
 func _physics_process(delta: float) -> void:
@@ -69,26 +88,85 @@ func _process_patrol(delta: float) -> void:
 		_roll_aim_error()
 		_state = State.AIM
 		return
+	_patrol_step(delta)
+
+
+## 巡回の1フレームぶん。move_speed が 0 の敵は動かない。
+## stats.patrol_turn_interval が 0 なら、まっすぐ進み、壁（またはほかの戦車）に当たったら
+## 向きを反対にして往復する。0 より大きければ、ときどき横へ曲がり、壁に当たったときも
+## 空いている横の向きへ曲がる（どちらもふさがっていれば引き返す）。
+func _patrol_step(delta: float) -> void:
 	if stats.move_speed <= 0.0:
 		return
 	if _patrol_direction.is_zero_approx():
 		_patrol_direction = _choose_patrol_direction()
+	var wanders: bool = stats.patrol_turn_interval > 0.0
+	if wanders:
+		_turn_timer -= delta
+		if _turn_timer <= 0.0 and _try_turn_sideways():
+			_reset_turn_timer()
 	move_tank(_patrol_direction, delta)
-	# 壁（またはほかの戦車）に当たったら、向きを反対にして往復する。
-	if not _is_destroyed and get_slide_collision_count() > 0:
+	if _is_destroyed or get_slide_collision_count() == 0:
+		return
+	if wanders and _try_turn_sideways():
+		_reset_turn_timer()
+	else:
 		_patrol_direction = -_patrol_direction
+
+
+## 左右どちらか、1マス先まで空いている向きへ曲がる。曲がれたら true。
+## マスの中心の近くにいるときだけ曲がり、曲がるときに中心へそろえる。
+func _try_turn_sideways() -> bool:
+	var tile: float = float(Constants.TILE_SIZE)
+	var cell_center: Vector2 = (global_position / tile).floor() * tile + Vector2(tile, tile) * 0.5
+	if global_position.distance_to(cell_center) > CELL_SNAP_LIMIT:
+		return false
+	var options: Array[Vector2] = [_patrol_direction.orthogonal(), -_patrol_direction.orthogonal()]
+	options.shuffle()
+	for option: Vector2 in options:
+		if not test_move(Transform2D(0.0, cell_center), option * tile):
+			global_position = cell_center
+			_patrol_direction = option
+			return true
+	return false
+
+
+func _reset_turn_timer() -> void:
+	_turn_timer = stats.patrol_turn_interval * randf_range(
+			TURN_INTERVAL_MIN_RATIO, TURN_INTERVAL_MAX_RATIO)
 
 
 func _process_aim(delta: float) -> void:
 	if not _has_aim_target():
 		_state = State.PATROL
 		return
+	var is_moving: bool = _should_patrol_while_aiming()
+	if is_moving:
+		_patrol_step(delta)
+		if _is_destroyed:
+			return
 	var desired_angle: float = _get_desired_aim_angle() + _aim_error_rad
 	var remaining: float = turn_turret_to_angle(desired_angle, delta)
-	var tolerance_deg: float = (RICOCHET_FIRE_ANGLE_TOLERANCE_DEG
+	var tolerance: float = deg_to_rad(RICOCHET_FIRE_ANGLE_TOLERANCE_DEG
 			if stats.use_ricochet_aim else FIRE_ANGLE_TOLERANCE_DEG)
-	if remaining <= deg_to_rad(tolerance_deg) and can_fire():
-		_state = State.FIRE
+	if remaining > tolerance or not can_fire():
+		return
+	if is_moving:
+		# 動いている間に反射の角度は古くなるので、撃つ直前に計算し直して確かめる。
+		_recalculate_ricochet_aim()
+		if not _has_ricochet_aim:
+			return
+		var latest_angle: float = _ricochet_aim_angle + _aim_error_rad
+		if absf(angle_difference(_turret.global_rotation, latest_angle)) > tolerance:
+			return
+	_state = State.FIRE
+
+
+## 反射で狙いながら巡回を続けるか。自機が直接見えるときは止まる。
+func _should_patrol_while_aiming() -> bool:
+	if not stats.use_ricochet_aim or not stats.patrol_while_ricochet_aim:
+		return false
+	return stats.move_speed > 0.0 and not _can_see_target()
 
 
 func _process_fire() -> void:
@@ -129,36 +207,44 @@ func _update_ricochet_aim(delta: float) -> void:
 	_recalculate_ricochet_aim()
 
 
-## 砲口から 360 度を 2 度刻み（180 本）でレイキャストを飛ばし、
+## 砲口から 360 度を 2 度刻み（180 本）でレイキャストを飛ばして壁での反射をなぞり、
 ## 自機に当たる角度のうち道のりが一番短いものを選ぶ。
+## レイキャストは細い線なので、実際の弾（太さがある）が壁の角に引っかかる道のりも
+## 「当たる」と読んでしまう。そこで、道のりが短い順に、弾と同じ太さの円でなぞり直して
+## 確かめ、最初に合格した角度を使う。
 func _recalculate_ricochet_aim() -> void:
 	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
 	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
-	var best_distance: float = INF
-	var best_angle: float = 0.0
-	var found: bool = false
 
+	# x に道のりの長さ、y に角度を入れる（sort() は x の小さい順に並べる）。
+	var candidates: Array[Vector2] = []
 	for i: int in RICOCHET_RAY_COUNT:
 		var angle_rad: float = deg_to_rad(float(i) * RICOCHET_ANGLE_STEP_DEG)
-		var distance: float = _trace_ricochet_ray(
-				space, angle_rad, muzzle_distance, stats.max_bounces)
-		if distance >= 0.0 and distance < best_distance:
-			best_distance = distance
-			best_angle = angle_rad
-			found = true
+		var distance: float = _trace_ricochet_path(
+				space, angle_rad, muzzle_distance, stats.max_bounces, false)
+		if distance >= 0.0:
+			candidates.append(Vector2(distance, angle_rad))
+	candidates.sort()
 
-	_has_ricochet_aim = found
-	if found:
-		_ricochet_aim_angle = best_angle
+	_has_ricochet_aim = false
+	for index: int in mini(candidates.size(), RICOCHET_MAX_VERIFY):
+		var angle_rad: float = candidates[index].y
+		if _trace_ricochet_path(
+				space, angle_rad, muzzle_distance, stats.max_bounces, true) >= 0.0:
+			_has_ricochet_aim = true
+			_ricochet_aim_angle = angle_rad
+			return
 
 
 ## 1 本の角度について最大 max_bounces 回まで壁反射をたどり、自機に当たれば総距離を返す。
 ## 途中でほかの敵や自分自身に当たる場合、または自機に届かない場合は -1.0 を返す。
-func _trace_ricochet_ray(
+## use_bullet_size が false なら細い線（レイキャスト）で、true なら弾と同じ太さの円でなぞる。
+func _trace_ricochet_path(
 		space: PhysicsDirectSpaceState2D,
 		angle_rad: float,
 		muzzle_distance: float,
-		max_bounces: int) -> float:
+		max_bounces: int,
+		use_bullet_size: bool) -> float:
 	var dir: Vector2 = Vector2.from_angle(angle_rad)
 	var mask: int = Constants.LAYER_WALL | Constants.LAYER_PLAYER | Constants.LAYER_ENEMY
 	var muzzle_pos: Vector2 = global_position + dir * muzzle_distance
@@ -178,13 +264,15 @@ func _trace_ricochet_ray(
 		var exclude: Array[RID] = []
 		if bounce == 0:
 			exclude.append(get_rid())
-		var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
-				origin, origin + dir * RICOCHET_RAY_LENGTH, mask, exclude)
-		var hit: Dictionary = space.intersect_ray(query)
+		var hit: Dictionary
+		if use_bullet_size:
+			hit = _cast_bullet(space, origin, dir, mask, exclude)
+		else:
+			hit = _cast_ray(space, origin, dir, mask, exclude)
 		if hit.is_empty():
 			return -1.0
-		var hit_pos: Vector2 = hit["position"] as Vector2
-		total_distance += origin.distance_to(hit_pos)
+		var center: Vector2 = hit["center"] as Vector2
+		total_distance += origin.distance_to(center)
 		var collider: Object = hit["collider"] as Object
 		if collider == target:
 			return total_distance
@@ -197,8 +285,76 @@ func _trace_ricochet_ray(
 		if normal.is_zero_approx():
 			return -1.0
 		dir = dir.bounce(normal).normalized()
-		origin = hit_pos + normal * RICOCHET_BOUNCE_OFFSET
+		origin = center + normal * RICOCHET_BOUNCE_OFFSET
 	return -1.0
+
+
+## 細い線（レイキャスト）を origin から dir の向きへ飛ばす。戻り値の形は _cast_bullet と同じ。
+func _cast_ray(
+		space: PhysicsDirectSpaceState2D,
+		origin: Vector2,
+		dir: Vector2,
+		mask: int,
+		exclude: Array[RID]) -> Dictionary:
+	var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
+			origin, origin + dir * RICOCHET_CAST_LENGTH, mask, exclude)
+	var hit: Dictionary = space.intersect_ray(query)
+	if hit.is_empty():
+		return {}
+	return {
+		"center": hit["position"] as Vector2,
+		"normal": hit["normal"] as Vector2,
+		"collider": hit["collider"] as Object,
+	}
+
+
+## 弾と同じ大きさの円を origin から dir の向きへ飛ばし、最初に何かに当たるところを調べる。
+## 当たれば { "center": 当たる直前の円の中心, "normal": 当たった面の法線,
+## "collider": 当たった相手 } を返す。何にも当たらなければ空の Dictionary を返す。
+func _cast_bullet(
+		space: PhysicsDirectSpaceState2D,
+		origin: Vector2,
+		dir: Vector2,
+		mask: int,
+		exclude: Array[RID]) -> Dictionary:
+	if _cast_query == null:
+		var circle: CircleShape2D = CircleShape2D.new()
+		circle.radius = Bullet.RADIUS
+		_cast_query = PhysicsShapeQueryParameters2D.new()
+		_cast_query.shape = circle
+	_cast_query.collision_mask = mask
+	_cast_query.exclude = exclude
+
+	# cast_motion の細かさは「飛ばす長さの 1/256」ほどなので、
+	# 1回目で大まかな場所を見つけ、その区間だけをもう一度調べて精度を上げる。
+	var start: Vector2 = origin
+	var length: float = RICOCHET_CAST_LENGTH
+	var safe_center: Vector2 = origin
+	var unsafe_center: Vector2 = origin
+	for step: int in RICOCHET_CAST_STEPS:
+		_cast_query.transform = Transform2D(0.0, start)
+		_cast_query.motion = dir * length
+		var fractions: PackedFloat32Array = space.cast_motion(_cast_query)
+		if fractions.size() < 2 or fractions[1] >= 1.0:
+			if step == 0:
+				return {}
+			break
+		safe_center = start + dir * (length * fractions[0])
+		unsafe_center = start + dir * (length * fractions[1])
+		start = safe_center
+		length = safe_center.distance_to(unsafe_center) + RICOCHET_CAST_MARGIN
+
+	# 当たった相手と法線は、少しだけ食い込ませた位置で調べる。
+	_cast_query.transform = Transform2D(0.0, unsafe_center + dir * RICOCHET_CAST_MARGIN)
+	_cast_query.motion = Vector2.ZERO
+	var rest: Dictionary = space.get_rest_info(_cast_query)
+	if rest.is_empty():
+		return {}
+	return {
+		"center": safe_center,
+		"normal": rest["normal"] as Vector2,
+		"collider": instance_from_id(rest["collider_id"] as int),
+	}
 
 
 func _snap_normal_to_axis(normal: Vector2) -> Vector2:

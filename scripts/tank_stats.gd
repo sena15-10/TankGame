@@ -20,6 +20,11 @@ extends Resource
 @export var turret_texture: Texture2D
 ## 壁の反射を計算して自機を狙うか。
 @export var use_ricochet_aim: bool = false
+## 巡回中に気まぐれに横へ曲がる間隔のめやす（秒）。0 なら曲がらず、まっすぐ往復する。
+@export var patrol_turn_interval: float = 0.0
+## 反射で狙っている間（自機が直接は見えない間）も、止まらずに巡回を続けるか。
+## false なら、狙える角度があるときは止まって撃つ。
+@export var patrol_while_ricochet_aim: bool = false
 ## 反射を読む回数（弾が壁で反射できる回数にも使う）。
 @export var max_bounces: int = 1
 ## 狙いのずれ（度）。ランダムに ±この角度だけずれる。

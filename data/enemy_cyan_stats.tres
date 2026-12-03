@@ -10,5 +10,6 @@ max_bullets = 1
 fire_interval = 1.5
 body_color = Color(0.18, 0.72, 0.78, 1)
 use_ricochet_aim = true
+patrol_turn_interval = 3.0
 max_bounces = 2
 aim_error_deg = 3.0
