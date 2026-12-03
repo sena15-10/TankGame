@@ -3,12 +3,12 @@ extends Node2D
 ## 戦車が撃破されたときの爆発。図形だけで描き、終わると自分で消える。
 
 const DURATION: float = 0.5
-const MAX_RADIUS: float = 30.0
+const MAX_RADIUS: float = 40.0
 const CORE_RATIO: float = 0.6
 const SHARD_COUNT: int = 10
-const SHARD_SIZE: float = 4.0
-const SHARD_MIN_DISTANCE: float = 24.0
-const SHARD_MAX_DISTANCE: float = 48.0
+const SHARD_SIZE: float = 5.0
+const SHARD_MIN_DISTANCE: float = 32.0
+const SHARD_MAX_DISTANCE: float = 64.0
 const OUTER_COLOR: Color = Color(1.0, 0.55, 0.1)
 const CORE_COLOR: Color = Color(1.0, 0.92, 0.5)
 const SHARD_COLOR: Color = Color(0.2, 0.2, 0.2)

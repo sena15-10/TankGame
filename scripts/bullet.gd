@@ -5,7 +5,7 @@ extends CharacterBody2D
 ## すり抜けを防ぐため、移動は move_and_collide() で行う。
 
 const SPEED: float = 192.0
-const RADIUS: float = 3.0
+const RADIUS: float = 5.0
 ## 壁で反射できる回数。
 const MAX_BOUNCES: int = 1
 ## 1フレームの中で処理する衝突の上限（角で続けて当たる場合のため）。
@@ -15,7 +15,7 @@ const AXIS_SNAP_THRESHOLD: float = 0.05
 const GROUP: StringName = &"bullets"
 const FILL_COLOR: Color = Color(0.98, 0.98, 0.92)
 const OUTLINE_COLOR: Color = Color(0.1, 0.1, 0.1)
-const OUTLINE_WIDTH: float = 1.0
+const OUTLINE_WIDTH: float = 1.5
 
 var direction: Vector2 = Vector2.RIGHT
 var _bounces_left: int = MAX_BOUNCES
