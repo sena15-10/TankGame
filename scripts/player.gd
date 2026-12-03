@@ -1,6 +1,6 @@
 class_name Player
 extends Tank
-## 自機。WASD で8方向に動き、砲台は常にマウスカーソルを向く。
+## 自機。WASD で8方向に動き、砲台は常にマウスカーソルを向く。左クリックで撃つ。
 
 
 func _ready() -> void:
@@ -15,3 +15,7 @@ func _physics_process(delta: float) -> void:
 			&"move_left", &"move_right", &"move_up", &"move_down")
 	move_tank(direction, delta)
 	aim_turret_at(get_global_mouse_position())
+	update_fire_cooldown(delta)
+	# 押しっぱなしでも、射撃の間隔ごとに撃ち続ける。
+	if Input.is_action_pressed(&"fire"):
+		try_fire()

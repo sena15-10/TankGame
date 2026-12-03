@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/test_player.gd" id="1"]
+
+[node name="Test05Bullet" type="Node2D"]
+script = ExtResource("1")
+instructions = "段階5: 左クリックで発射（最大5発）。壁で1回反射、2回目で消える"
+show_bullet_count = true
