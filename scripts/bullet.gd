@@ -9,6 +9,8 @@ const RADIUS: float = 3.0
 const MAX_BOUNCES: int = 1
 ## 1フレームの中で処理する衝突の上限（角で続けて当たる場合のため）。
 const MAX_COLLISIONS_PER_FRAME: int = 4
+## 法線の小さい方の成分がこれ未満なら、まっすぐな面に当たったとみなす（約3度）。
+const AXIS_SNAP_THRESHOLD: float = 0.05
 const GROUP: StringName = &"bullets"
 const FILL_COLOR: Color = Color(0.98, 0.98, 0.92)
 const OUTLINE_COLOR: Color = Color(0.1, 0.1, 0.1)
@@ -49,15 +51,13 @@ func _physics_process(delta: float) -> void:
 		motion = collision.get_remainder().bounce(normal)
 
 
-## 反射に使う法線を上下左右のどれかにそろえる。壁はマス目に沿っているので、
-## 物理演算のわずかな誤差や、壁の角への当たりで反射角がぶれないようにする。
-## 弾が向かっていく側の面だけを候補にし、両方が候補なら法線の大きい方を選ぶ。
+## 法線がほぼ上下左右を向いているときは、ぴったりその向きにそろえる
+## （物理演算のわずかな誤差で反射角がぶれないようにするため）。
+## 壁の角に当たったとき（ななめの法線）は、そのままの法線で反射する。
 func _snap_to_axis(normal: Vector2) -> Vector2:
-	var x_faces_bullet: bool = direction.x * normal.x < 0.0
-	var y_faces_bullet: bool = direction.y * normal.y < 0.0
-	if x_faces_bullet and (not y_faces_bullet or absf(normal.x) >= absf(normal.y)):
+	if absf(normal.y) < AXIS_SNAP_THRESHOLD:
 		return Vector2(signf(normal.x), 0.0)
-	if y_faces_bullet:
+	if absf(normal.x) < AXIS_SNAP_THRESHOLD:
 		return Vector2(0.0, signf(normal.y))
 	return normal
 
