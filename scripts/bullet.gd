@@ -6,7 +6,8 @@ extends CharacterBody2D
 ## 地雷に当たると、地雷を爆発させて消える。
 ## すり抜けを防ぐため、移動は move_and_collide() で行う。
 
-const SPEED: float = 192.0
+## 通常弾の速度（px/秒）。仕様の 4.8 マス/秒 × 32 = 約154。
+const SPEED: float = 154.0
 const RADIUS: float = 5.0
 ## 壁で反射できる回数（setup で指定しなかったときの値）。
 const MAX_BOUNCES: int = 1
