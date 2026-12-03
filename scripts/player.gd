@@ -1,6 +1,6 @@
 class_name Player
 extends Tank
-## 自機。WASD で8方向に動く。
+## 自機。WASD で8方向に動き、砲台は常にマウスカーソルを向く。
 
 
 func _ready() -> void:
@@ -14,3 +14,4 @@ func _physics_process(delta: float) -> void:
 	var direction: Vector2 = Input.get_vector(
 			&"move_left", &"move_right", &"move_up", &"move_down")
 	move_tank(direction, delta)
+	aim_turret_at(get_global_mouse_position())

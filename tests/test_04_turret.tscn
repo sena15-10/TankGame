@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/test_player.gd" id="1"]
+
+[node name="Test04Turret" type="Node2D"]
+script = ExtResource("1")
+instructions = "段階4: 砲台は常にマウスカーソルを向く。WASD で動いても車体とは別に回る"

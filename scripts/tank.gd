@@ -34,3 +34,11 @@ func move_tank(direction: Vector2, delta: float) -> void:
 		_body.rotation = rotate_toward(
 				_body.rotation, direction.angle(), deg_to_rad(BODY_TURN_SPEED_DEG) * delta)
 	move_and_slide()
+
+
+## 砲台を target_position（グローバル座標）の方向へすぐに向ける。
+func aim_turret_at(target_position: Vector2) -> void:
+	var to_target: Vector2 = target_position - global_position
+	if to_target.is_zero_approx():
+		return
+	_turret.global_rotation = to_target.angle()
