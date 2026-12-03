@@ -23,6 +23,7 @@ func build(data: StageData) -> void:
 	var stage: Stage = STAGE_SCENE.instantiate() as Stage
 	add_child(stage)
 	stage.build(data)
+	FloorDecals.get_or_create(self)
 
 	for cell: Vector2i in data.breakable_cells:
 		var breakable_wall: BreakableWall = BREAKABLE_WALL_SCENE.instantiate() as BreakableWall

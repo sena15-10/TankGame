@@ -1,0 +1,57 @@
+class_name Sfx
+extends RefCounted
+## 効果音・ジングルを鳴らすヘルパー。
+## ワンショット再生で生成した AudioStreamPlayer は再生終了後に自動で消える。
+
+const FIRE: AudioStream = preload("res://assets/sfx/fire.wav")
+const FIRE_FAST: AudioStream = preload("res://assets/sfx/fire_fast.wav")
+const RICOCHET: AudioStream = preload("res://assets/sfx/ricochet.wav")
+const BULLET_HIT: AudioStream = preload("res://assets/sfx/bullet_hit.wav")
+const DESTROY: AudioStream = preload("res://assets/sfx/destroy.wav")
+const MINE_PLACE: AudioStream = preload("res://assets/sfx/mine_place.wav")
+const MINE_BEEP: AudioStream = preload("res://assets/sfx/mine_beep.wav")
+const MINE_EXPLODE: AudioStream = preload("res://assets/sfx/mine_explode.wav")
+const WALL_BREAK: AudioStream = preload("res://assets/sfx/wall_break.wav")
+const TANK_MOVE: AudioStream = preload("res://assets/sfx/tank_move.wav")
+const ENEMY_ALERT: AudioStream = preload("res://assets/sfx/enemy_alert.wav")
+const WHITE_ENGINE_HIGH: AudioStream = preload("res://assets/sfx/white_engine_high.wav")
+const WHITE_ENGINE_LOW: AudioStream = preload("res://assets/sfx/white_engine_low.wav")
+const STAGE_START: AudioStream = preload("res://assets/sfx/stage_start.wav")
+const STAGE_CLEAR: AudioStream = preload("res://assets/sfx/stage_clear.wav")
+const PLAYER_MISS: AudioStream = preload("res://assets/sfx/player_miss.wav")
+
+
+## シーンルートに一時的な AudioStreamPlayer を作って1回だけ再生する（発音元が消えても途切れない）。
+static func play(host: Node, stream: AudioStream,
+		volume_db: float = 2.0, pitch_jitter: float = 0.04) -> void:
+	if host == null or stream == null or not host.is_inside_tree():
+		return
+	var tree: SceneTree = host.get_tree()
+	var container: Node = tree.current_scene if tree.current_scene != null else host.get_parent()
+	if container == null:
+		return
+	var player: AudioStreamPlayer = AudioStreamPlayer.new()
+	player.stream = stream
+	player.volume_db = volume_db
+	if pitch_jitter > 0.0:
+		player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
+	player.finished.connect(player.queue_free)
+	container.add_child(player)
+	player.play()
+
+
+## ループ再生用の AudioStreamPlayer を作って host の子に追加する。
+static func create_loop_player(host: Node, stream: AudioStream,
+		volume_db: float = -8.0) -> AudioStreamPlayer:
+	var player: AudioStreamPlayer = AudioStreamPlayer.new()
+	var wav: AudioStreamWAV = stream.duplicate() as AudioStreamWAV
+	if wav != null:
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = wav.data.size() / 2
+		player.stream = wav
+	else:
+		player.stream = stream
+	player.volume_db = volume_db
+	host.add_child(player)
+	return player

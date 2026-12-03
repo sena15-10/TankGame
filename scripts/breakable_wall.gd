@@ -7,9 +7,6 @@ const FILL_COLOR: Color = Color(0.72, 0.45, 0.25)
 const EDGE_COLOR: Color = Color(0.40, 0.24, 0.12)
 const EDGE_WIDTH: float = 2.0
 const BRICK_LINE_WIDTH: float = 1.0
-## 壊れたときの煙（爆発の演出を小さくして使う）の大きさ。
-const DEBRIS_SCALE: float = 0.5
-const EXPLOSION_SCENE: PackedScene = preload("res://scenes/explosion.tscn")
 
 var _is_broken: bool = false
 
@@ -23,14 +20,12 @@ func _ready() -> void:
 
 
 ## 壊して消す。地雷の爆風から呼ばれる。
-func destroy() -> void:
+func destroy(blast_origin: Vector2 = Vector2.INF) -> void:
 	if _is_broken:
 		return
 	_is_broken = true
-	var debris: Explosion = EXPLOSION_SCENE.instantiate() as Explosion
-	debris.position = position
-	debris.scale = Vector2.ONE * DEBRIS_SCALE
-	get_parent().add_child(debris)
+	Sfx.play(self, Sfx.WALL_BREAK, 2.0, 0.06)
+	Vfx.spawn_wall_debris(get_parent(), global_position, blast_origin)
 	queue_free()
 
 

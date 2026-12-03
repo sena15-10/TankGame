@@ -20,6 +20,9 @@ var _live_bullets: int = 0
 var _live_mines: int = 0
 var _fire_cooldown: float = 0.0
 var _is_destroyed: bool = false
+var _move_sfx: AudioStreamPlayer = null
+var _last_track_pos: Vector2 = Vector2.ZERO
+var _track_pos_initialized: bool = false
 
 @onready var _body: Node2D = $Body
 @onready var _body_sprite: Sprite2D = $Body/BodySprite
@@ -42,15 +45,31 @@ func _ready() -> void:
 		_turret_sprite.texture = stats.turret_texture
 	_body_sprite.modulate = stats.body_color
 	_turret_sprite.modulate = stats.body_color
+	if stats.move_speed > 0.0:
+		_move_sfx = Sfx.create_loop_player(self, Sfx.TANK_MOVE, -12.0)
+
+
+## 走行音を止める。
+func stop_move_sound() -> void:
+	if _move_sfx != null and _move_sfx.playing:
+		_move_sfx.stop()
 
 
 ## direction（長さ1以下）の向きへ stats.move_speed で動かす。壁では止まる・すべる。
 func move_tank(direction: Vector2, delta: float) -> void:
+	if not _track_pos_initialized:
+		_last_track_pos = position
+		_track_pos_initialized = true
 	velocity = direction * stats.move_speed
-	if not direction.is_zero_approx():
+	if not direction.is_zero_approx() and stats.move_speed > 0.0:
 		_body.rotation = rotate_toward(
 				_body.rotation, direction.angle(), deg_to_rad(BODY_TURN_SPEED_DEG) * delta)
+		if _move_sfx != null and not _move_sfx.playing:
+			_move_sfx.play()
+	else:
+		stop_move_sound()
 	move_and_slide()
+	_emit_track_marks()
 	# 自分から弾にぶつかった場合も撃破される（止まっているときは弾の側で判定する）。
 	for i: int in get_slide_collision_count():
 		var bullet: Bullet = get_slide_collision(i).get_collider() as Bullet
@@ -90,9 +109,15 @@ func take_hit() -> void:
 	if _is_destroyed:
 		return
 	_is_destroyed = true
+	stop_move_sound()
+	Sfx.play(self, Sfx.DESTROY, 3.0)
+	var parent_node: Node = get_parent()
+	var decals: FloorDecals = FloorDecals.get_or_create(parent_node)
+	if decals != null:
+		decals.add_kill_mark(position)
 	var explosion: Explosion = EXPLOSION_SCENE.instantiate() as Explosion
 	explosion.position = position
-	get_parent().add_child(explosion)
+	parent_node.add_child(explosion)
 	destroyed.emit(self)
 	queue_free()
 
@@ -114,21 +139,25 @@ func can_fire() -> bool:
 func try_fire() -> bool:
 	if not can_fire():
 		return false
+	var shoot_dir: Vector2 = Vector2.from_angle(_turret.global_rotation)
 	var obstacle: Object = _find_muzzle_obstacle()
 	if obstacle is Tank:
 		# 砲身が相手に重なるほど近いときは、弾を出さずにその場で命中させる
 		# （相手の体の中に弾が出て、当たり判定がおかしくなるのを防ぐ）。
 		(obstacle as Tank).take_hit()
+		Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
+		Sfx.play(self, Sfx.FIRE)
 		_fire_cooldown = stats.fire_interval
 		return true
 	if obstacle != null:
 		# 砲身の先が壁の中にあるときは撃てない（弾が壁の中に出てしまうため）。
 		return false
 	var bullet: Bullet = BULLET_SCENE.instantiate() as Bullet
-	bullet.setup(_muzzle.global_position, Vector2.from_angle(_turret.global_rotation),
-			stats.max_bounces)
+	bullet.setup(_muzzle.global_position, shoot_dir, stats.max_bounces)
 	bullet.tree_exited.connect(_on_bullet_removed)
 	get_parent().add_child(bullet)
+	Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
+	Sfx.play(self, Sfx.FIRE)
 	_live_bullets += 1
 	_fire_cooldown = stats.fire_interval
 	return true
@@ -173,6 +202,7 @@ func try_place_mine() -> bool:
 	mine.position = position
 	mine.tree_exited.connect(_on_mine_removed)
 	get_parent().add_child(mine)
+	Sfx.play(self, Sfx.MINE_PLACE)
 	_live_mines += 1
 	return true
 
@@ -183,3 +213,16 @@ func _on_mine_removed() -> void:
 
 func _on_bullet_removed() -> void:
 	_live_bullets = maxi(_live_bullets - 1, 0)
+
+
+## 一定距離進むごとに床へキャタピラ跡を残す（透明な戦車でも同じく残る）。
+func _emit_track_marks() -> void:
+	var dist: float = position.distance_to(_last_track_pos)
+	if dist < FloorDecals.TRACK_STEP_DISTANCE:
+		return
+	var decals: FloorDecals = FloorDecals.get_or_create(get_parent())
+	while dist >= FloorDecals.TRACK_STEP_DISTANCE:
+		_last_track_pos = _last_track_pos.move_toward(position, FloorDecals.TRACK_STEP_DISTANCE)
+		if decals != null:
+			decals.add_track_step(_last_track_pos, _body.rotation)
+		dist = position.distance_to(_last_track_pos)

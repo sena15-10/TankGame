@@ -58,6 +58,8 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 		if collider is Bullet:
+			Vfx.spawn_bullet_cancel(get_parent(), collision.get_position())
+			Sfx.play(self, Sfx.BULLET_HIT, 2.0, 0.06)
 			(collider as Bullet).queue_free()
 			queue_free()
 			return
@@ -66,7 +68,9 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 		_bounces_left -= 1
+		Sfx.play(self, Sfx.RICOCHET, 2.0, 0.08)
 		var normal: Vector2 = _snap_to_axis(collision.get_normal())
+		Vfx.spawn_ricochet_spark(get_parent(), collision.get_position(), normal)
 		direction = direction.bounce(normal)
 		_sprite.rotation = direction.angle()
 		# このフレームで進み残した分を、反射後の向きで進める。

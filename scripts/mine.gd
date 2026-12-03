@@ -31,6 +31,7 @@ const EXPLOSION_SCENE: PackedScene = preload("res://scenes/explosion.tscn")
 
 var _elapsed: float = 0.0
 var _exploded: bool = false
+var _lamp_was_on: bool = false
 
 
 func _ready() -> void:
@@ -49,6 +50,10 @@ func _physics_process(delta: float) -> void:
 	if _elapsed >= ARM_SECONDS and _is_tank_near():
 		explode()
 		return
+	var lamp_on: bool = _is_lamp_on()
+	if lamp_on and not _lamp_was_on:
+		Sfx.play(self, Sfx.MINE_BEEP, 0.0, 0.0)
+	_lamp_was_on = lamp_on
 	queue_redraw()
 
 
@@ -57,10 +62,11 @@ func explode() -> void:
 	if _exploded:
 		return
 	_exploded = true
+	Sfx.play(self, Sfx.MINE_EXPLODE, 4.0, 0.03)
 
 	var explosion: Explosion = EXPLOSION_SCENE.instantiate() as Explosion
 	explosion.position = position
-	explosion.scale = Vector2.ONE * (BLAST_RADIUS / Explosion.MAX_RADIUS)
+	explosion.setup_mine()
 	get_parent().add_child(explosion)
 
 	var circle: CircleShape2D = CircleShape2D.new()
@@ -83,7 +89,7 @@ func explode() -> void:
 		elif collider is Mine:
 			(collider as Mine).explode()
 		elif collider is BreakableWall:
-			(collider as BreakableWall).destroy()
+			(collider as BreakableWall).destroy(global_position)
 	queue_free()
 
 
@@ -97,15 +103,18 @@ func _is_tank_near() -> bool:
 	return false
 
 
+func _is_lamp_on() -> bool:
+	if _elapsed < ARM_SECONDS:
+		return false
+	var blink: float = BLINK_SECONDS
+	if _elapsed >= FUSE_SECONDS - WARNING_SECONDS:
+		blink = WARNING_BLINK_SECONDS
+	return fmod(_elapsed, blink * 2.0) < blink
+
+
 func _draw() -> void:
 	draw_circle(Vector2.ZERO, RADIUS, OUTLINE_COLOR)
 	draw_circle(Vector2.ZERO, RADIUS - OUTLINE_WIDTH, BODY_COLOR)
 	# ランプ: 反応しない間は消灯、反応するようになると点滅、爆発の直前は速く点滅。
-	var lamp_color: Color = LAMP_OFF_COLOR
-	if _elapsed >= ARM_SECONDS:
-		var blink: float = BLINK_SECONDS
-		if _elapsed >= FUSE_SECONDS - WARNING_SECONDS:
-			blink = WARNING_BLINK_SECONDS
-		if fmod(_elapsed, blink * 2.0) < blink:
-			lamp_color = LAMP_ON_COLOR
+	var lamp_color: Color = LAMP_ON_COLOR if _is_lamp_on() else LAMP_OFF_COLOR
 	draw_circle(Vector2.ZERO, LAMP_RADIUS, lamp_color)

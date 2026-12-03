@@ -85,6 +85,8 @@ func get_state_name() -> String:
 
 func _process_patrol(delta: float) -> void:
 	if _has_aim_target():
+		stop_move_sound()
+		Sfx.play(self, Sfx.ENEMY_ALERT, 1.0, 0.0)
 		_roll_aim_error()
 		_state = State.AIM
 		return
