@@ -4,8 +4,8 @@ extends Node2D
 
 const FLOOR_COLOR: Color = Color(0.80, 0.72, 0.56)
 const GRID_COLOR: Color = Color(0.0, 0.0, 0.0, 0.06)
-const WALL_COLOR: Color = Color(0.47, 0.32, 0.20)
-const WALL_EDGE_COLOR: Color = Color(0.30, 0.20, 0.12)
+const WALL_COLOR: Color = Color(0.30, 0.36, 0.44)
+const WALL_EDGE_COLOR: Color = Color(0.18, 0.22, 0.28)
 const WALL_EDGE_WIDTH: float = 2.0
 
 var _wall_cells: Array[Vector2i] = []

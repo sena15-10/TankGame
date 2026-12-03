@@ -62,6 +62,18 @@ func aim_turret_at(target_position: Vector2) -> void:
 	_turret.global_rotation = to_target.angle()
 
 
+## 砲台を target_position（グローバル座標）の方向へ、stats.turret_turn_speed_deg の
+## 速さで回す。残りの角度差（ラジアン、0以上）を返す。
+func turn_turret_toward(target_position: Vector2, delta: float) -> float:
+	var to_target: Vector2 = target_position - global_position
+	if to_target.is_zero_approx():
+		return 0.0
+	var desired: float = to_target.angle()
+	_turret.global_rotation = rotate_toward(
+			_turret.global_rotation, desired, deg_to_rad(stats.turret_turn_speed_deg) * delta)
+	return absf(angle_difference(_turret.global_rotation, desired))
+
+
 ## 弾が当たったときに呼ぶ。爆発を出して消える。
 func take_hit() -> void:
 	if _is_destroyed:
