@@ -1,0 +1,56 @@
+{
+ "stage": 8,
+ "terrain": "T6",
+ "player_starts": [
+  [
+   2,
+   8
+  ],
+  [
+   2,
+   5
+  ],
+  [
+   2,
+   11
+  ],
+  [
+   2,
+   2
+  ]
+ ],
+ "enemies": {
+  "normal": [
+   {
+    "type": "brown",
+    "x": 15,
+    "y": 2
+   },
+   {
+    "type": "brown",
+    "x": 10,
+    "y": 15
+   },
+   {
+    "type": "blue",
+    "x": 21,
+    "y": 3
+   },
+   {
+    "type": "blue",
+    "x": 21,
+    "y": 14
+   },
+   {
+    "type": "yellow",
+    "x": 21,
+    "y": 8
+   },
+   {
+    "type": "yellow",
+    "x": 13,
+    "y": 13
+   }
+  ]
+ }
+}

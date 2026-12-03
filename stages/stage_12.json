@@ -1,0 +1,41 @@
+{
+ "stage": 12,
+ "terrain": "T5",
+ "player_starts": [
+  [
+   2,
+   8
+  ],
+  [
+   2,
+   11
+  ],
+  [
+   2,
+   2
+  ],
+  [
+   2,
+   14
+  ]
+ ],
+ "enemies": {
+  "normal": [
+   {
+    "type": "purple",
+    "x": 22,
+    "y": 2
+   },
+   {
+    "type": "purple",
+    "x": 17,
+    "y": 2
+   },
+   {
+    "type": "purple",
+    "x": 22,
+    "y": 15
+   }
+  ]
+ }
+}
