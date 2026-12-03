@@ -12,5 +12,15 @@ extends Resource
 @export var max_mines: int = 0
 ## 射撃の間隔（秒）。
 @export var fire_interval: float = 1.0
-## 車体の色。
+## 車体と砲台の色。白っぽい画像に modulate で掛ける。
 @export var body_color: Color = Color.WHITE
+## 車体の画像。空のときは共通の画像（assets/tanks/tank_body.png）を使う。
+@export var body_texture: Texture2D
+## 砲台の画像。空のときは共通の画像（assets/tanks/tank_turret.png）を使う。
+@export var turret_texture: Texture2D
+## 壁の反射を計算して自機を狙うか。
+@export var use_ricochet_aim: bool = false
+## 反射を読む回数（弾が壁で反射できる回数にも使う）。
+@export var max_bounces: int = 1
+## 狙いのずれ（度）。ランダムに ±この角度だけずれる。
+@export var aim_error_deg: float = 0.0

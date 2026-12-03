@@ -1,31 +1,33 @@
 class_name Bullet
 extends CharacterBody2D
-## 弾。まっすぐ飛び、壁で1回だけ反射し、2回目に壁に当たると消える。
+## 弾。まっすぐ飛び、壁で決まった回数（ふつうは1回）だけ反射し、その次に壁に当たると消える。
+## 反射できる回数は、撃った戦車の stats.max_bounces で決まる。
 ## 撃った本人をふくむすべての戦車に当たり、弾どうしが当たると両方消える。
 ## 地雷に当たると、地雷を爆発させて消える。
 ## すり抜けを防ぐため、移動は move_and_collide() で行う。
 
 const SPEED: float = 192.0
 const RADIUS: float = 5.0
-## 壁で反射できる回数。
+## 壁で反射できる回数（setup で指定しなかったときの値）。
 const MAX_BOUNCES: int = 1
 ## 1フレームの中で処理する衝突の上限（角で続けて当たる場合のため）。
 const MAX_COLLISIONS_PER_FRAME: int = 4
 ## 法線の小さい方の成分がこれ未満なら、まっすぐな面に当たったとみなす（約3度）。
 const AXIS_SNAP_THRESHOLD: float = 0.05
 const GROUP: StringName = &"bullets"
-const FILL_COLOR: Color = Color(0.98, 0.98, 0.92)
-const OUTLINE_COLOR: Color = Color(0.1, 0.1, 0.1)
-const OUTLINE_WIDTH: float = 1.5
 
 var direction: Vector2 = Vector2.RIGHT
 var _bounces_left: int = MAX_BOUNCES
 
+@onready var _sprite: Sprite2D = $Sprite2D
+
 
 ## シーンツリーに入れる前に呼ぶ。shoot_direction は長さ1にそろえる。
-func setup(start_position: Vector2, shoot_direction: Vector2) -> void:
+func setup(start_position: Vector2, shoot_direction: Vector2,
+		max_bounces: int = MAX_BOUNCES) -> void:
 	position = start_position
 	direction = shoot_direction.normalized()
+	_bounces_left = max_bounces
 
 
 func _ready() -> void:
@@ -36,6 +38,7 @@ func _ready() -> void:
 	var circle: CircleShape2D = CircleShape2D.new()
 	circle.radius = RADIUS
 	($CollisionShape2D as CollisionShape2D).shape = circle
+	_sprite.rotation = direction.angle()
 
 
 func _physics_process(delta: float) -> void:
@@ -64,6 +67,7 @@ func _physics_process(delta: float) -> void:
 		_bounces_left -= 1
 		var normal: Vector2 = _snap_to_axis(collision.get_normal())
 		direction = direction.bounce(normal)
+		_sprite.rotation = direction.angle()
 		# このフレームで進み残した分を、反射後の向きで進める。
 		motion = collision.get_remainder().bounce(normal)
 
@@ -77,8 +81,3 @@ func _snap_to_axis(normal: Vector2) -> Vector2:
 	if absf(normal.x) < AXIS_SNAP_THRESHOLD:
 		return Vector2(0.0, signf(normal.y))
 	return normal
-
-
-func _draw() -> void:
-	draw_circle(Vector2.ZERO, RADIUS, OUTLINE_COLOR)
-	draw_circle(Vector2.ZERO, RADIUS - OUTLINE_WIDTH, FILL_COLOR)

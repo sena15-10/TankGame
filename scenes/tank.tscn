@@ -1,6 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/tank.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/tanks/tank_body.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/tanks/tank_turret.png" id="3"]
 
 [sub_resource type="CircleShape2D" id="CircleShape2D_tank"]
 radius = 15.0
@@ -16,29 +18,14 @@ shape = SubResource("CircleShape2D_tank")
 [node name="Body" type="Node2D" parent="."]
 scale = Vector2(1.3, 1.3)
 
-[node name="TrackLeft" type="Polygon2D" parent="Body"]
-color = Color(0.15, 0.15, 0.15, 1)
-polygon = PackedVector2Array(-11, -11, 11, -11, 11, -7, -11, -7)
-
-[node name="TrackRight" type="Polygon2D" parent="Body"]
-color = Color(0.15, 0.15, 0.15, 1)
-polygon = PackedVector2Array(-11, 7, 11, 7, 11, 11, -11, 11)
-
-[node name="Hull" type="Polygon2D" parent="Body"]
-polygon = PackedVector2Array(-10, -8, 10, -8, 10, 8, -10, 8)
-
-[node name="FrontMark" type="Polygon2D" parent="Body"]
-color = Color(1, 1, 1, 0.6)
-polygon = PackedVector2Array(6, -5, 10, 0, 6, 5)
+[node name="BodySprite" type="Sprite2D" parent="Body"]
+texture = ExtResource("2")
 
 [node name="Turret" type="Node2D" parent="."]
 scale = Vector2(1.3, 1.3)
 
-[node name="Barrel" type="Polygon2D" parent="Turret"]
-polygon = PackedVector2Array(0, -2.5, 20, -2.5, 20, 2.5, 0, 2.5)
-
-[node name="Dome" type="Polygon2D" parent="Turret"]
-polygon = PackedVector2Array(6, 0, 4.2, 4.2, 0, 6, -4.2, 4.2, -6, 0, -4.2, -4.2, 0, -6, 4.2, -4.2)
+[node name="TurretSprite" type="Sprite2D" parent="Turret"]
+texture = ExtResource("3")
 
 [node name="Muzzle" type="Marker2D" parent="Turret"]
 position = Vector2(20, 0)

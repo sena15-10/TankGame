@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="TankStats" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tank_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+move_speed = 0.0
+turret_turn_speed_deg = 150.0
+max_bullets = 2
+fire_interval = 1.5
+body_color = Color(0.20, 0.68, 0.28, 1)
+use_ricochet_aim = true
+max_bounces = 2
+aim_error_deg = 2.0
