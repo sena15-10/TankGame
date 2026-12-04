@@ -57,3 +57,9 @@ extends Resource
 ## 回避率（0〜1。0.2 なら 20%）。飛んでくる弾がこのままだと当たるとき、弾1発につき1回だけ
 ## この確率のくじを引き、当たったら弾の進む向きと直角の方向へよける。動かない敵は 0 のままにする。
 @export_range(0.0, 1.0) var dodge_rate: float = 0.0
+## 次の動きを決めるくじで「後退」が出る確率（0〜1。茶は 0.25 = 前進75%・後退25%）。
+## 後退が出たら、味方のいるところへ（いなければ自機から離れる向きへ）下がる。0 なら下がらない。
+@export_range(0.0, 1.0) var retreat_chance: float = 0.0
+## 次の動きを決めるくじを引く間隔（秒）の範囲（茶は 2〜4 秒ごと）。
+@export var move_decision_min: float = 2.0
+@export var move_decision_max: float = 4.0

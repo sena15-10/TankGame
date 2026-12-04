@@ -63,6 +63,8 @@ const PATH_ARRIVE_DISTANCE: float = 2.0
 const NEAR_TOWARD_DOT: float = 0.3
 ## 近づくのをやめたあと、approach_distance_tiles よりこのマス数だけ離れたら、また近づき始める。
 const APPROACH_RESUME_TILES: float = 2.0
+## 味方のところへ下がるとき、味方までこのマス数まで近づいたら「着いた」とみなす（味方に体当たりしない）。
+const RETREAT_ALLY_TILES: float = 2.0
 ## 地雷のまわりで通らないことにする距離（px）。爆風の半径に、マスの半分を足す。
 const MINE_DANGER_DISTANCE: float = Mine.BLAST_RADIUS + Constants.TILE_SIZE * 0.5
 
@@ -99,6 +101,15 @@ var _path_index: int = 0
 ## 自機の近くまで来て、近づくのをやめているところか（_is_near_enough を見る）。
 var _holding_distance: bool = false
 var _path_timer: float = 0.0
+## 次の動きを決めるくじ（前進か後退か）を引くまでの残り時間（秒）。
+var _decision_timer: float = 0.0
+## いま「後退」の動きをしているか（stats.retreat_chance のくじで決まる）。false なら前進（自機へ近づく）。
+var _is_retreating: bool = false
+## 下がる先。味方がいれば、その味方（_retreat_ally）のところ。いなければ、自機から離れるマス。
+var _retreat_ally: Tank = null
+var _retreat_cell: Vector2i = Vector2i.ZERO
+## 下がる先に着いたか。着いたら、次のくじまで、その場のまわりを巡回する。
+var _has_retreated: bool = false
 
 
 func _ready() -> void:
@@ -161,6 +172,11 @@ func can_fire() -> bool:
 	return _hold_fire_left <= 0.0 and super()
 
 
+## いま「後退」の動きをしているか（確認用の表示に使う）。
+func is_retreating() -> bool:
+	return _is_retreating
+
+
 ## いまの状態の名前（確認用の表示に使う）。
 func get_state_name() -> String:
 	return State.keys()[_state]
@@ -202,6 +218,7 @@ func _track_target(delta: float) -> void:
 func _patrol_step(delta: float) -> void:
 	if stats.move_speed <= 0.0:
 		return
+	_update_move_decision(delta)
 	var path_direction: Vector2 = _follow_path(delta)
 	if not path_direction.is_zero_approx():
 		# 道は、まずいまのマスの中心へ戻ってからたどるので、もう外れていない。
@@ -232,6 +249,47 @@ func _patrol_step(delta: float) -> void:
 		_patrol_direction = -_patrol_direction
 
 
+## 次の動きを決めるくじ。stats.move_decision_min〜max 秒ごとに引き、stats.retreat_chance の確率で
+## 「後退」、それ以外は「前進」にする（茶は 2〜4 秒ごとに 前進75%・後退25%）。
+## 後退が出たら、下がる先（味方か、自機から離れるマス）をここで決める。
+func _update_move_decision(delta: float) -> void:
+	if stats.retreat_chance <= 0.0:
+		return
+	_decision_timer -= delta
+	if _decision_timer > 0.0:
+		return
+	_decision_timer = randf_range(stats.move_decision_min, stats.move_decision_max)
+	_is_retreating = (nav != null and is_instance_valid(target)
+			and not target.is_queued_for_deletion() and randf() < stats.retreat_chance)
+	_has_retreated = false
+	_retreat_ally = null
+	if _is_retreating:
+		_retreat_ally = RetreatPlanner.find_ally(self, target)
+		if _retreat_ally == null:
+			_retreat_cell = RetreatPlanner.find_away_cell(self, target, nav, _get_blocked_cells())
+	_invalidate_path()
+
+
+## 下がる先に着いたか。味方のところへ下がるときは、味方の近くまで来たら（または味方が
+## いなくなったら）着いたことにする。いちど着いたら、次のくじまで「着いた」ままにする。
+func _has_reached_retreat() -> bool:
+	if _has_retreated:
+		return true
+	if _retreat_ally != null:
+		_has_retreated = (not is_instance_valid(_retreat_ally) or _retreat_ally.is_queued_for_deletion()
+				or global_position.distance_to(_retreat_ally.global_position)
+				<= RETREAT_ALLY_TILES * float(Constants.TILE_SIZE))
+	else:
+		_has_retreated = NavGrid.position_to_cell(global_position) == _retreat_cell \
+				and not _off_grid_from(_retreat_cell)
+	return _has_retreated
+
+
+## cell の中心から外れているか（着いたかどうかを、マスの中心で決めるため）。
+func _off_grid_from(cell: Vector2i) -> bool:
+	return global_position.distance_to(StageData.cell_to_position(cell)) > PATH_ARRIVE_DISTANCE
+
+
 ## マスの中心から外れているとき、いまのマスの中心へ戻る1フレームぶん。まだ戻る途中なら true。
 ## その場のまわりの巡回は、マスの中心を結ぶ線の上を進む作り（曲がるのは中心でだけ）なので、
 ## 外れたままだと曲がれなくなる。
@@ -246,23 +304,33 @@ func _recenter_step(delta: float) -> bool:
 	return true
 
 
-## 自機へ近づく道をたどり、いま進むべき向き（上下左右のどれか）を返す。
-## 道をたどらないとき（道探しが無い・十分近い・道が無い・赤い壁の手前）は Vector2.ZERO。
+## 自機へ近づく道（後退のときは、下がる先への道）をたどり、いま進むべき向き（上下左右のどれか）を返す。
+## 道をたどらないとき（道探しが無い・十分近い・下がる先に着いた・道が無い・赤い壁の手前）は Vector2.ZERO。
 func _follow_path(delta: float) -> Vector2:
 	if nav == null or stats.approach_distance_tiles <= 0.0 \
 			or not is_instance_valid(target) or target.is_queued_for_deletion():
 		_path.clear()
 		return Vector2.ZERO
-	if _is_near_enough():
+	var destination: Vector2i = NavGrid.position_to_cell(target.global_position)
+	if _is_retreating:
+		if _has_reached_retreat():
+			_path.clear()
+			return Vector2.ZERO
+		destination = _retreat_cell
+		if _retreat_ally != null:
+			destination = NavGrid.position_to_cell(_retreat_ally.global_position)
+	elif _is_near_enough():
 		_path.clear()
 		return Vector2.ZERO
 	var my_cell: Vector2i = NavGrid.position_to_cell(global_position)
 	_path_timer -= delta
 	if _path_timer <= 0.0 or _path.is_empty():
 		_path_timer = PATH_UPDATE_INTERVAL
-		_path = nav.find_path(my_cell, NavGrid.position_to_cell(target.global_position),
-				_get_blocked_cells(), _can_breach_walls())
+		_path = nav.find_path(my_cell, destination, _get_blocked_cells(), _can_breach_walls())
 		_path_index = _first_path_index()
+		if _is_retreating and _path.is_empty():
+			# 下がる先への道がふさがった。あきらめて、次のくじまでその場のまわりを巡回する。
+			_has_retreated = true
 	if _path_index >= _path.size():
 		_path.clear()
 		return Vector2.ZERO
