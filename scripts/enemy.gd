@@ -58,8 +58,9 @@ var _cast_query: PhysicsShapeQueryParameters2D = null
 func _ready() -> void:
 	super()
 	collision_layer = Constants.LAYER_ENEMY
+	# 穴（LAYER_HOLE）もマスクに入れて、戦車が穴で止まるようにする。
 	collision_mask = (Constants.LAYER_WALL | Constants.LAYER_PLAYER
-			| Constants.LAYER_ENEMY | Constants.LAYER_BULLET)
+			| Constants.LAYER_ENEMY | Constants.LAYER_BULLET | Constants.LAYER_HOLE)
 	# 敵どうしで反射の計算が同じフレームに重ならないよう、最初のタイミングをずらす。
 	_ricochet_timer = randf() * RICOCHET_UPDATE_INTERVAL
 	_reset_turn_timer()
@@ -376,7 +377,8 @@ func _can_see_target() -> bool:
 	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
 
-## 上下左右のうち、壁までいちばん遠い向きを巡回の最初の向きにする。
+## 上下左右のうち、壁か穴までいちばん遠い向きを巡回の最初の向きにする
+## （穴も戦車は通れないので、進める長さを測るときは壁と同じに数える）。
 func _choose_patrol_direction() -> Vector2:
 	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
 	var best_direction: Vector2 = PROBE_DIRECTIONS[0]
@@ -384,7 +386,7 @@ func _choose_patrol_direction() -> Vector2:
 	for probe: Vector2 in PROBE_DIRECTIONS:
 		var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
 				global_position, global_position + probe * PATROL_PROBE_LENGTH,
-				Constants.LAYER_WALL)
+				Constants.LAYER_WALL | Constants.LAYER_HOLE)
 		var hit: Dictionary = space.intersect_ray(query)
 		var distance: float = PATROL_PROBE_LENGTH
 		if not hit.is_empty():

@@ -6,7 +6,9 @@ extends Tank
 func _ready() -> void:
 	super()
 	collision_layer = Constants.LAYER_PLAYER
-	collision_mask = Constants.LAYER_WALL | Constants.LAYER_ENEMY | Constants.LAYER_BULLET
+	# 穴（LAYER_HOLE）もマスクに入れて、戦車が穴で止まるようにする。
+	collision_mask = (Constants.LAYER_WALL | Constants.LAYER_ENEMY | Constants.LAYER_BULLET
+			| Constants.LAYER_HOLE)
 
 
 func _physics_process(delta: float) -> void:
