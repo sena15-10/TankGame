@@ -1,6 +1,7 @@
 class_name Enemy
 extends Tank
 ## 敵の戦車。状態遷移で動く: 巡回・待機 → 照準 → 射撃。自機を見失うと巡回・待機に戻る。
+## 飛んでくる弾が当たりそうなとき、回避率（stats.dodge_rate）のくじに当たると「回避」に移ってよける。
 ## 灰・茶・緑・水色などの違いは、stats（data/ の .tres）の数値だけで決まる。
 ## stats.use_ricochet_aim が true の敵は、壁での反射を計算して、壁の向こうの自機も狙う。
 ## stats.patrol_while_ricochet_aim も true の敵（茶・青・黄）は、狙っている間も止まらずに動き続け、
@@ -11,6 +12,7 @@ enum State {
 	PATROL,  ## 巡回・待機。move_speed が 0 ならその場で待つ。
 	AIM,  ## 砲台を自機（または反射角）へ向ける。ふつうは止まるが、設定によっては巡回を続ける。
 	FIRE,  ## 弾を撃つ（撃ったらすぐ照準に戻る）。
+	EVADE,  ## 回避。飛んでくる弾の進む向きと直角の方向へよける。安全になったら巡回・待機に戻る。
 }
 
 ## 砲台とねらいの方向の差がこの角度以内になったら撃つ（通常照準）。
@@ -84,6 +86,10 @@ var _aim_error_rad: float = 0.0
 var _turn_timer: float = 0.0
 var _cast_query: PhysicsShapeQueryParameters2D = null
 var _watch: TurretWatch = TurretWatch.new()
+var _dodge: BulletDodge = BulletDodge.new()
+var _dodge_direction: Vector2 = Vector2.ZERO
+## マスの中心を結ぶ線から外れているか（よけた後など）。巡回に戻る前に、いまのマスの中心へ戻る。
+var _off_grid: bool = false
 ## じゅんびタイムの残り（秒）。この間は動いたり狙ったりはするが、弾は撃たない（hold_fire で入れる）。
 var _hold_fire_left: float = 0.0
 ## 自機へ近づく道（マスの列。先頭はいま自分がいるマス）。空なら道をたどっていない。
@@ -111,6 +117,7 @@ func _physics_process(delta: float) -> void:
 	_hold_fire_left = maxf(_hold_fire_left - delta, 0.0)
 	if stats.use_ricochet_aim:
 		_update_ricochet_aim(delta)
+	_update_dodge()
 	match _state:
 		State.PATROL:
 			_process_patrol(delta)
@@ -118,6 +125,30 @@ func _physics_process(delta: float) -> void:
 			_process_aim(delta)
 		State.FIRE:
 			_process_fire()
+		State.EVADE:
+			_process_evade(delta)
+
+
+## 回避率のくじ（BulletDodge）を見て、よけ始める・よけ終わる。動かない敵と、回避率 0 の敵はよけない。
+func _update_dodge() -> void:
+	if stats.dodge_rate <= 0.0 or stats.move_speed <= 0.0:
+		return
+	_dodge_direction = _dodge.update(self, stats.dodge_rate)
+	if _dodge.is_active():
+		_state = State.EVADE
+	elif _state == State.EVADE:
+		# 安全になった。マスの中心から外れているので、巡回に戻ったら、まず中心へ戻る。
+		_state = State.PATROL
+		_off_grid = true
+		_invalidate_path()
+
+
+## 回避の1フレームぶん。弾の進む向きと直角の方向へ動く（よけ終わったら、弾が通り過ぎるまで止まる）。
+## 壁などにぶつかったら、それ以上はよけられないので、よけるのをやめる。
+func _process_evade(delta: float) -> void:
+	move_tank(_dodge_direction, delta)
+	if not _is_destroyed and get_slide_collision_count() > 0:
+		_dodge.stop()
 
 
 ## seconds 秒のあいだ弾を撃たない（ステージ開始直後のじゅんびタイム）。
@@ -173,8 +204,12 @@ func _patrol_step(delta: float) -> void:
 		return
 	var path_direction: Vector2 = _follow_path(delta)
 	if not path_direction.is_zero_approx():
+		# 道は、まずいまのマスの中心へ戻ってからたどるので、もう外れていない。
+		_off_grid = false
 		_patrol_direction = path_direction
 		move_tank(path_direction, delta)
+		return
+	if _off_grid and _recenter_step(delta):
 		return
 	if _patrol_direction.is_zero_approx():
 		_patrol_direction = _choose_patrol_direction()
@@ -195,6 +230,20 @@ func _patrol_step(delta: float) -> void:
 		_reset_turn_timer()
 	else:
 		_patrol_direction = -_patrol_direction
+
+
+## マスの中心から外れているとき、いまのマスの中心へ戻る1フレームぶん。まだ戻る途中なら true。
+## その場のまわりの巡回は、マスの中心を結ぶ線の上を進む作り（曲がるのは中心でだけ）なので、
+## 外れたままだと曲がれなくなる。
+func _recenter_step(delta: float) -> bool:
+	var center: Vector2 = StageData.cell_to_position(NavGrid.position_to_cell(global_position))
+	var to_center: Vector2 = center - global_position
+	if to_center.length() <= PATH_ARRIVE_DISTANCE:
+		global_position = center
+		_off_grid = false
+		return false
+	move_tank(to_center.normalized(), delta)
+	return true
 
 
 ## 自機へ近づく道をたどり、いま進むべき向き（上下左右のどれか）を返す。
