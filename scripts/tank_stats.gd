@@ -28,7 +28,7 @@ extends Resource
 @export var use_ricochet_aim: bool = false
 ## 巡回中に気まぐれに横へ曲がる間隔のめやす（秒）。0 なら曲がらず、まっすぐ往復する。
 @export var patrol_turn_interval: float = 0.0
-## 反射で狙っている間（自機が直接は見えない間）も、止まらずに巡回を続けるか。
+## 狙っている間（自機が見えているときもふくめて）も止まらずに動き続け、動きながら撃つか（茶・青・黄）。
 ## false なら、狙える角度があるときは止まって撃つ。
 @export var patrol_while_ricochet_aim: bool = false
 ## 自機に当たる線がない間も、砲台をいつも自機のいる方向へ向けるか（青）。

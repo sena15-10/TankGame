@@ -3,8 +3,8 @@ extends Tank
 ## 敵の戦車。状態遷移で動く: 巡回・待機 → 照準 → 射撃。自機を見失うと巡回・待機に戻る。
 ## 灰・茶・緑・水色などの違いは、stats（data/ の .tres）の数値だけで決まる。
 ## stats.use_ricochet_aim が true の敵は、壁での反射を計算して、壁の向こうの自機も狙う。
-## stats.patrol_while_ricochet_aim も true の敵（茶）は、自機が直接見えるときだけ止まり、
-## 反射で狙っている間は巡回を続けながら撃つ。
+## stats.patrol_while_ricochet_aim も true の敵（茶・青・黄）は、狙っている間も止まらずに動き続け、
+## 砲台だけを相手へ向けて、動きながら撃つ。
 ## stats.track_target_while_patrol が true の敵（青）は、当たる線がない間も砲台を自機へ向け続ける。
 
 enum State {
@@ -30,6 +30,12 @@ const RICOCHET_MAX_VERIFY: int = 24
 const RICOCHET_CAST_MARGIN: float = 0.5
 ## 反射計算を行う間隔（秒）。
 const RICOCHET_UPDATE_INTERVAL: float = 0.25
+## 撃つ直前に当たらなかったとき、砲台の向きのまわりを調べ直す範囲（度）と刻み（度）。
+## 動きながら狙うと 0.25 秒の間に数ピクセルずれるので、そのずれを直せるくらいの範囲にする。
+const RICOCHET_REFINE_RANGE_DEG: float = 3.0
+const RICOCHET_REFINE_STEP_DEG: float = 0.25
+## 跳ね返った自分の弾が戻ってくるまでに、自分が動いてしまう時間の見込み（秒）。
+const SELF_CLEARANCE_SECONDS: float = 0.6
 ## 反射点から壁の法線方向へ少し離す距離（同じ壁に再ヒットしないため）。
 const RICOCHET_BOUNCE_OFFSET: float = 0.5
 ## 巡回の向きを決めるときに、壁までの距離を調べる長さ。
@@ -51,6 +57,9 @@ var _patrol_direction: Vector2 = Vector2.ZERO
 var _ricochet_timer: float = 0.0
 var _has_ricochet_aim: bool = false
 var _ricochet_aim_angle: float = 0.0
+## 自機へまっすぐ撃てる（弾の太さでも当たる）か。true の間は、反射の角度ではなく、
+## いまの自機の位置から毎フレーム計算した角度で狙う（動きながらでも狙いが古くならない）。
+var _has_direct_aim: bool = false
 var _aim_error_rad: float = 0.0
 var _turn_timer: float = 0.0
 var _cast_query: PhysicsShapeQueryParameters2D = null
@@ -161,26 +170,49 @@ func _process_aim(delta: float) -> void:
 			return
 	var desired_angle: float = _get_desired_aim_angle() + _aim_error_rad
 	var remaining: float = turn_turret_to_angle(desired_angle, delta)
+	# 反射で狙うときは、反射弾がずれないように厳しめにする。
 	var tolerance: float = deg_to_rad(RICOCHET_FIRE_ANGLE_TOLERANCE_DEG
-			if stats.use_ricochet_aim else FIRE_ANGLE_TOLERANCE_DEG)
+			if stats.use_ricochet_aim and not _has_direct_aim else FIRE_ANGLE_TOLERANCE_DEG)
 	if remaining > tolerance or not can_fire():
 		return
-	if is_moving:
-		# 動いている間に反射の角度は古くなるので、撃つ直前に計算し直して確かめる。
-		_recalculate_ricochet_aim()
-		if not _has_ricochet_aim:
-			return
-		var latest_angle: float = _ricochet_aim_angle + _aim_error_rad
-		if absf(angle_difference(_turret.global_rotation, latest_angle)) > tolerance:
-			return
+	# 動いている間に狙いは古くなるので、撃つ直前に、いまの砲台の向きで本当に当たるかを確かめる。
+	# 当たらなければ、近くの角度で当たるものを探して狙いを直し、砲台が向き直るのを待つ。
+	if stats.use_ricochet_aim and not _confirm_shot():
+		_refine_ricochet_aim()
+		return
 	_state = State.FIRE
 
 
-## 反射で狙いながら巡回を続けるか。自機が直接見えるときは止まる。
+## いまの砲台の向き（わざとずらした分は除く）に撃つと、弾が自機に当たるか（弾の太さで調べる）。
+func _confirm_shot() -> bool:
+	var angle: float = _turret.global_rotation - _aim_error_rad
+	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
+	return _trace_ricochet_path(get_world_2d().direct_space_state, angle,
+			muzzle_distance, stats.max_bounces, true) >= 0.0
+
+
+## いまの砲台の向きのまわり（±RICOCHET_REFINE_RANGE_DEG）を細かく調べ、当たる角度があれば
+## それを反射の狙いにする。無ければ狙いを失い、次の計算（0.25秒ごと）まで巡回に戻る。
+func _refine_ricochet_aim() -> void:
+	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
+	var base_angle: float = _turret.global_rotation - _aim_error_rad
+	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
+	var steps: int = int(RICOCHET_REFINE_RANGE_DEG / RICOCHET_REFINE_STEP_DEG)
+	for i: int in range(1, steps + 1):
+		for sign_value: float in [1.0, -1.0]:
+			var angle: float = base_angle + sign_value * deg_to_rad(float(i) * RICOCHET_REFINE_STEP_DEG)
+			if _trace_ricochet_path(space, angle, muzzle_distance, stats.max_bounces, true) >= 0.0:
+				_ricochet_aim_angle = angle
+				_has_ricochet_aim = true
+				_has_direct_aim = false
+				return
+	_has_ricochet_aim = false
+	_has_direct_aim = false
+
+
+## 狙っている間も止まらずに動き続けるか。
 func _should_patrol_while_aiming() -> bool:
-	if not stats.use_ricochet_aim or not stats.patrol_while_ricochet_aim:
-		return false
-	return stats.move_speed > 0.0 and not _can_see_target()
+	return stats.patrol_while_ricochet_aim and stats.move_speed > 0.0
 
 
 func _process_fire() -> void:
@@ -191,13 +223,13 @@ func _process_fire() -> void:
 
 func _has_aim_target() -> bool:
 	if stats.use_ricochet_aim:
-		return (_has_ricochet_aim and is_instance_valid(target)
+		return ((_has_ricochet_aim or _has_direct_aim) and is_instance_valid(target)
 				and not target.is_queued_for_deletion())
 	return _can_see_target()
 
 
 func _get_desired_aim_angle() -> float:
-	if stats.use_ricochet_aim:
+	if stats.use_ricochet_aim and not _has_direct_aim:
 		return _ricochet_aim_angle
 	return (target.global_position - global_position).angle()
 
@@ -213,12 +245,22 @@ func _roll_aim_error() -> void:
 func _update_ricochet_aim(delta: float) -> void:
 	if not is_instance_valid(target) or target.is_queued_for_deletion():
 		_has_ricochet_aim = false
+		_has_direct_aim = false
 		return
 	_ricochet_timer -= delta
 	if _ricochet_timer > 0.0:
 		return
 	_ricochet_timer = RICOCHET_UPDATE_INTERVAL
 	_recalculate_ricochet_aim()
+	_recalculate_direct_aim()
+
+
+## 自機へまっすぐ撃てるか（弾の太さの円でなぞって、途中に壁や味方がないか）を調べ直す。
+func _recalculate_direct_aim() -> void:
+	var angle: float = (target.global_position - global_position).angle()
+	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
+	_has_direct_aim = _trace_ricochet_path(
+			get_world_2d().direct_space_state, angle, muzzle_distance, 0, true) >= 0.0
 
 
 ## 砲口から 360 度を 2 度刻み（180 本）でレイキャストを飛ばして壁での反射をなぞり、
@@ -287,6 +329,10 @@ func _trace_ricochet_path(
 			return -1.0
 		var center: Vector2 = hit["center"] as Vector2
 		total_distance += origin.distance_to(center)
+		# 反射したあとの道のりが自分のそばを通る角度は使わない。動きながら撃つと、撃った後に
+		# 自分が動いて、跳ね返ってきた自分の弾に当たることがあるため（動く速さぶんの余裕をとる）。
+		if bounce > 0 and _segment_distance_to_self(origin, center) < _get_self_clearance():
+			return -1.0
 		var collider: Object = hit["collider"] as Object
 		if collider == target:
 			return total_distance
@@ -301,6 +347,18 @@ func _trace_ricochet_path(
 		dir = dir.bounce(normal).normalized()
 		origin = center + normal * RICOCHET_BOUNCE_OFFSET
 	return -1.0
+
+
+## 自分の中心から、線分 a→b までのいちばん近い距離。
+func _segment_distance_to_self(a: Vector2, b: Vector2) -> float:
+	return global_position.distance_to(Geometry2D.get_closest_point_to_segment(global_position, a, b))
+
+
+## 跳ね返った自分の弾から、これだけ離れていれば安全とみなす距離（px）。
+## 戦車の半径と弾の半径に、SELF_CLEARANCE_SECONDS の間に動ける距離を足す。
+func _get_self_clearance() -> float:
+	return (float(Constants.TILE_SIZE) * 0.5 + Bullet.RADIUS
+			+ stats.move_speed * SELF_CLEARANCE_SECONDS)
 
 
 ## 細い線（レイキャスト）を origin から dir の向きへ飛ばす。戻り値の形は _cast_bullet と同じ。
