@@ -65,6 +65,9 @@ const NEAR_TOWARD_DOT: float = 0.3
 const APPROACH_RESUME_TILES: float = 2.0
 ## 味方のところへ下がるとき、味方までこのマス数まで近づいたら「着いた」とみなす（味方に体当たりしない）。
 const RETREAT_ALLY_TILES: float = 2.0
+## 下がる先にする味方は、自機から見て、自分よりこのマス数以上遠くにいる味方だけにする
+## （RETREAT_ALLY_TILES 手前で止まっても、自機から 2 マスは離れられるように）。
+const RETREAT_ALLY_MIN_GAIN_TILES: float = 4.0
 ## 斜めに進むとき、道の何マス先までを「まっすぐ行けるか」調べるか。
 const DIAGONAL_LOOKAHEAD_CELLS: int = 12
 ## まっすぐ行けるかを調べるときの、戦車の大きさ（中心から上下左右の長さ。px）。
@@ -272,7 +275,8 @@ func _update_move_decision(delta: float) -> void:
 	_has_retreated = false
 	_retreat_ally = null
 	if _is_retreating:
-		_retreat_ally = RetreatPlanner.find_ally(self, target)
+		_retreat_ally = RetreatPlanner.find_ally(
+				self, target, RETREAT_ALLY_MIN_GAIN_TILES * float(Constants.TILE_SIZE))
 		if _retreat_ally == null:
 			_retreat_cell = RetreatPlanner.find_away_cell(self, target, nav, _get_blocked_cells())
 	_invalidate_path()

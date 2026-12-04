@@ -11,10 +11,10 @@ const AWAY_MAX_TRIES: int = 6
 const AWAY_MIN_GAIN_TILES: float = 1.0
 
 
-## 下がる先の味方。自機から見て自分より遠くにいる味方のうち、自分にいちばん近い戦車。いなければ null。
-## （自分より自機に近い味方のところへ行くと、下がることにならないため。）
-static func find_ally(tank: Tank, target: Tank) -> Tank:
-	var my_distance: float = tank.global_position.distance_to(target.global_position)
+## 下がる先の味方。自機から見て、自分より min_gain（px）以上遠くにいる味方のうち、自分にいちばん近い戦車。
+## いなければ null。（自機からの距離が自分と変わらない味方のところへ行っても、下がることにならないため。）
+static func find_ally(tank: Tank, target: Tank, min_gain: float) -> Tank:
+	var my_distance: float = tank.global_position.distance_to(target.global_position) + min_gain
 	var best: Tank = null
 	var best_distance: float = INF
 	for node: Node in tank.get_tree().get_nodes_in_group(Tank.GROUP):

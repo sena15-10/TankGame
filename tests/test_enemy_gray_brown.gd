@@ -47,7 +47,7 @@ const DODGE_BULLET_OFFSET: Vector2 = Vector2(-260.0, 0.0)
 const DODGE_BULLET_SPREAD: float = 10.0
 
 ## 茶が「下がった」とみなす、後退を始めてから自機との距離が増えたマス数。
-const RETREAT_MIN_GAIN_TILES: float = 1.5
+const RETREAT_MIN_GAIN_TILES: float = 1.0
 ## 「斜めに進んでいる」とみなす、縦と横の速さ（px/秒）と、合格に必要な時間（秒）。
 const DIAGONAL_MIN_SPEED: float = 5.0
 const DIAGONAL_MIN_SECONDS: float = 0.5
