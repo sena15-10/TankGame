@@ -205,6 +205,7 @@ func try_place_mine() -> bool:
 		return false
 	var mine: Mine = MINE_SCENE.instantiate() as Mine
 	mine.position = position
+	mine.setup(self)
 	mine.tree_exited.connect(_on_mine_removed)
 	get_parent().add_child(mine)
 	Sfx.play(self, Sfx.MINE_PLACE)

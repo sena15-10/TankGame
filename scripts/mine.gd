@@ -4,6 +4,7 @@ extends StaticBody2D
 ## ・置いてから FUSE_SECONDS たった
 ## ・弾が当たった
 ## ・置いてから ARM_SECONDS たった後に、戦車が TRIGGER_RADIUS 以内に近づいた
+## 　（敵が置いた地雷は、自機が近づいたときだけ。味方の敵が踏んでも爆発しない）
 ## 爆風は BLAST_RADIUS の円で、かかった戦車（置いた本人もふくむ）を撃破し、
 ## 弾を消し、ほかの地雷を誘爆させ、壊れる壁を壊す。壁では防げない。
 
@@ -28,13 +29,27 @@ const LAMP_RADIUS: float = 3.0
 const LAMP_OFF_COLOR: Color = Color(0.35, 0.3, 0.1)
 const LAMP_ON_COLOR: Color = Color(0.95, 0.1, 0.1)
 const EXPLOSION_SCENE: PackedScene = preload("res://scenes/explosion.tscn")
+const GROUP: StringName = &"mines"
+
+## 置いた戦車の instance id。黄の敵が、自分の地雷を見分けてよけるのに使う。
+var placer_id: int = 0
+## 敵が置いた地雷か。敵が置いた地雷は、自機が近づいたときだけ爆発する
+## （敵どうしで勝手に自滅していかないようにするため。時間切れと、弾が当たったときは爆発する）。
+var placed_by_enemy: bool = false
 
 var _elapsed: float = 0.0
 var _exploded: bool = false
 var _lamp_was_on: bool = false
 
 
+## シーンツリーに入れる前に呼ぶ。placer は置いた戦車。
+func setup(placer: Tank) -> void:
+	placer_id = placer.get_instance_id()
+	placed_by_enemy = (placer.collision_layer & Constants.LAYER_ENEMY) != 0
+
+
 func _ready() -> void:
+	add_to_group(GROUP)
 	collision_layer = Constants.LAYER_MINE
 	collision_mask = 0
 	var circle: CircleShape2D = CircleShape2D.new()
@@ -97,6 +112,8 @@ func _is_tank_near() -> bool:
 	for node: Node in get_tree().get_nodes_in_group(Tank.GROUP):
 		var tank: Tank = node as Tank
 		if tank == null or tank.is_queued_for_deletion():
+			continue
+		if placed_by_enemy and (tank.collision_layer & Constants.LAYER_ENEMY) != 0:
 			continue
 		if tank.global_position.distance_to(global_position) <= TRIGGER_RADIUS:
 			return true

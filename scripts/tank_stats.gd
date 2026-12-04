@@ -34,6 +34,8 @@ extends Resource
 ## 自機に当たる線がない間も、砲台をいつも自機のいる方向へ向けるか（青）。
 ## false なら、巡回・待機の間は砲台を動かさない。
 @export var track_target_while_patrol: bool = false
+## 巡回しながら地雷を置く間隔のめやす（秒）。黄だけ 0 より大きくする。0 なら自分では置かない。
+@export var mine_interval: float = 0.0
 ## 反射を読む回数（弾が壁で反射できる回数にも使う）。
 @export var max_bounces: int = 1
 ## 狙いのずれ（度）。ランダムに ±この角度だけずれる。
