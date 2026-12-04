@@ -84,6 +84,11 @@ func is_fast() -> bool:
 	return _speed > SPEED
 
 
+## 弾の速さ（px/秒）。黄の敵が、弾の来る場所に地雷を置かないようにするのに使う。
+func get_speed() -> float:
+	return _speed
+
+
 func _process(delta: float) -> void:
 	_flame_time += delta
 	queue_redraw()

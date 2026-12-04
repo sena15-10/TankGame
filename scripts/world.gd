@@ -22,6 +22,8 @@ const ENEMY_SCENES: Dictionary[String, PackedScene] = {
 
 var player: Player = null
 var enemies_left: int = 0
+## この面の道探し（敵が自機へ近づく道に使う）。
+var nav: NavGrid = NavGrid.new()
 
 
 ## シーンツリーに入れた後で呼ぶ。
@@ -30,10 +32,13 @@ func build(data: StageData) -> void:
 	add_child(stage)
 	stage.build(data)
 	FloorDecals.get_or_create(self)
+	nav.build(data)
 
 	for cell: Vector2i in data.breakable_cells:
 		var breakable_wall: BreakableWall = BREAKABLE_WALL_SCENE.instantiate() as BreakableWall
 		breakable_wall.position = StageData.cell_to_position(cell)
+		# 赤い壁が壊れて消えたら、道探しでもそのマスを通れるようにする。
+		breakable_wall.tree_exited.connect(nav.set_breakable.bind(cell, false))
 		add_child(breakable_wall)
 
 	player = PLAYER_SCENE.instantiate() as Player
@@ -49,6 +54,7 @@ func build(data: StageData) -> void:
 		if ENEMY_SCENES.has(type):
 			var enemy: Enemy = ENEMY_SCENES[type].instantiate() as Enemy
 			enemy.target = player
+			enemy.nav = nav
 			_add_enemy(enemy, cell)
 		else:
 			var placeholder: PlaceholderEnemy = (

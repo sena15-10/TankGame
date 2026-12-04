@@ -16,3 +16,4 @@ patrol_turn_interval = 2.0
 max_bounces = 1
 aim_error_deg = 0.0
 mine_interval = 3.0
+approach_distance_tiles = 3.0

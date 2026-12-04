@@ -1,8 +1,10 @@
 class_name EnemyMineLayer
 extends Enemy
-## 黄の敵（マインレイヤー）。巡回しながら、stats.mine_interval ごとに通った道へ地雷を置く。
+## 黄の敵（マインレイヤー）。道探しで自機へ近づきながら、stats.mine_interval ごとに通った道へ
+## 地雷を置く（自機の近くでは置く間隔を短くする）。撃ち方（反射も読んで狙う）は Enemy と同じ。
+## 道が赤い壁でふさがれていれば、壁の手前に地雷を置いて下がり、爆風が届かない所から
+## その地雷を撃って爆発させ、壁を壊して進む。
 ## 自分の地雷の爆風が届く範囲には入らないように、前に自分の地雷があれば向きを変える。
-## 撃ち方（反射も読んで狙う）は Enemy と同じ。
 
 ## 自分の地雷に近づかない距離（px）。爆風の半径に、余裕として1マスぶんを足す。
 const MINE_AVOID_DISTANCE: float = Mine.BLAST_RADIUS + Constants.TILE_SIZE
@@ -13,8 +15,18 @@ const ESCAPE_DISTANCE: float = MINE_AVOID_DISTANCE
 ## 地雷を置く間隔は、stats.mine_interval のこの倍率の範囲でばらつかせる。
 const MINE_INTERVAL_MIN_RATIO: float = 0.5
 const MINE_INTERVAL_MAX_RATIO: float = 1.5
+## 自機がこの距離（マス）以内にいるときは、地雷を置く間隔を NEAR_PLAYER_MINE_RATE 倍の速さで数える
+## （自機の行く先に地雷をまいて追いつめるため）。
+const NEAR_PLAYER_MINE_TILES: float = 6.0
+const NEAR_PLAYER_MINE_RATE: float = 2.0
+## 壁を壊す地雷を撃つとき、砲台と地雷の方向の差がこの角度（度）以内なら撃つ。
+const DETONATE_ANGLE_TOLERANCE_DEG: float = 2.0
+## 地雷を置く前に、飛んでいる弾が来ないかを何秒先まで見るか。
+const BULLET_LOOKAHEAD_SECONDS: float = 1.5
 
 var _mine_timer: float = 0.0
+## 赤い壁を壊すために置いた地雷。爆風が届かない所まで下がってから撃つ。
+var _breach_mine: Mine = null
 
 
 func _ready() -> void:
@@ -29,9 +41,88 @@ func _patrol_step(delta: float) -> void:
 	super(delta)
 	if _is_destroyed or stats.mine_interval <= 0.0:
 		return
-	_mine_timer -= delta
+	_try_detonate_breach_mine(delta)
+	var rate: float = 1.0
+	if is_instance_valid(target) and global_position.distance_to(target.global_position) \
+			<= NEAR_PLAYER_MINE_TILES * float(Constants.TILE_SIZE):
+		rate = NEAR_PLAYER_MINE_RATE
+	_mine_timer -= delta * rate
 	if _mine_timer <= 0.0 and _can_place_mine_here() and try_place_mine():
 		_reset_mine_timer()
+		# 置いた地雷のまわりは通らないので、道を探し直す。
+		_invalidate_path()
+
+
+## 赤い壁を壊して通るのは、地雷が残っているときだけ（無ければ回り込む道を探す）。
+func _can_breach_walls() -> bool:
+	return super() and get_mines_available() > 0
+
+
+## 壁を壊す地雷を置いた直後は、道をたどらずに（巡回の動きで）爆風の外まで下がる。
+func _follow_path(delta: float) -> Vector2:
+	if is_instance_valid(_breach_mine) and global_position.distance_to(
+			_breach_mine.global_position) < MINE_AVOID_DISTANCE:
+		return Vector2.ZERO
+	return super(delta)
+
+
+## 道の次のマスが赤い壁。壁の手前（いまのマス）に地雷を置き、来た向きへ下がり始める。
+func _breach_wall_ahead(wall_direction: Vector2) -> void:
+	if is_instance_valid(_breach_mine) or get_mines_available() <= 0:
+		return
+	if _own_mine_distance_from(global_position) < Mine.BLAST_RADIUS or _is_ally_near(global_position):
+		return
+	if not try_place_mine():
+		return
+	for mine: Mine in _get_own_mines():
+		if mine.global_position.distance_to(global_position) < 1.0:
+			_breach_mine = mine
+	_patrol_direction = -wall_direction
+	_reset_turn_timer()
+	_reset_mine_timer()
+	_invalidate_path()
+
+
+## 壁を壊す地雷から爆風が届かない所まで離れたら、砲台を地雷へ向けて撃ち、爆発させる。
+## 自機を狙っている間（照準・射撃）は、そちらを優先する。
+func _try_detonate_breach_mine(delta: float) -> void:
+	if not is_instance_valid(_breach_mine) or _breach_mine.is_queued_for_deletion():
+		_breach_mine = null
+		return
+	if _state != State.PATROL:
+		return
+	var mine_position: Vector2 = _breach_mine.global_position
+	if global_position.distance_to(mine_position) < MINE_AVOID_DISTANCE or _is_ally_near(mine_position):
+		return
+	var remaining: float = turn_turret_toward(mine_position, delta)
+	if remaining > deg_to_rad(DETONATE_ANGLE_TOLERANCE_DEG) or not can_fire():
+		return
+	# 途中に壁や戦車があれば撃たない（弾が跳ね返って自分や味方に当たらないように）。
+	var shoot_dir: Vector2 = Vector2.from_angle(_turret.global_rotation)
+	var hit: Dictionary = _cast_bullet(get_world_2d().direct_space_state, _muzzle.global_position,
+			shoot_dir, Constants.LAYER_WALL | Constants.LAYER_PLAYER | Constants.LAYER_ENEMY
+			| Constants.LAYER_MINE, [get_rid()])
+	if not hit.is_empty() and (hit["collider"] as Object) == _breach_mine:
+		try_fire()
+
+
+## 自分の地雷のうち、point にいちばん近いものまでの距離（px）。無ければ INF。
+func _own_mine_distance_from(point: Vector2) -> float:
+	var nearest: float = INF
+	for mine: Mine in _get_own_mines():
+		nearest = minf(nearest, mine.global_position.distance_to(point))
+	return nearest
+
+
+## point から MINE_AVOID_DISTANCE 以内に、味方の戦車（自分と自機は除く）がいるか。
+func _is_ally_near(point: Vector2) -> bool:
+	for node: Node in get_tree().get_nodes_in_group(Tank.GROUP):
+		var tank: Tank = node as Tank
+		if tank == null or tank == self or tank == target or tank.is_queued_for_deletion():
+			continue
+		if tank.global_position.distance_to(point) < MINE_AVOID_DISTANCE:
+			return true
+	return false
 
 
 func _reset_mine_timer() -> void:
@@ -70,11 +161,15 @@ func _steer_away_from_mines() -> void:
 	_reset_turn_timer()
 
 
-## direction の向きの道の上にある自分の地雷のうち、いちばん近いものまでの距離（px）。無ければ INF。
+## direction の向きの道の上にある地雷のうち、いちばん近いものまでの距離（px）。無ければ INF。
+## 自分の地雷だけでなく、ほかの黄の地雷もよける（どちらも爆風に巻き込まれるため）。
 ## 真横と後ろの地雷は数えない（置いた直後に、足元の地雷から離れられるように）。
 func _own_mine_distance(direction: Vector2) -> float:
 	var nearest: float = INF
-	for mine: Mine in _get_own_mines():
+	for node: Node in get_tree().get_nodes_in_group(Mine.GROUP):
+		var mine: Mine = node as Mine
+		if mine == null or mine.is_queued_for_deletion():
+			continue
 		var offset: Vector2 = mine.global_position - global_position
 		var along: float = offset.dot(direction)
 		if along > 0.0 and absf(offset.dot(direction.orthogonal())) <= LANE_HALF_WIDTH:
@@ -98,10 +193,20 @@ func _can_place_mine_here() -> bool:
 		return false
 	if test_move(global_transform, _patrol_direction * ESCAPE_DISTANCE):
 		return false
-	for node: Node in get_tree().get_nodes_in_group(Tank.GROUP):
-		var tank: Tank = node as Tank
-		if tank == null or tank == self or tank == target or tank.is_queued_for_deletion():
+	return not _is_ally_near(global_position) and not _is_bullet_coming(global_position)
+
+
+## これから BULLET_LOOKAHEAD_SECONDS 秒の間に、弾が point の爆風の範囲を通りそうか。
+## 弾が地雷に当たるとすぐ爆発するので、置いた直後に自分が巻き込まれないようにする。
+func _is_bullet_coming(point: Vector2) -> bool:
+	for node: Node in get_tree().get_nodes_in_group(Bullet.GROUP):
+		var bullet: Bullet = node as Bullet
+		if bullet == null or bullet.is_queued_for_deletion():
 			continue
-		if tank.global_position.distance_to(global_position) < MINE_AVOID_DISTANCE:
-			return false
-	return true
+		var reach: Vector2 = bullet.global_position \
+				+ bullet.direction * bullet.get_speed() * BULLET_LOOKAHEAD_SECONDS
+		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(
+				point, bullet.global_position, reach)
+		if closest.distance_to(point) < MINE_AVOID_DISTANCE:
+			return true
+	return false

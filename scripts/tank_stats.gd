@@ -36,6 +36,9 @@ extends Resource
 @export var track_target_while_patrol: bool = false
 ## 巡回しながら地雷を置く間隔のめやす（秒）。黄だけ 0 より大きくする。0 なら自分では置かない。
 @export var mine_interval: float = 0.0
+## 自機へ近づくとき、この距離（マス）まで近づいたら、それ以上は近づかない（茶は 4）。
+## 0 なら自機へは近づかず、その場のまわりを巡回するだけ。
+@export var approach_distance_tiles: float = 0.0
 ## 反射を読む回数（弾が壁で反射できる回数にも使う）。
 @export var max_bounces: int = 1
 ## 狙いのずれ（度）。ランダムに ±この角度だけずれる。

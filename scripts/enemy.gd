@@ -34,8 +34,12 @@ const RICOCHET_UPDATE_INTERVAL: float = 0.25
 ## 動きながら狙うと 0.25 秒の間に数ピクセルずれるので、そのずれを直せるくらいの範囲にする。
 const RICOCHET_REFINE_RANGE_DEG: float = 3.0
 const RICOCHET_REFINE_STEP_DEG: float = 0.25
-## 跳ね返った自分の弾が戻ってくるまでに、自分が動いてしまう時間の見込み（秒）。
-const SELF_CLEARANCE_SECONDS: float = 0.6
+## 跳ね返った自分の弾との余裕。戦車の半径と弾の半径に足す距離（px）と、
+## 向きを変えてずれる分の見込み（秒。この時間に動ける距離を足す）。
+const SELF_MARGIN: float = 6.0
+const SELF_CLEARANCE_SECONDS: float = 0.4
+## 弾が戻るまでに曲がって動いてしまう分の見込み（動ける距離に掛ける倍率）。
+const SELF_TURN_RATIO: float = 0.5
 ## 反射点から壁の法線方向へ少し離す距離（同じ壁に再ヒットしないため）。
 const RICOCHET_BOUNCE_OFFSET: float = 0.5
 ## 巡回の向きを決めるときに、壁までの距離を調べる長さ。
@@ -49,8 +53,21 @@ const CELL_SNAP_LIMIT: float = 2.0
 const TURN_INTERVAL_MIN_RATIO: float = 0.5
 const TURN_INTERVAL_MAX_RATIO: float = 1.5
 
+## 道を探し直す間隔（秒）。マスを1つ進むたびにも探し直す。
+const PATH_UPDATE_INTERVAL: float = 0.5
+## 次のマスの中心に、この距離（px）まで来たら「着いた」とみなす（1フレームに進む距離より大きくする）。
+const PATH_ARRIVE_DISTANCE: float = 2.0
+## 十分近いとき、進む向きと自機の方向の内積（cos）がこれより大きければ「自機へ向かっている」とみなす。
+const NEAR_TOWARD_DOT: float = 0.3
+## 近づくのをやめたあと、approach_distance_tiles よりこのマス数だけ離れたら、また近づき始める。
+const APPROACH_RESUME_TILES: float = 2.0
+## 地雷のまわりで通らないことにする距離（px）。爆風の半径に、マスの半分を足す。
+const MINE_DANGER_DISTANCE: float = Mine.BLAST_RADIUS + Constants.TILE_SIZE * 0.5
+
 ## ねらう相手（自機）。いなくなったら巡回・待機に戻る。
 var target: Tank = null
+## 道探し（World が渡す）。無ければ自機へは近づかず、その場のまわりを巡回するだけ。
+var nav: NavGrid = null
 
 var _state: State = State.PATROL
 var _patrol_direction: Vector2 = Vector2.ZERO
@@ -63,6 +80,13 @@ var _has_direct_aim: bool = false
 var _aim_error_rad: float = 0.0
 var _turn_timer: float = 0.0
 var _cast_query: PhysicsShapeQueryParameters2D = null
+## 自機へ近づく道（マスの列。先頭はいま自分がいるマス）。空なら道をたどっていない。
+var _path: Array[Vector2i] = []
+## _path のうち、いま中心へ向かっているマスの番号。
+var _path_index: int = 0
+## 自機の近くまで来て、近づくのをやめているところか（_is_near_enough を見る）。
+var _holding_distance: bool = false
+var _path_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -115,11 +139,18 @@ func _track_target(delta: float) -> void:
 
 
 ## 巡回の1フレームぶん。move_speed が 0 の敵は動かない。
+## 自機へ近づく敵（stats.approach_distance_tiles > 0）は、まず道探しの道をたどる。
+## 道が無いか、もう十分近いときは、その場のまわりを巡回する:
 ## stats.patrol_turn_interval が 0 なら、まっすぐ進み、壁（またはほかの戦車）に当たったら
 ## 向きを反対にして往復する。0 より大きければ、ときどき横へ曲がり、壁に当たったときも
 ## 空いている横の向きへ曲がる（どちらもふさがっていれば引き返す）。
 func _patrol_step(delta: float) -> void:
 	if stats.move_speed <= 0.0:
+		return
+	var path_direction: Vector2 = _follow_path(delta)
+	if not path_direction.is_zero_approx():
+		_patrol_direction = path_direction
+		move_tank(path_direction, delta)
 		return
 	if _patrol_direction.is_zero_approx():
 		_patrol_direction = _choose_patrol_direction()
@@ -128,6 +159,11 @@ func _patrol_step(delta: float) -> void:
 		_turn_timer -= delta
 		if _turn_timer <= 0.0 and _try_turn_sideways():
 			_reset_turn_timer()
+	# もう十分近いときは、自機のほうへは進まない（体当たりはしない）。横か後ろへ向きを変える。
+	if _is_near_enough() and _patrol_direction.dot(
+			(target.global_position - global_position).normalized()) > NEAR_TOWARD_DOT:
+		if not _try_turn_sideways():
+			_patrol_direction = -_patrol_direction
 	move_tank(_patrol_direction, delta)
 	if _is_destroyed or get_slide_collision_count() == 0:
 		return
@@ -135,6 +171,122 @@ func _patrol_step(delta: float) -> void:
 		_reset_turn_timer()
 	else:
 		_patrol_direction = -_patrol_direction
+
+
+## 自機へ近づく道をたどり、いま進むべき向き（上下左右のどれか）を返す。
+## 道をたどらないとき（道探しが無い・十分近い・道が無い・赤い壁の手前）は Vector2.ZERO。
+func _follow_path(delta: float) -> Vector2:
+	if nav == null or stats.approach_distance_tiles <= 0.0 \
+			or not is_instance_valid(target) or target.is_queued_for_deletion():
+		_path.clear()
+		return Vector2.ZERO
+	if _is_near_enough():
+		_path.clear()
+		return Vector2.ZERO
+	var my_cell: Vector2i = NavGrid.position_to_cell(global_position)
+	_path_timer -= delta
+	if _path_timer <= 0.0 or _path.is_empty():
+		_path_timer = PATH_UPDATE_INTERVAL
+		_path = nav.find_path(my_cell, NavGrid.position_to_cell(target.global_position),
+				_get_blocked_cells(), _can_breach_walls())
+		_path_index = _first_path_index()
+	if _path_index >= _path.size():
+		_path.clear()
+		return Vector2.ZERO
+	var goal_cell: Vector2i = _path[_path_index]
+	if nav.is_breakable(goal_cell):
+		# 赤い壁の手前（いまのマスの中心にいる）。壊せる敵は、ここで地雷を置くなどする。進みはしない。
+		_breach_wall_ahead(_axis_direction(StageData.cell_to_position(goal_cell) - global_position))
+		return Vector2.ZERO
+	var to_goal: Vector2 = StageData.cell_to_position(goal_cell) - global_position
+	if to_goal.length() <= PATH_ARRIVE_DISTANCE:
+		# マスの中心に着いた。ずれがたまらないように中心へそろえ、次のマスへ向く
+		# （曲がるのはマスの中心でだけ。角で曲がると壁に引っかかるため）。
+		global_position = StageData.cell_to_position(goal_cell)
+		_path_index += 1
+		if _path_index >= _path.size():
+			_path.clear()
+			return Vector2.ZERO
+		goal_cell = _path[_path_index]
+		if nav.is_breakable(goal_cell):
+			_breach_wall_ahead(_axis_direction(StageData.cell_to_position(goal_cell) - global_position))
+			return Vector2.ZERO
+		to_goal = StageData.cell_to_position(goal_cell) - global_position
+	return _axis_direction(to_goal)
+
+
+## 新しい道で、最初にどのマスの中心へ向かうか。いまのマスの中心と次のマスの中心の間に
+## いれば次のマスへ（引き返さないため）、そうでなければ、まずいまのマスの中心へ向かう。
+func _first_path_index() -> int:
+	if _path.size() < 2:
+		return 0
+	var here: Vector2 = StageData.cell_to_position(_path[0])
+	var next: Vector2 = StageData.cell_to_position(_path[1])
+	var closest: Vector2 = Geometry2D.get_closest_point_to_segment(global_position, here, next)
+	return 1 if closest.distance_to(global_position) <= PATH_ARRIVE_DISTANCE else 0
+
+
+## 自機へ近づく敵が、もう十分近い（stats.approach_distance_tiles マス以内）か。
+## いちど近づいたら、APPROACH_RESUME_TILES マスぶん離れるまでは「近い」ままにする
+## （境目で「近づく・離れる」を毎フレームくり返して、その場で震えないようにするため）。
+func _is_near_enough() -> bool:
+	if stats.approach_distance_tiles <= 0.0 or not is_instance_valid(target) \
+			or target.is_queued_for_deletion():
+		_holding_distance = false
+		return false
+	var distance_tiles: float = global_position.distance_to(target.global_position) \
+			/ float(Constants.TILE_SIZE)
+	if distance_tiles <= stats.approach_distance_tiles:
+		_holding_distance = true
+	elif distance_tiles > stats.approach_distance_tiles + APPROACH_RESUME_TILES:
+		_holding_distance = false
+	return _holding_distance
+
+
+## offset の大きいほうの軸に沿った、上下左右の向き（戦車はマスの中心どうしを結ぶ線の上を進む）。
+func _axis_direction(offset: Vector2) -> Vector2:
+	if absf(offset.x) >= absf(offset.y):
+		return Vector2(signf(offset.x), 0.0)
+	return Vector2(0.0, signf(offset.y))
+
+
+## 道探しのときに通らないことにするマス: ほかの戦車（自機は除く）のマスと、地雷のまわり。
+func _get_blocked_cells() -> Array[Vector2i]:
+	var blocked: Array[Vector2i] = []
+	for node: Node in get_tree().get_nodes_in_group(Tank.GROUP):
+		var tank: Tank = node as Tank
+		if tank == null or tank == self or tank == target or tank.is_queued_for_deletion():
+			continue
+		blocked.append(NavGrid.position_to_cell(tank.global_position))
+	var tile: float = float(Constants.TILE_SIZE)
+	var reach: int = ceili(MINE_DANGER_DISTANCE / tile)
+	for node: Node in get_tree().get_nodes_in_group(Mine.GROUP):
+		var mine: Mine = node as Mine
+		if mine == null or mine.is_queued_for_deletion():
+			continue
+		var mine_cell: Vector2i = NavGrid.position_to_cell(mine.global_position)
+		for dx: int in range(-reach, reach + 1):
+			for dy: int in range(-reach, reach + 1):
+				var cell: Vector2i = mine_cell + Vector2i(dx, dy)
+				if StageData.cell_to_position(cell).distance_to(mine.global_position) <= MINE_DANGER_DISTANCE:
+					blocked.append(cell)
+	return blocked
+
+
+## 赤い壁を地雷で壊して通る敵か（自分で地雷を置く敵だけ）。
+func _can_breach_walls() -> bool:
+	return stats.max_mines > 0 and stats.mine_interval > 0.0
+
+
+## 道の次のマスが赤い壁だったときに呼ばれる。wall_direction は壁のある向き。
+## 壊せる敵（黄）が上書きして、地雷を置くなどする。ふつうの敵は何もしない。
+func _breach_wall_ahead(_wall_direction: Vector2) -> void:
+	pass
+
+
+## 道を次のフレームで探し直させる（地雷を置いた直後など、通れるマスが変わったとき）。
+func _invalidate_path() -> void:
+	_path_timer = 0.0
 
 
 ## 左右どちらか、1マス先まで空いている向きへ曲がる。曲がれたら true。
@@ -216,7 +368,10 @@ func _should_patrol_while_aiming() -> bool:
 
 
 func _process_fire() -> void:
-	try_fire()
+	# 砲身の先に味方が入ってきたときは撃たない（砲身が重なると、その場で命中させてしまうため）。
+	var obstacle: Object = _find_muzzle_obstacle()
+	if not (obstacle is Tank and obstacle != target):
+		try_fire()
 	_roll_aim_error()
 	_state = State.AIM
 
@@ -330,8 +485,8 @@ func _trace_ricochet_path(
 		var center: Vector2 = hit["center"] as Vector2
 		total_distance += origin.distance_to(center)
 		# 反射したあとの道のりが自分のそばを通る角度は使わない。動きながら撃つと、撃った後に
-		# 自分が動いて、跳ね返ってきた自分の弾に当たることがあるため（動く速さぶんの余裕をとる）。
-		if bounce > 0 and _segment_distance_to_self(origin, center) < _get_self_clearance():
+		# 自分が動いて、跳ね返ってきた自分の弾に当たることがあるため。
+		if bounce > 0 and _passes_near_self(origin, center, total_distance):
 			return -1.0
 		var collider: Object = hit["collider"] as Object
 		if collider == target:
@@ -349,16 +504,20 @@ func _trace_ricochet_path(
 	return -1.0
 
 
-## 自分の中心から、線分 a→b までのいちばん近い距離。
-func _segment_distance_to_self(a: Vector2, b: Vector2) -> float:
-	return global_position.distance_to(Geometry2D.get_closest_point_to_segment(global_position, a, b))
-
-
-## 跳ね返った自分の弾から、これだけ離れていれば安全とみなす距離（px）。
-## 戦車の半径と弾の半径に、SELF_CLEARANCE_SECONDS の間に動ける距離を足す。
-func _get_self_clearance() -> float:
-	return (float(Constants.TILE_SIZE) * 0.5 + Bullet.RADIUS
-			+ stats.move_speed * SELF_CLEARANCE_SECONDS)
+## 弾の道のり a→b（b に着くまでの道のりの長さが arrive_distance）が、自分のそばを通るか。
+## 2つの見込みのどちらかで近ければ「通る」とする:
+## ・今の速さのまま進んだとき、弾が b に着くまでに自分が通る線（余裕は SELF_CLEARANCE_SECONDS ぶん）
+## ・どの向きへ曲がってもよいとして、弾が b に着くまでに動ける距離の SELF_TURN_RATIO 倍の円
+func _passes_near_self(a: Vector2, b: Vector2, arrive_distance: float) -> bool:
+	var travel_time: float = arrive_distance / maxf(stats.bullet_speed, 1.0)
+	var base: float = float(Constants.TILE_SIZE) * 0.5 + Bullet.RADIUS + SELF_MARGIN
+	var future: Vector2 = global_position + velocity * travel_time
+	var points: PackedVector2Array = Geometry2D.get_closest_points_between_segments(
+			a, b, global_position, future)
+	if points[0].distance_to(points[1]) < base + stats.move_speed * SELF_CLEARANCE_SECONDS:
+		return true
+	var closest: Vector2 = Geometry2D.get_closest_point_to_segment(global_position, a, b)
+	return closest.distance_to(global_position) < base + stats.move_speed * travel_time * SELF_TURN_RATIO
 
 
 ## 細い線（レイキャスト）を origin から dir の向きへ飛ばす。戻り値の形は _cast_bullet と同じ。
