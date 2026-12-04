@@ -10,6 +10,8 @@ extends RefCounted
 const BREAKABLE_WEIGHT: float = 3.0
 ## 戦車どうしは斜めにすれ違えないので、道は上下左右だけにする。
 const DIAGONAL_MODE: AStarGrid2D.DiagonalMode = AStarGrid2D.DIAGONAL_MODE_NEVER
+## まっすぐ歩けるかを調べるとき、線の上を何 px おきに調べるか（壁のすき間より細かくする）。
+const WALK_CHECK_STEP: float = 4.0
 
 var _grid: AStarGrid2D = AStarGrid2D.new()
 var _breakable: Dictionary[Vector2i, bool] = {}
@@ -82,6 +84,27 @@ func find_path(from_cell: Vector2i, to_cell: Vector2i, blocked: Array[Vector2i],
 	for cell: Vector2i in changed_solid:
 		_grid.set_point_solid(cell, false)
 	return path
+
+
+## from から to まで、戦車がまっすぐ（斜めでも）歩けるか。戦車を、中心から上下左右に half_size（px）の
+## 四角とみなして、線の上を少しずつ動かし、四隅がどれも通れるマスの上にあるかを調べる。
+## blocked のマス（ほかの戦車や地雷のまわり）も通れないことにする。ただし、歩き始めの
+## skip_blocked_distance（px）までは blocked を見ない（いま自分が地雷のそばにいても動き出せるように）。
+func can_walk_straight(from: Vector2, to: Vector2, half_size: float,
+		blocked: Array[Vector2i], skip_blocked_distance: float) -> bool:
+	var length: float = from.distance_to(to)
+	var steps: int = maxi(ceili(length / WALK_CHECK_STEP), 1)
+	for step: int in range(steps + 1):
+		var walked: float = length * float(step) / float(steps)
+		var point: Vector2 = from.lerp(to, float(step) / float(steps))
+		for corner: Vector2 in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0),
+				Vector2(-1.0, 1.0), Vector2(1.0, 1.0)]:
+			var cell: Vector2i = position_to_cell(point + corner * half_size)
+			if not is_open(cell):
+				return false
+			if walked > skip_blocked_distance and blocked.has(cell):
+				return false
+	return true
 
 
 ## position（ピクセル）のあるマス。

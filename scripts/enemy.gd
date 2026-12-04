@@ -65,6 +65,11 @@ const NEAR_TOWARD_DOT: float = 0.3
 const APPROACH_RESUME_TILES: float = 2.0
 ## 味方のところへ下がるとき、味方までこのマス数まで近づいたら「着いた」とみなす（味方に体当たりしない）。
 const RETREAT_ALLY_TILES: float = 2.0
+## 斜めに進むとき、道の何マス先までを「まっすぐ行けるか」調べるか。
+const DIAGONAL_LOOKAHEAD_CELLS: int = 12
+## まっすぐ行けるかを調べるときの、戦車の大きさ（中心から上下左右の長さ。px）。
+## マスの半分より少しだけ小さくして、マスの中心にいるときに、となりのマスにはみ出さないようにする。
+const WALK_HALF_SIZE: float = Constants.TILE_SIZE * 0.5 - 0.5
 ## 地雷のまわりで通らないことにする距離（px）。爆風の半径に、マスの半分を足す。
 const MINE_DANGER_DISTANCE: float = Mine.BLAST_RADIUS + Constants.TILE_SIZE * 0.5
 
@@ -101,6 +106,8 @@ var _path_index: int = 0
 ## 自機の近くまで来て、近づくのをやめているところか（_is_near_enough を見る）。
 var _holding_distance: bool = false
 var _path_timer: float = 0.0
+## 最後に道を探したときの「通らないマス」（斜めに進めるかを調べるときにも使う）。
+var _blocked_cells: Array[Vector2i] = []
 ## 次の動きを決めるくじ（前進か後退か）を引くまでの残り時間（秒）。
 var _decision_timer: float = 0.0
 ## いま「後退」の動きをしているか（stats.retreat_chance のくじで決まる）。false なら前進（自機へ近づく）。
@@ -221,8 +228,9 @@ func _patrol_step(delta: float) -> void:
 	_update_move_decision(delta)
 	var path_direction: Vector2 = _follow_path(delta)
 	if not path_direction.is_zero_approx():
-		# 道は、まずいまのマスの中心へ戻ってからたどるので、もう外れていない。
-		_off_grid = false
+		# 上下左右に進む敵は、まずいまのマスの中心へ戻ってから道をたどるので、もう外れていない。
+		# 斜めに進む敵は、マスの中心を結ぶ線から外れて進む。
+		_off_grid = stats.move_diagonally
 		_patrol_direction = path_direction
 		move_tank(path_direction, delta)
 		return
@@ -326,8 +334,9 @@ func _follow_path(delta: float) -> Vector2:
 	_path_timer -= delta
 	if _path_timer <= 0.0 or _path.is_empty():
 		_path_timer = PATH_UPDATE_INTERVAL
-		_path = nav.find_path(my_cell, destination, _get_blocked_cells(), _can_breach_walls())
-		_path_index = _first_path_index()
+		_blocked_cells = _get_blocked_cells()
+		_path = nav.find_path(my_cell, destination, _blocked_cells, _can_breach_walls())
+		_path_index = _skip_ahead(_first_path_index())
 		if _is_retreating and _path.is_empty():
 			# 下がる先への道がふさがった。あきらめて、次のくじまでその場のまわりを巡回する。
 			_has_retreated = true
@@ -348,12 +357,28 @@ func _follow_path(delta: float) -> Vector2:
 		if _path_index >= _path.size():
 			_path.clear()
 			return Vector2.ZERO
+		_path_index = _skip_ahead(_path_index)
 		goal_cell = _path[_path_index]
 		if nav.is_breakable(goal_cell):
 			_breach_wall_ahead(_axis_direction(StageData.cell_to_position(goal_cell) - global_position))
 			return Vector2.ZERO
 		to_goal = StageData.cell_to_position(goal_cell) - global_position
+	if stats.move_diagonally:
+		return to_goal.normalized()
 	return _axis_direction(to_goal)
+
+
+## 斜めにも進む敵（stats.move_diagonally）のために、道の先のマスのうち、いまの場所からまっすぐ
+## 歩いて行けるいちばん遠いマスの番号を返す（そこへ斜めに向かう）。見つからなければ index のまま。
+func _skip_ahead(index: int) -> int:
+	if not stats.move_diagonally:
+		return index
+	var last: int = mini(_path.size() - 1, index + DIAGONAL_LOOKAHEAD_CELLS)
+	for candidate: int in range(last, index, -1):
+		if nav.can_walk_straight(global_position, StageData.cell_to_position(_path[candidate]),
+				WALK_HALF_SIZE, _blocked_cells, float(Constants.TILE_SIZE)):
+			return candidate
+	return index
 
 
 ## 新しい道で、最初にどのマスの中心へ向かうか。いまのマスの中心と次のマスの中心の間に

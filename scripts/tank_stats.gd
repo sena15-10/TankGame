@@ -63,3 +63,6 @@ extends Resource
 ## 次の動きを決めるくじを引く間隔（秒）の範囲（茶は 2〜4 秒ごと）。
 @export var move_decision_min: float = 2.0
 @export var move_decision_max: float = 4.0
+## 道をたどるとき、斜めにも進むか（茶）。true なら、道の先のマスまでまっすぐ行けるときは、
+## マスの中心を1つずつ通らずに、そこへ斜めに向かう。false なら上下左右だけに進む。
+@export var move_diagonally: bool = false

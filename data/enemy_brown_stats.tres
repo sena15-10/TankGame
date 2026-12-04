@@ -22,3 +22,4 @@ dodge_rate = 0.2
 retreat_chance = 0.25
 move_decision_min = 2.0
 move_decision_max = 4.0
+move_diagonally = true
