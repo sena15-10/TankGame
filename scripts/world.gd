@@ -72,6 +72,22 @@ func build(data: StageData) -> void:
 				data.stage_number, "・".join(parts)])
 
 
+## 敵の種類の色（開始表示のアイコンに使う）。本物の敵は性能データの色、まだ作っていない色は仮の敵の色。
+static func get_enemy_color(type: String) -> Color:
+	if ENEMY_SCENES.has(type):
+		var enemy: Enemy = ENEMY_SCENES[type].instantiate() as Enemy
+		var color: Color = enemy.stats.body_color
+		enemy.free()
+		return color
+	return PlaceholderEnemy.COLORS.get(type, PlaceholderEnemy.FALLBACK_COLOR)
+
+
+## じゅんびタイム: いまいる敵すべてに、seconds 秒のあいだ弾を撃たせない。
+func hold_enemy_fire(seconds: float) -> void:
+	for enemy: Enemy in get_enemies():
+		enemy.hold_fire(seconds)
+
+
 func get_enemies() -> Array[Enemy]:
 	var enemies: Array[Enemy] = []
 	for child: Node in get_children():

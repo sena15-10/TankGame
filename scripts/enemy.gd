@@ -81,6 +81,8 @@ var _aim_error_rad: float = 0.0
 var _turn_timer: float = 0.0
 var _cast_query: PhysicsShapeQueryParameters2D = null
 var _watch: TurretWatch = TurretWatch.new()
+## じゅんびタイムの残り（秒）。この間は動いたり狙ったりはするが、弾は撃たない（hold_fire で入れる）。
+var _hold_fire_left: float = 0.0
 ## 自機へ近づく道（マスの列。先頭はいま自分がいるマス）。空なら道をたどっていない。
 var _path: Array[Vector2i] = []
 ## _path のうち、いま中心へ向かっているマスの番号。
@@ -103,6 +105,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	update_fire_cooldown(delta)
+	_hold_fire_left = maxf(_hold_fire_left - delta, 0.0)
 	if stats.use_ricochet_aim:
 		_update_ricochet_aim(delta)
 	match _state:
@@ -112,6 +115,16 @@ func _physics_process(delta: float) -> void:
 			_process_aim(delta)
 		State.FIRE:
 			_process_fire()
+
+
+## seconds 秒のあいだ弾を撃たない（ステージ開始直後のじゅんびタイム）。
+func hold_fire(seconds: float) -> void:
+	_hold_fire_left = maxf(_hold_fire_left, seconds)
+
+
+## じゅんびタイムの間は撃てない。それ以外は Tank と同じ（間隔・同時弾数）。
+func can_fire() -> bool:
+	return _hold_fire_left <= 0.0 and super()
 
 
 ## いまの状態の名前（確認用の表示に使う）。

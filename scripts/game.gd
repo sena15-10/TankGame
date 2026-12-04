@@ -2,7 +2,7 @@ extends Node2D
 ## ゲーム全体の流れ: 開始表示 → プレイ → クリア / ミス → 次の面 / やり直し / 終了。
 
 enum Phase {
-	INTRO,  ## 「STAGE n」を表示中。誰も動けない。
+	INTRO,  ## 「STAGE n」と、敵の色アイコンと台数を表示中。誰も動けない。
 	PLAYING,
 	CLEARED,  ## 「CLEAR」を表示中。
 	MISSED,  ## 自機が撃破された直後。
@@ -12,6 +12,8 @@ enum Phase {
 
 const START_LIVES: int = 3
 const INTRO_SECONDS: float = 2.0
+## じゅんびタイム（秒）。開始表示が終わってからこの時間は、敵は弾を撃たない（仕様書 4-2）。
+const PREPARE_SECONDS: float = 1.5
 const CLEAR_SECONDS: float = 2.0
 ## 自機が撃破されてから、やり直し（または GAME OVER）までの時間。爆発を見せるため。
 const MISS_SECONDS: float = 1.5
@@ -28,6 +30,7 @@ var _world: World = null
 @onready var _message_label: Label = $Hud/MessageLabel
 @onready var _hint_label: Label = $Hud/HintLabel
 @onready var _phase_timer: Timer = $PhaseTimer
+@onready var _stage_intro: StageIntro = $Hud/StageIntro
 
 
 func _ready() -> void:
@@ -82,6 +85,7 @@ func _start_stage(stage_number: int) -> void:
 	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number))
 	if data == null:
 		_phase = Phase.GAME_OVER
+		_stage_intro.hide()
 		_show_message("STAGE %d ERROR" % stage_number, RESTART_HINT)
 		_update_status()
 		return
@@ -97,6 +101,7 @@ func _start_stage(stage_number: int) -> void:
 
 	_phase = Phase.INTRO
 	_show_message("STAGE %d" % stage_number, "")
+	_stage_intro.show_enemies(data)
 	_update_status()
 	Sfx.play(self, Sfx.STAGE_START, -3.0, 0.0)
 	_phase_timer.start(INTRO_SECONDS)
@@ -106,7 +111,10 @@ func _on_phase_timer_timeout() -> void:
 	match _phase:
 		Phase.INTRO:
 			_world.process_mode = Node.PROCESS_MODE_INHERIT
+			# じゅんびタイム: 動き始めてからしばらくは、敵に弾を撃たせない。
+			_world.hold_enemy_fire(PREPARE_SECONDS)
 			_phase = Phase.PLAYING
+			_stage_intro.hide()
 			_show_message("", "")
 		Phase.CLEARED:
 			_start_stage(_stage_number + 1)

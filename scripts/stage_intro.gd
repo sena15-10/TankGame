@@ -1,0 +1,99 @@
+class_name StageIntro
+extends Control
+## ステージ開始表示のうち、敵の色アイコンと台数の列（例: 灰×1・茶×2）。「STAGE n」の下に出す。
+## 台数はステージファイルの敵の並びから数え、色はステージファイルに出てくる順に並べる。
+
+## 列を、画面の中心からどれだけ下に置くか（px）。上の「STAGE n」と重ならないようにする。
+const ROW_OFFSET_Y: float = 64.0
+const ITEM_SEPARATION: int = 22
+const ICON_TEXT_SEPARATION: int = 4
+const ICON_SIZE: Vector2 = Vector2(34.0, 34.0)
+const FONT_SIZE: int = 24
+const FONT_OUTLINE_SIZE: int = 6
+const TEXT_COLOR: Color = Color(1.0, 1.0, 1.0)
+const TEXT_OUTLINE_COLOR: Color = Color(0.0, 0.0, 0.0)
+
+
+## 色アイコン1つ。戦車を上から見た形（車体・砲台・砲身）を図形で描く。
+class TankIcon:
+	extends Control
+
+	## 黒い戦車も床の上で見えるように、明るい縁取りを付ける。
+	const EDGE_COLOR: Color = Color(1.0, 1.0, 1.0, 0.9)
+	const EDGE_WIDTH: float = 2.0
+	const DARK_COLOR: Color = Color(0.08, 0.08, 0.08)
+
+	var color: Color = Color.WHITE
+
+	func _init(icon_color: Color) -> void:
+		color = icon_color
+		custom_minimum_size = ICON_SIZE
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var center: Vector2 = size * 0.5
+		var body: Rect2 = Rect2(center - size * 0.36, size * 0.72)
+		draw_rect(body.grow(EDGE_WIDTH), EDGE_COLOR)
+		draw_rect(body, color)
+		# 砲身は右向き。砲台の丸は車体より少し暗くして、形が分かるようにする。
+		var barrel_end: Vector2 = center + Vector2(size.x * 0.5, 0.0)
+		draw_line(center, barrel_end, EDGE_COLOR, size.y * 0.16 + EDGE_WIDTH * 2.0)
+		draw_line(center, barrel_end, color.darkened(0.25), size.y * 0.16)
+		draw_circle(center, size.x * 0.2 + EDGE_WIDTH, EDGE_COLOR)
+		draw_circle(center, size.x * 0.2, color.darkened(0.25))
+		draw_circle(center, size.x * 0.07, DARK_COLOR)
+
+
+var _row: HBoxContainer = null
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_row = HBoxContainer.new()
+	_row.add_theme_constant_override("separation", ITEM_SEPARATION)
+	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_row)
+
+
+## data の敵の色アイコンと台数を並べて表示する。
+func show_enemies(data: StageData) -> void:
+	for child: Node in _row.get_children():
+		_row.remove_child(child)
+		child.queue_free()
+	var counts: Dictionary[String, int] = count_enemies(data)
+	for type: String in counts:
+		var item: HBoxContainer = HBoxContainer.new()
+		item.add_theme_constant_override("separation", ICON_TEXT_SEPARATION)
+		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		item.add_child(TankIcon.new(World.get_enemy_color(type)))
+		var label: Label = Label.new()
+		label.text = "%s×%d" % [Constants.ENEMY_LABELS.get(type, type), counts[type]]
+		label.add_theme_font_size_override("font_size", FONT_SIZE)
+		label.add_theme_color_override("font_color", TEXT_COLOR)
+		label.add_theme_color_override("font_outline_color", TEXT_OUTLINE_COLOR)
+		label.add_theme_constant_override("outline_size", FONT_OUTLINE_SIZE)
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		item.add_child(label)
+		_row.add_child(item)
+	# 中身が変わると幅も変わるので、並べ終わってから画面の中央にそろえる。
+	_row.reset_size()
+	var screen: Vector2 = get_viewport_rect().size
+	_row.position = (screen - _row.get_combined_minimum_size()) * 0.5 + Vector2(0.0, ROW_OFFSET_Y)
+	show()
+
+
+## 敵の種類ごとの台数。ステージファイルに出てくる順に並ぶ。
+static func count_enemies(data: StageData) -> Dictionary[String, int]:
+	var counts: Dictionary[String, int] = {}
+	for type: String in data.enemy_types:
+		counts[type] = counts.get(type, 0) + 1
+	return counts
+
+
+## 表示する文字だけを並べたもの（確認用。例: "灰×1・茶×2"）。
+static func describe(data: StageData) -> String:
+	var counts: Dictionary[String, int] = count_enemies(data)
+	var parts: PackedStringArray = PackedStringArray()
+	for type: String in counts:
+		parts.append("%s×%d" % [Constants.ENEMY_LABELS.get(type, type), counts[type]])
+	return "・".join(parts)
