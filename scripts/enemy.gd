@@ -2,7 +2,7 @@ class_name Enemy
 extends Tank
 ## 敵の戦車。状態遷移で動く: 巡回・待機 → 照準 → 射撃。自機を見失うと巡回・待機に戻る。
 ## 飛んでくる弾が当たりそうなとき、回避率（stats.dodge_rate）のくじに当たると「回避」に移ってよける。
-## 灰・茶・緑・水色などの違いは、stats（data/ の .tres）の数値だけで決まる。
+## 灰・茶・黄緑・水色などの違いは、stats（data/ の .tres）の数値だけで決まる。
 ## stats.use_ricochet_aim が true の敵は、壁での反射を計算して、壁の向こうの自機も狙う。
 ## stats.patrol_while_ricochet_aim も true の敵（茶・青・黄）は、狙っている間も止まらずに動き続け、
 ## 砲台だけを相手へ向けて、動きながら撃つ。
@@ -28,6 +28,10 @@ const RICOCHET_CAST_LENGTH: float = 1000.0
 const RICOCHET_CAST_STEPS: int = 2
 ## レイキャストで見つけた角度のうち、弾の太さで確かめ直す数の上限（道のりが短い順）。
 const RICOCHET_MAX_VERIFY: int = 24
+## 弾の太さで確かめ直すときに試す、角度のずらし方（度）。細い線で当たる角度と、太さのある弾で
+## 当たる角度は少しずれる。2回跳ね返る線は幅がせまく、2度きざみの線では通りすぎてしまうことが
+## あるので、だめなら近くの角度も試す。
+const RICOCHET_VERIFY_OFFSETS_DEG: Array[float] = [0.0, 0.5, -0.5, 1.0, -1.0]
 ## 当たった相手を調べるときに、食い込ませる深さ。
 const RICOCHET_CAST_MARGIN: float = 0.5
 ## 反射計算を行う間隔（秒）。
@@ -612,7 +616,7 @@ func _recalculate_direct_aim() -> void:
 ## 自機に当たる角度のうち道のりが一番短いものを選ぶ。
 ## レイキャストは細い線なので、実際の弾（太さがある）が壁の角に引っかかる道のりも
 ## 「当たる」と読んでしまう。そこで、道のりが短い順に、弾と同じ太さの円でなぞり直して
-## 確かめ、最初に合格した角度を使う。
+## 確かめ、最初に合格した角度を使う（だめなら、その近くの角度も試す）。
 func _recalculate_ricochet_aim() -> void:
 	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
 	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
@@ -629,12 +633,13 @@ func _recalculate_ricochet_aim() -> void:
 
 	_has_ricochet_aim = false
 	for index: int in mini(candidates.size(), RICOCHET_MAX_VERIFY):
-		var angle_rad: float = candidates[index].y
-		if _trace_ricochet_path(
-				space, angle_rad, muzzle_distance, stats.max_bounces, true) >= 0.0:
-			_has_ricochet_aim = true
-			_ricochet_aim_angle = angle_rad
-			return
+		for offset_deg: float in RICOCHET_VERIFY_OFFSETS_DEG:
+			var angle_rad: float = candidates[index].y + deg_to_rad(offset_deg)
+			if _trace_ricochet_path(
+					space, angle_rad, muzzle_distance, stats.max_bounces, true) >= 0.0:
+				_has_ricochet_aim = true
+				_ricochet_aim_angle = angle_rad
+				return
 
 
 ## 1 本の角度について最大 max_bounces 回まで壁反射をたどり、自機に当たれば総距離を返す。

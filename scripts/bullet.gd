@@ -10,6 +10,9 @@ extends CharacterBody2D
 ## 通常弾の速度（px/秒）。仕様の 4.8 マス/秒 × 32 = 約154。setup で指定しなかったときの値。
 const SPEED: float = 154.0
 const RADIUS: float = 5.0
+## この速さ（px/秒）より速い弾を「高速弾」として、見た目と発射音を変える（8.0 マス/秒 × 32）。
+## 黄緑の反射弾（5.0 マス/秒）は通常弾より少し速いだけなので、高速弾には数えない。
+const FAST_MIN_SPEED: float = 256.0
 ## 壁で反射できる回数（setup で指定しなかったときの値）。
 const MAX_BOUNCES: int = 1
 ## 1フレームの中で処理する衝突の上限（角で続けて当たる場合のため）。
@@ -81,7 +84,7 @@ func _ready() -> void:
 
 ## 通常弾より速い弾（高速弾）か。
 func is_fast() -> bool:
-	return _speed > SPEED
+	return _speed > FAST_MIN_SPEED
 
 
 ## 弾の速さ（px/秒）。黄の敵が、弾の来る場所に地雷を置かないようにするのに使う。

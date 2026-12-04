@@ -171,7 +171,7 @@ func try_fire() -> bool:
 
 ## 通常弾より速い弾（高速弾）を撃つ戦車は、音で聞き分けられるように高速弾用の発射音にする。
 func _get_fire_sound() -> AudioStream:
-	return Sfx.FIRE_FAST if stats.bullet_speed > Bullet.SPEED else Sfx.FIRE
+	return Sfx.FIRE_FAST if stats.bullet_speed > Bullet.FAST_MIN_SPEED else Sfx.FIRE
 
 
 ## 弾を出すじゃまになる壁か、ほかの戦車を返す。何もなければ null。
