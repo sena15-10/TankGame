@@ -34,6 +34,13 @@ extends Resource
 ## 自機に当たる線がない間も、砲台をいつも自機のいる方向へ向けるか（青）。
 ## false なら、巡回・待機の間は砲台を動かさない。
 @export var track_target_while_patrol: bool = false
+## 当たる線がない間に砲台を動かして見張る速さ（度/秒）。0 なら見張らない（砲台を動かさない）。
+@export var watch_turn_speed_deg: float = 0.0
+## 見張りで、進む向きの左右に砲台を振る角度（度。茶は 60）。0 なら、でたらめな角度へ回す（灰）。
+@export var watch_sweep_deg: float = 0.0
+## でたらめな角度へ回す見張りで、着いてから止まる時間（秒）の範囲（灰は 0.5〜1.5）。
+@export var watch_pause_min: float = 0.5
+@export var watch_pause_max: float = 1.5
 ## 巡回しながら地雷を置く間隔のめやす（秒）。黄だけ 0 より大きくする。0 なら自分では置かない。
 @export var mine_interval: float = 0.0
 ## 自機へ近づくとき、この距離（マス）まで近づいたら、それ以上は近づかない（茶は 4）。

@@ -80,6 +80,7 @@ var _has_direct_aim: bool = false
 var _aim_error_rad: float = 0.0
 var _turn_timer: float = 0.0
 var _cast_query: PhysicsShapeQueryParameters2D = null
+var _watch: TurretWatch = TurretWatch.new()
 ## 自機へ近づく道（マスの列。先頭はいま自分がいるマス）。空なら道をたどっていない。
 var _path: Array[Vector2i] = []
 ## _path のうち、いま中心へ向かっているマスの番号。
@@ -127,8 +128,15 @@ func _process_patrol(delta: float) -> void:
 		_state = State.AIM
 		return
 	_patrol_step(delta)
-	if stats.track_target_while_patrol and not _is_destroyed:
+	if _is_destroyed:
+		return
+	if stats.track_target_while_patrol:
 		_track_target(delta)
+	elif not _is_turret_busy():
+		# 当たる線がない間は、砲台をきょろきょろ動かして見張る（線は 360 度を探しているので、
+		# 見つかればすぐ「照準」に移って、跳ね返りも使って狙う）。
+		var forward: Vector2 = velocity.normalized() if velocity.length() > 1.0 else Vector2.ZERO
+		_watch.update(self, forward, delta)
 
 
 ## 当たる線がなくても（壁の向こうでも）、砲台を自機のいる方向へ回しておく。
@@ -282,6 +290,12 @@ func _can_breach_walls() -> bool:
 ## 壊せる敵（黄）が上書きして、地雷を置くなどする。ふつうの敵は何もしない。
 func _breach_wall_ahead(_wall_direction: Vector2) -> void:
 	pass
+
+
+## 巡回の間、砲台をほかの用事（黄が壁を壊す地雷を撃つなど）に使っているか。
+## true の間は見張りで砲台を動かさない。ふつうの敵は使わない。
+func _is_turret_busy() -> bool:
+	return false
 
 
 ## 道を次のフレームで探し直させる（地雷を置いた直後など、通れるマスが変わったとき）。

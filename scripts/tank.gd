@@ -99,8 +99,14 @@ func turn_turret_toward(target_position: Vector2, delta: float) -> float:
 ## 砲台を desired_angle（ラジアン、グローバル角度）へ、stats.turret_turn_speed_deg の
 ## 速さで回す。残りの角度差（ラジアン、0以上）を返す。
 func turn_turret_to_angle(desired_angle: float, delta: float) -> float:
+	return turn_turret_to_angle_at(desired_angle, stats.turret_turn_speed_deg, delta)
+
+
+## 砲台を desired_angle へ、speed_deg（度/秒）の速さで回す。残りの角度差（ラジアン）を返す。
+## 見張り（TurretWatch）のように、狙うときと違う速さで回すときに使う。
+func turn_turret_to_angle_at(desired_angle: float, speed_deg: float, delta: float) -> float:
 	_turret.global_rotation = rotate_toward(
-			_turret.global_rotation, desired_angle, deg_to_rad(stats.turret_turn_speed_deg) * delta)
+			_turret.global_rotation, desired_angle, deg_to_rad(speed_deg) * delta)
 	return absf(angle_difference(_turret.global_rotation, desired_angle))
 
 

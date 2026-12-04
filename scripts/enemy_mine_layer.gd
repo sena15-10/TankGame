@@ -83,6 +83,11 @@ func _breach_wall_ahead(wall_direction: Vector2) -> void:
 	_invalidate_path()
 
 
+## 壁を壊す地雷が残っている間は、砲台をその地雷を撃つのに使うので、見張りはしない。
+func _is_turret_busy() -> bool:
+	return is_instance_valid(_breach_mine)
+
+
 ## 壁を壊す地雷から爆風が届かない所まで離れたら、砲台を地雷へ向けて撃ち、爆発させる。
 ## 自機を狙っている間（照準・射撃）は、そちらを優先する。
 func _try_detonate_breach_mine(delta: float) -> void:

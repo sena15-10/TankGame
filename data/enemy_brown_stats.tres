@@ -15,3 +15,5 @@ patrol_turn_interval = 3.0
 max_bounces = 1
 aim_error_deg = 0.0
 approach_distance_tiles = 4.0
+watch_turn_speed_deg = 60.0
+watch_sweep_deg = 60.0
