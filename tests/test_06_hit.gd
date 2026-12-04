@@ -6,7 +6,7 @@ const STAGE_SCENE: PackedScene = preload("res://scenes/stage.tscn")
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
 const TARGET_COLOR: Color = Color(0.55, 0.55, 0.55)
-const TARGET_CELLS: Array[Vector2i] = [Vector2i(7, 4), Vector2i(7, 11), Vector2i(17, 7)]
+const TARGET_CELLS: Array[Vector2i] = [Vector2i(9, 4), Vector2i(7, 11), Vector2i(17, 7)]
 
 var _label: Label = null
 var _player_alive: bool = true

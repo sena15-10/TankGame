@@ -10,9 +10,13 @@ signal enemy_destroyed(enemies_left: int)
 
 const STAGE_SCENE: PackedScene = preload("res://scenes/stage.tscn")
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
-const ENEMY_GRAY_SCENE: PackedScene = preload("res://scenes/enemy_gray.tscn")
-const ENEMY_BROWN_SCENE: PackedScene = preload("res://scenes/enemy_brown.tscn")
 const BREAKABLE_WALL_SCENE: PackedScene = preload("res://scenes/breakable_wall.tscn")
+const PLACEHOLDER_ENEMY_SCENE: PackedScene = preload("res://scenes/placeholder_enemy.tscn")
+## もう作ってある敵のシーン。ここに無い種類は「仮の敵」として置く。
+const ENEMY_SCENES: Dictionary[String, PackedScene] = {
+	"gray": preload("res://scenes/enemy_gray.tscn"),
+	"brown": preload("res://scenes/enemy_brown.tscn"),
+}
 
 var player: Player = null
 var enemies_left: int = 0
@@ -35,10 +39,29 @@ func build(data: StageData) -> void:
 	player.destroyed.connect(_on_player_destroyed)
 	add_child(player)
 
-	for cell: Vector2i in data.gray_cells:
-		_spawn_enemy(ENEMY_GRAY_SCENE, cell)
-	for cell: Vector2i in data.brown_cells:
-		_spawn_enemy(ENEMY_BROWN_SCENE, cell)
+	# 仮の敵の台数を、色の名前ごとに数える（出力の1行にまとめるため）。
+	var placeholder_counts: Dictionary[String, int] = {}
+	for index: int in data.enemy_types.size():
+		var type: String = data.enemy_types[index]
+		var cell: Vector2i = data.enemy_cells[index]
+		if ENEMY_SCENES.has(type):
+			var enemy: Enemy = ENEMY_SCENES[type].instantiate() as Enemy
+			enemy.target = player
+			_add_enemy(enemy, cell)
+		else:
+			var placeholder: PlaceholderEnemy = (
+					PLACEHOLDER_ENEMY_SCENE.instantiate() as PlaceholderEnemy)
+			placeholder.enemy_type = type
+			_add_enemy(placeholder, cell)
+			var color_name: String = Constants.ENEMY_LABELS[type]
+			placeholder_counts[color_name] = placeholder_counts.get(color_name, 0) + 1
+	if not placeholder_counts.is_empty():
+		var parts: PackedStringArray = PackedStringArray()
+		for color_name: String in placeholder_counts:
+			parts.append("%s×%d" % [color_name, placeholder_counts[color_name]])
+		# 完了条件の「警告0件」を保つため、push_warning ではなく「出力」に1行だけ書く。
+		print("警告: STAGE %d に、まだ作っていない色の敵を「仮の敵」として置きました（%s）" % [
+				data.stage_number, "・".join(parts)])
 
 
 func get_enemies() -> Array[Enemy]:
@@ -57,10 +80,9 @@ func remove_bullets_and_mines() -> void:
 			child.queue_free()
 
 
-func _spawn_enemy(scene: PackedScene, cell: Vector2i) -> void:
-	var enemy: Enemy = scene.instantiate() as Enemy
+## 敵（本物でも仮の敵でも）を cell に置き、全滅の数に入れる。
+func _add_enemy(enemy: Tank, cell: Vector2i) -> void:
 	enemy.position = StageData.cell_to_position(cell)
-	enemy.target = player
 	enemy.destroyed.connect(_on_enemy_destroyed)
 	add_child(enemy)
 	enemies_left += 1

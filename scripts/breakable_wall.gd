@@ -1,10 +1,10 @@
 class_name BreakableWall
 extends StaticBody2D
-## 壊れる壁（1マスぶん）。地雷の爆風にかかると壊れて消える。
+## 赤い壁（壊れる壁、1マスぶん。地形の記号は ~）。地雷の爆風にかかると壊れて消える。
 ## 弾や戦車にとっては普通の壁と同じで、弾は跳ね返り、戦車は通れない。
 
-const FILL_COLOR: Color = Color(0.72, 0.45, 0.25)
-const EDGE_COLOR: Color = Color(0.40, 0.24, 0.12)
+const FILL_COLOR: Color = Color(0.78, 0.25, 0.20)
+const EDGE_COLOR: Color = Color(0.42, 0.10, 0.09)
 const EDGE_WIDTH: float = 2.0
 const BRICK_LINE_WIDTH: float = 1.0
 

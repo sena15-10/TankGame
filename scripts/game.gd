@@ -10,7 +10,6 @@ enum Phase {
 	ALL_CLEAR,
 }
 
-const STAGE_COUNT: int = 4
 const START_LIVES: int = 3
 const INTRO_SECONDS: float = 2.0
 const CLEAR_SECONDS: float = 2.0
@@ -20,6 +19,8 @@ const RESTART_HINT: String = "R キーで 1面からやり直す"
 
 var _phase: Phase = Phase.INTRO
 var _stage_number: int = 1
+## 面の数。stages/ にあるステージファイルを数えて決める。
+var _stage_count: int = 0
 var _lives: int = START_LIVES
 var _world: World = null
 
@@ -31,6 +32,7 @@ var _world: World = null
 
 func _ready() -> void:
 	_phase_timer.timeout.connect(_on_phase_timer_timeout)
+	_stage_count = StageLoader.count_stages()
 	_start_new_game()
 
 
@@ -38,10 +40,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key_event: InputEventKey = event as InputEventKey
 	if key_event == null or not key_event.pressed or key_event.echo:
 		return
-	if key_event.physical_keycode != KEY_R:
-		return
-	if _phase == Phase.GAME_OVER or _phase == Phase.ALL_CLEAR:
-		_start_new_game()
+	match key_event.physical_keycode:
+		KEY_R:
+			if _phase == Phase.GAME_OVER or _phase == Phase.ALL_CLEAR:
+				_start_new_game()
+		KEY_PAGEDOWN:
+			_debug_change_stage(1)
+		KEY_PAGEUP:
+			_debug_change_stage(-1)
 
 
 func _process(_delta: float) -> void:
@@ -52,6 +58,17 @@ func _process(_delta: float) -> void:
 func _start_new_game() -> void:
 	_lives = START_LIVES
 	_start_stage(1)
+
+
+## 確認用: エディタから実行したときだけ、前後の面へ切り替える（最後の面の次は1面に戻る）。
+func _debug_change_stage(step: int) -> void:
+	if not OS.has_feature("editor") or _stage_count <= 0:
+		return
+	_phase_timer.stop()
+	# GAME OVER の後でも続けて確かめられるよう、残機が無ければ最初の数に戻す。
+	if _lives <= 0:
+		_lives = START_LIVES
+	_start_stage(wrapi(_stage_number + step, 1, _stage_count + 1))
 
 
 ## 面を最初から作り直し、開始表示を出す。
@@ -109,7 +126,7 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	# クリアが決まった後に流れ弾や地雷でミスにならないよう、弾と地雷を消す。
 	_world.remove_bullets_and_mines()
 	Sfx.play(self, Sfx.STAGE_CLEAR, 2.0, 0.0)
-	if _stage_number >= STAGE_COUNT:
+	if _stage_number >= _stage_count:
 		_phase = Phase.ALL_CLEAR
 		_show_message("ALL CLEAR", RESTART_HINT)
 	else:

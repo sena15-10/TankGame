@@ -49,12 +49,11 @@ func _show_stage(stage_number: int) -> void:
 	for child: Node in _markers.get_children():
 		child.queue_free()
 	_add_marker("P", data.player_cell)
-	for cell: Vector2i in data.gray_cells:
-		_add_marker("g", cell)
-	for cell: Vector2i in data.brown_cells:
-		_add_marker("b", cell)
-	_label.text = "STAGE %d   壁 %d マス / 灰 %d / 茶 %d   [1][2][3][4] 切り替え  [E] 壊れたデータ" % [
-			stage_number, data.wall_cells.size(), data.gray_cells.size(), data.brown_cells.size()]
+	for index: int in data.enemy_types.size():
+		_add_marker(Constants.ENEMY_LABELS[data.enemy_types[index]], data.enemy_cells[index])
+	_label.text = "STAGE %d   壁 %d マス / 赤い壁 %d / 穴 %d / 敵 %d   [1][2][3][4] 切り替え  [E] 壊れたデータ" % [
+			stage_number, data.wall_cells.size(), data.breakable_cells.size(),
+			data.hole_cells.size(), data.enemy_types.size()]
 	print(_label.text)
 
 

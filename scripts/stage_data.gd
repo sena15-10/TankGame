@@ -1,15 +1,32 @@
 class_name StageData
 extends RefCounted
-## テキストから読み込んだ1面分のデータ。座標はマス単位（左上が 0,0）。
+## ステージファイルと地形ファイルから読み込んだ1面分のデータ。座標はマス単位（左上が 0,0）。
 
+## ステージファイルの "stage"（面の番号）。地形だけを読んだときは 0。
+var stage_number: int = 0
+## 使っている地形ファイルの名前（例: "T8_b"）。地形だけを読んだときは空。
+var terrain_name: String = ""
+## 木の壁（#）のマス。
 var wall_cells: Array[Vector2i] = []
-## 壊れる壁（地雷の爆風で壊れる）のマス。
+## 赤い壁（~）のマス。地雷の爆風で壊れる。
 var breakable_cells: Array[Vector2i] = []
+## 穴（=）のマス。弾は通り、戦車は通れない。
+var hole_cells: Array[Vector2i] = []
+## 1Pのスタート位置（地形ファイルの P）。
 var player_cell: Vector2i = Vector2i.ZERO
-var gray_cells: Array[Vector2i] = []
-var brown_cells: Array[Vector2i] = []
+## 1P〜4Pのスタート位置（ステージファイルの player_starts）。
+## 2P〜4Pは協力プレイ用で、今は読み込んで持っておくだけ。
+var player_starts: Array[Vector2i] = []
+## 敵の種類の名前（"gray" など）と位置。同じ番号どうしが1台ぶん。
+var enemy_types: Array[String] = []
+var enemy_cells: Array[Vector2i] = []
 
 
 ## マスの中心をピクセル座標で返す。
 static func cell_to_position(cell: Vector2i) -> Vector2:
 	return (Vector2(cell) + Vector2(0.5, 0.5)) * float(Constants.TILE_SIZE)
+
+
+## 戦車を置けるマス（床）か。木の壁・赤い壁・穴でなければ床とみなす。
+func is_floor(cell: Vector2i) -> bool:
+	return not (wall_cells.has(cell) or breakable_cells.has(cell) or hole_cells.has(cell))
