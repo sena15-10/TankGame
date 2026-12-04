@@ -4,6 +4,10 @@ extends Resource
 
 ## 移動速度（px/秒）。
 @export var move_speed: float = 0.0
+## 移動音（走っている間の音）の大きさ（dB）。0 に近いほど大きい。
+## 動く敵が何台いても、移動音が発射音などをかき消さないように、最初の値（敵の値）は小さめにする。
+## 自機は data/player_stats.tres で、これより大きくしてある。
+@export var move_sound_volume_db: float = -10.0
 ## 砲台の回転速度（度/秒）。自機は常にカーソルを向くので使わない。
 @export var turret_turn_speed_deg: float = 0.0
 ## 画面に同時に出せる自分の弾の数。

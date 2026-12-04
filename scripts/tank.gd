@@ -46,7 +46,7 @@ func _ready() -> void:
 	_body_sprite.modulate = stats.body_color
 	_turret_sprite.modulate = stats.body_color
 	if stats.move_speed > 0.0:
-		_move_sfx = Sfx.create_loop_player(self, Sfx.TANK_MOVE, -12.0)
+		_move_sfx = Sfx.create_loop_player(self, Sfx.TANK_MOVE, stats.move_sound_volume_db)
 
 
 ## 走行音を止める。
