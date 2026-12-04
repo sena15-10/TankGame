@@ -1,7 +1,8 @@
 extends Node2D
 ## 青の敵の確認用: 5面（青3台）で撃ち合える。R キーでやり直す。
-## 始まってすぐ、画面の外に置いた青の戦車に1発撃たせて、弾の速さ（11.0 マス/秒）と、
-## 壁で反射せずに消えること（反射0回）を自動で調べて OK / NG を出す。
+## 始まってすぐ、画面の外に置いた青の戦車で、次のことを自動で調べて OK / NG を出す。
+## ・1発撃たせて、弾の速さ（11.0 マス/秒）と、壁で反射せずに消えること（反射0回）
+## ・壁の向こうにいる相手のほうへ、砲台を向けること
 
 enum Check { WAITING, OK, NG }
 
@@ -20,6 +21,16 @@ const PROBE_WALL_SIZE: Vector2 = Vector2(32.0, 96.0)
 ## 弾が消えた場所が、壁の手前からこの距離（px）以内なら「壁で消えた」とみなす。
 const PROBE_WALL_MARGIN: float = 16.0
 const PROBE_TIMEOUT: float = 3.0
+## 「壁の向こうの相手へ砲台を向けるか」を調べる場所（画面の外）。左から、相手・壁・青の順に並べる。
+const TRACK_POSITION: Vector2 = Vector2(800.0, 3200.0)
+const TRACK_TARGET_OFFSET: Vector2 = Vector2(-400.0, 0.0)
+const TRACK_WALL_OFFSET: Vector2 = Vector2(-200.0, 0.0)
+## 青が巡回で動いても相手が見えないままになるように、壁は縦に長くする（px）。
+const TRACK_WALL_SIZE: Vector2 = Vector2(32.0, 1000.0)
+## 砲台が回り切るのを待つ時間（秒）。最初は真後ろを向いているが、180度 ÷ 120度/秒 = 1.5秒で回り切る。
+const TRACK_WAIT: float = 2.5
+## 砲台の向きと、相手のいる方向の差が、この角度（度）以内なら OK にする。
+const TRACK_TOLERANCE_DEG: float = 5.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
@@ -35,9 +46,12 @@ var _label: RichTextLabel = null
 var _speed_check: Check = Check.WAITING
 var _bounce_check: Check = Check.WAITING
 var _move_check: Check = Check.WAITING
+var _track_check: Check = Check.WAITING
 var _measured_tiles_per_sec: float = 0.0
 var _probe_root: Node2D = null
 var _probe_bullet: Bullet = null
+## 青が弾を撃ったか。弾が消えたあとの _probe_bullet は null と同じに見えるので、別に覚えておく。
+var _probe_fired: bool = false
 var _probe_last_position: Vector2 = Vector2.ZERO
 var _probe_travel: float = 0.0
 var _probe_time: float = 0.0
@@ -60,6 +74,7 @@ func _ready() -> void:
 	hud.add_child(_label)
 	_start_stage()
 	_start_probe()
+	_start_track_check()
 
 
 func _process(_delta: float) -> void:
@@ -67,17 +82,19 @@ func _process(_delta: float) -> void:
 		return
 	var player_text: String = "生存" if is_instance_valid(_world.player) else "撃破"
 	_label.text = ("青の確認（STAGE %d）   自機 %s   敵 %d   WASD 移動 ・ 左クリック 発射 ・ [R] やり直し\n"
-			+ "弾の速さ %.1f マス/秒 %s（測った値 %.1f）   壁で反射せずに消える %s   移動は自機の %.1f 倍 %s") % [
+			+ "弾の速さ %.1f マス/秒 %s（測った値 %.1f）  反射せずに消える %s  移動は自機の %.1f 倍 %s"
+			+ "  砲台は壁ごしでも自機を向く %s") % [
 			STAGE_NUMBER, player_text, _world.enemies_left,
 			EXPECTED_BULLET_TILES_PER_SEC, CHECK_BBCODE[_speed_check], _measured_tiles_per_sec,
-			CHECK_BBCODE[_bounce_check], EXPECTED_MOVE_RATIO, CHECK_BBCODE[_move_check]]
+			CHECK_BBCODE[_bounce_check], EXPECTED_MOVE_RATIO, CHECK_BBCODE[_move_check],
+			CHECK_BBCODE[_track_check]]
 
 
 func _physics_process(delta: float) -> void:
 	if _probe_time_left <= 0.0:
 		return
 	_probe_time_left -= delta
-	if _probe_bullet == null:
+	if not _probe_fired:
 		# まだ撃っていない。時間切れなら、撃てなかったことになる。
 		if _probe_time_left <= 0.0:
 			_finish_probe()
@@ -133,16 +150,8 @@ func _start_probe() -> void:
 	add_child(_probe_root)
 	_probe_root.child_entered_tree.connect(_on_probe_child_entered)
 
-	var wall: StaticBody2D = StaticBody2D.new()
-	wall.collision_layer = Constants.LAYER_WALL
-	wall.collision_mask = 0
-	wall.position = PROBE_POSITION + Vector2(PROBE_WALL_DISTANCE, 0.0)
-	var shape: RectangleShape2D = RectangleShape2D.new()
-	shape.size = PROBE_WALL_SIZE
-	var collision: CollisionShape2D = CollisionShape2D.new()
-	collision.shape = shape
-	wall.add_child(collision)
-	_probe_root.add_child(wall)
+	_probe_root.add_child(_make_wall(
+			PROBE_POSITION + Vector2(PROBE_WALL_DISTANCE, 0.0), PROBE_WALL_SIZE))
 
 	var blue: Enemy = BLUE_SCENE.instantiate() as Enemy
 	blue.position = PROBE_POSITION
@@ -158,10 +167,58 @@ func _start_probe() -> void:
 	blue.try_fire()
 
 
+## 画面の外に、相手・壁・青を並べる。青から相手は壁で見えない（当たる線がない）。
+## しばらく待ってから、青の砲台が相手のいる方向を向いているかを調べる。
+func _start_track_check() -> void:
+	var track_root: Node2D = Node2D.new()
+	add_child(track_root)
+	track_root.add_child(_make_wall(TRACK_POSITION + TRACK_WALL_OFFSET, TRACK_WALL_SIZE))
+
+	# 相手の役は、動かず撃たない青にする（考える処理だけを止める）。
+	var opponent: Enemy = BLUE_SCENE.instantiate() as Enemy
+	opponent.position = TRACK_POSITION + TRACK_TARGET_OFFSET
+	track_root.add_child(opponent)
+	opponent.set_physics_process(false)
+
+	# 調べる青は、ふつうに考えて動く。砲台は最初、相手と反対（右）を向いている。
+	var blue: Enemy = BLUE_SCENE.instantiate() as Enemy
+	blue.position = TRACK_POSITION
+	blue.target = opponent
+	track_root.add_child(blue)
+
+	await get_tree().create_timer(TRACK_WAIT, true, true).timeout
+	_track_check = Check.NG
+	if is_instance_valid(blue) and is_instance_valid(opponent):
+		var turret: Node2D = blue.get_node("Turret") as Node2D
+		var wanted_angle: float = (opponent.global_position - blue.global_position).angle()
+		var error_deg: float = rad_to_deg(absf(angle_difference(turret.global_rotation, wanted_angle)))
+		# PATROL のまま（＝当たる線がないまま）向いていることを確かめる。
+		if blue.get_state_name() == "PATROL" and error_deg <= TRACK_TOLERANCE_DEG:
+			_track_check = Check.OK
+	# 調べ終わった青が、画面の外で走り続けて音を出さないように片づける。
+	track_root.queue_free()
+	_print_result_if_done()
+
+
+## 当たり判定だけの壁（見えない場所に置くので、絵は付けない）を作る。
+func _make_wall(wall_position: Vector2, wall_size: Vector2) -> StaticBody2D:
+	var wall: StaticBody2D = StaticBody2D.new()
+	wall.collision_layer = Constants.LAYER_WALL
+	wall.collision_mask = 0
+	wall.position = wall_position
+	var shape: RectangleShape2D = RectangleShape2D.new()
+	shape.size = wall_size
+	var collision: CollisionShape2D = CollisionShape2D.new()
+	collision.shape = shape
+	wall.add_child(collision)
+	return wall
+
+
 ## 青が撃った弾を覚えておく（弾は、撃った戦車の親＝_probe_root に足される）。
 func _on_probe_child_entered(node: Node) -> void:
 	var bullet: Bullet = node as Bullet
-	if bullet != null and _probe_bullet == null:
+	if bullet != null and not _probe_fired:
+		_probe_fired = true
 		_probe_bullet = bullet
 		_probe_last_position = bullet.position
 
@@ -179,7 +236,14 @@ func _finish_probe() -> void:
 	var vanished: bool = not is_instance_valid(_probe_bullet) or _probe_bullet.is_queued_for_deletion()
 	var at_wall: bool = absf(wall_face_x - Bullet.RADIUS - _probe_last_position.x) <= PROBE_WALL_MARGIN
 	_bounce_check = Check.OK if (vanished and at_wall and not _probe_bounced) else Check.NG
+	_print_result_if_done()
 
-	print("青の確認: 弾の速さ %s（%.2f マス/秒） / 壁で反射せずに消える %s / 移動は自機の %.1f 倍 %s" % [
+
+## 自動の確認がすべて終わったら、結果を「出力」に1行で出す。
+func _print_result_if_done() -> void:
+	if _speed_check == Check.WAITING or _track_check == Check.WAITING:
+		return
+	print(("青の確認: 弾の速さ %s（%.2f マス/秒） / 反射せずに消える %s / 移動は自機の %.1f 倍 %s"
+			+ " / 砲台は壁ごしでも自機を向く %s") % [
 			CHECK_PLAIN[_speed_check], _measured_tiles_per_sec, CHECK_PLAIN[_bounce_check],
-			EXPECTED_MOVE_RATIO, CHECK_PLAIN[_move_check]])
+			EXPECTED_MOVE_RATIO, CHECK_PLAIN[_move_check], CHECK_PLAIN[_track_check]])

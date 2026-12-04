@@ -27,6 +27,9 @@ extends Resource
 ## 反射で狙っている間（自機が直接は見えない間）も、止まらずに巡回を続けるか。
 ## false なら、狙える角度があるときは止まって撃つ。
 @export var patrol_while_ricochet_aim: bool = false
+## 自機に当たる線がない間も、砲台をいつも自機のいる方向へ向けるか（青）。
+## false なら、巡回・待機の間は砲台を動かさない。
+@export var track_target_while_patrol: bool = false
 ## 反射を読む回数（弾が壁で反射できる回数にも使う）。
 @export var max_bounces: int = 1
 ## 狙いのずれ（度）。ランダムに ±この角度だけずれる。

@@ -5,6 +5,7 @@ extends Tank
 ## stats.use_ricochet_aim が true の敵は、壁での反射を計算して、壁の向こうの自機も狙う。
 ## stats.patrol_while_ricochet_aim も true の敵（茶）は、自機が直接見えるときだけ止まり、
 ## 反射で狙っている間は巡回を続けながら撃つ。
+## stats.track_target_while_patrol が true の敵（青）は、当たる線がない間も砲台を自機へ向け続ける。
 
 enum State {
 	PATROL,  ## 巡回・待機。move_speed が 0 ならその場で待つ。
@@ -92,6 +93,15 @@ func _process_patrol(delta: float) -> void:
 		_state = State.AIM
 		return
 	_patrol_step(delta)
+	if stats.track_target_while_patrol and not _is_destroyed:
+		_track_target(delta)
+
+
+## 当たる線がなくても（壁の向こうでも）、砲台を自機のいる方向へ回しておく。
+## 先に向けておくと、線が通ったときに砲台を回す時間がいらず、すぐに撃てる。
+func _track_target(delta: float) -> void:
+	if is_instance_valid(target) and not target.is_queued_for_deletion():
+		turn_turret_toward(target.global_position, delta)
 
 
 ## 巡回の1フレームぶん。move_speed が 0 の敵は動かない。
