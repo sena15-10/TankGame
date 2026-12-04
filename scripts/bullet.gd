@@ -5,6 +5,7 @@ extends CharacterBody2D
 ## 撃った本人をふくむすべての戦車に当たり、弾どうしが当たると両方消える。
 ## 地雷に当たると、地雷を爆発させて消える。
 ## すり抜けを防ぐため、移動は move_and_collide() で行う。
+## 通常弾より速い弾（高速弾）は、見分けられるように青白く細長くし、後ろにロケットの炎を描く。
 
 ## 通常弾の速度（px/秒）。仕様の 4.8 マス/秒 × 32 = 約154。setup で指定しなかったときの値。
 const SPEED: float = 154.0
@@ -16,10 +17,35 @@ const MAX_COLLISIONS_PER_FRAME: int = 4
 ## 法線の小さい方の成分がこれ未満なら、まっすぐな面に当たったとみなす（約3度）。
 const AXIS_SNAP_THRESHOLD: float = 0.05
 const GROUP: StringName = &"bullets"
+## 高速弾の画像に掛ける色（青白）と、進む向きに引きのばす倍率。
+const FAST_TINT: Color = Color(0.62, 0.86, 1.0)
+const FAST_LENGTH_SCALE: float = 1.35
+## 炎の長さ（px）と、ゆらめいて伸び縮みする幅（px）、付け根の太さ（px）。
+const FLAME_LENGTH: float = 13.0
+const FLAME_FLICKER: float = 4.0
+const FLAME_WIDTH: float = 5.5
+## 炎の付け根を、画像の後ろの端からどれだけ内側に入れるか（すき間が見えないようにする）。
+const FLAME_OVERLAP: float = 2.0
+## 炎がゆらめく速さ（ラジアン/秒）。速さのちがう2つの波を重ねて、単調に見えないようにする。
+const FLAME_FLICKER_SPEEDS: Vector2 = Vector2(38.0, 61.0)
+## 炎は外側から順に3枚重ねる。x は長さ、y は太さの倍率（外側を 1 とする）。
+const FLAME_LAYER_SCALES: Array[Vector2] = [
+	Vector2(1.0, 1.0), Vector2(0.68, 0.62), Vector2(0.36, 0.32),
+]
+## 外側はオレンジ、中は黄色、芯は白に近い色にする。
+const FLAME_LAYER_COLORS: Array[Color] = [
+	Color(1.0, 0.45, 0.10, 0.85), Color(1.0, 0.80, 0.25, 0.95), Color(1.0, 0.98, 0.88),
+]
+## 炎のいちばん太いところの位置（付け根から先までを 1 とする）と、付け根に対する太さの倍率。
+const FLAME_BULGE_POSITION: float = 0.35
+const FLAME_BULGE_WIDTH: float = 1.2
 
 var direction: Vector2 = Vector2.RIGHT
 var _speed: float = SPEED
 var _bounces_left: int = MAX_BOUNCES
+var _flame_time: float = 0.0
+## 弾の中心から、画像の後ろの端までの長さ（px）。
+var _tail_offset: float = 0.0
 
 @onready var _sprite: Sprite2D = $Sprite2D
 
@@ -42,6 +68,55 @@ func _ready() -> void:
 	circle.radius = RADIUS
 	($CollisionShape2D as CollisionShape2D).shape = circle
 	_sprite.rotation = direction.angle()
+	if is_fast():
+		_sprite.modulate = FAST_TINT
+		_sprite.scale.x *= FAST_LENGTH_SCALE
+		# 弾ごとにゆらめきの始まりをずらして、並んだ弾の炎がそろって動かないようにする。
+		_flame_time = randf() * TAU
+	else:
+		# 炎を描かない弾は、毎フレーム描き直す必要がない。
+		set_process(false)
+	_tail_offset = float(_sprite.texture.get_width()) * _sprite.scale.x * 0.5
+
+
+## 通常弾より速い弾（高速弾）か。
+func is_fast() -> bool:
+	return _speed > SPEED
+
+
+func _process(delta: float) -> void:
+	_flame_time += delta
+	queue_redraw()
+
+
+## 高速弾の後ろに、ゆらめく炎を描く（このノードの絵は画像より先に描かれるので、炎は画像の下になる）。
+func _draw() -> void:
+	if not is_fast():
+		return
+	# このノード自体は回さないので、描く向きだけを弾の進む向きに合わせる（+x が前）。
+	draw_set_transform(Vector2.ZERO, direction.angle())
+	var flicker: float = (sin(_flame_time * FLAME_FLICKER_SPEEDS.x)
+			+ sin(_flame_time * FLAME_FLICKER_SPEEDS.y)) * 0.5
+	var length: float = FLAME_LENGTH + FLAME_FLICKER * flicker
+	var base_x: float = -_tail_offset + FLAME_OVERLAP
+	for index: int in FLAME_LAYER_SCALES.size():
+		var layer_scale: Vector2 = FLAME_LAYER_SCALES[index]
+		_draw_flame(base_x, length * layer_scale.x, FLAME_WIDTH * layer_scale.y,
+				FLAME_LAYER_COLORS[index])
+
+
+## 付け根（base_x）から後ろへ、先のとがったしずく形の炎を1枚描く。
+func _draw_flame(base_x: float, length: float, width: float, color: Color) -> void:
+	var half_width: float = width * 0.5
+	var bulge_x: float = base_x - length * FLAME_BULGE_POSITION
+	var bulge_half_width: float = half_width * FLAME_BULGE_WIDTH
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(base_x, -half_width),
+		Vector2(bulge_x, -bulge_half_width),
+		Vector2(base_x - length, 0.0),
+		Vector2(bulge_x, bulge_half_width),
+		Vector2(base_x, half_width),
+	]), color)
 
 
 func _physics_process(delta: float) -> void:
