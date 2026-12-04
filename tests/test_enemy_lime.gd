@@ -1,7 +1,7 @@
 extends Node2D
 ## 黄緑（スナイパー）の確認用。[1] 9面 ・ [2] 10面 ・ [3] 17面、R キーで同じ面をやり直す。
 ## 始まると、まず 25 秒かけて、専用の地形で自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 動かない・同時に2発まで・弾は 5.0 マス/秒で、壁で2回跳ね返り、3回目の壁で消える
+## ・性能: 動かない・同時に3発まで・弾は 5.0 マス/秒で、壁で2回跳ね返り、3回目の壁で消える
 ## ・壁の向こうの的に、2回跳ね返る弾を当てる（1回の跳ね返りでは届かない配置）
 ## 調べ終わったら、9面を本物の自機で遊べるようにする。
 
@@ -39,10 +39,10 @@ const LIME_CELL: Vector2i = Vector2i(16, 10)
 const BULLET_TEST_CELL: Vector2i = Vector2i(2, 16)
 const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 9, KEY_2: 10, KEY_3: 17}
 const CHECK_SECONDS: float = 25.0
-## 仕様書の値: 反射弾は 5.0 マス/秒、跳ね返り2回、同時に2発。
+## 仕様書の値: 反射弾は 5.0 マス/秒、跳ね返り2回、同時に3発。
 const EXPECTED_SPEED_TILES: float = 5.0
 const EXPECTED_BOUNCES: int = 2
-const EXPECTED_MAX_BULLETS: int = 2
+const EXPECTED_MAX_BULLETS: int = 3
 ## 測った速さが、この幅（マス/秒）以内なら合っているとみなす。
 const SPEED_TOLERANCE_TILES: float = 0.05
 ## 弾が消えた場所が、的からこの距離（px）以内なら「的に当たった」とみなす。
