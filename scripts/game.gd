@@ -98,7 +98,7 @@ func _start_stage(stage_number: int) -> void:
 	_phase = Phase.INTRO
 	_show_message("STAGE %d" % stage_number, "")
 	_update_status()
-	Sfx.play(self, Sfx.STAGE_START, 2.0, 0.0)
+	Sfx.play(self, Sfx.STAGE_START, -3.0, 0.0)
 	_phase_timer.start(INTRO_SECONDS)
 
 
@@ -125,7 +125,7 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 		return
 	# クリアが決まった後に流れ弾や地雷でミスにならないよう、弾と地雷を消す。
 	_world.remove_bullets_and_mines()
-	Sfx.play(self, Sfx.STAGE_CLEAR, 2.0, 0.0)
+	Sfx.play(self, Sfx.STAGE_CLEAR, -3.0, 0.0)
 	if _stage_number >= _stage_count:
 		_phase = Phase.ALL_CLEAR
 		_show_message("ALL CLEAR", RESTART_HINT)
@@ -141,7 +141,7 @@ func _on_player_destroyed() -> void:
 	_lives -= 1
 	_phase = Phase.MISSED
 	_update_status()
-	Sfx.play(self, Sfx.PLAYER_MISS, 2.0, 0.0)
+	Sfx.play(self, Sfx.PLAYER_MISS, -3.0, 0.0)
 	_phase_timer.start(MISS_SECONDS)
 
 

@@ -9,5 +9,5 @@ move_sound_volume_db = -5.0
 turret_turn_speed_deg = 0.0
 max_bullets = 5
 max_mines = 2
-fire_interval = 0.15
+fire_interval = 0.22
 body_color = Color(0.2, 0.45, 0.85, 1)
