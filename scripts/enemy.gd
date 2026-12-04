@@ -87,8 +87,9 @@ func get_state_name() -> String:
 
 func _process_patrol(delta: float) -> void:
 	if _has_aim_target():
+		# 「気づいた音」は鳴らさない。反射音とほぼ同じ音で、自機が動くたびに何度も鳴り、
+		# 弾が反射していないのに反射音が聞こえるように感じられたため。
 		stop_move_sound()
-		Sfx.play(self, Sfx.ENEMY_ALERT, 1.0, 0.0)
 		_roll_aim_error()
 		_state = State.AIM
 		return
