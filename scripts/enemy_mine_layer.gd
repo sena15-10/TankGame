@@ -5,6 +5,8 @@ extends Enemy
 ## 道が赤い壁でふさがれていれば、壁の手前に地雷を置いて下がり、爆風が届かない所から
 ## その地雷を撃って爆発させ、壁を壊して進む。
 ## 自分の地雷の爆風が届く範囲には入らないように、前に自分の地雷があれば向きを変える。
+## 自機が地雷の爆風の届く所にいて、その地雷へまっすぐ撃てるときは、地雷を撃って爆発させ、
+## 爆風で自機を倒そうとする（地雷は、自機がすぐそばまで来ないと自分では爆発しないため）。
 
 ## 自分の地雷に近づかない距離（px）。爆風の半径に、余裕として1マスぶんを足す。
 const MINE_AVOID_DISTANCE: float = Mine.BLAST_RADIUS + Constants.TILE_SIZE
@@ -24,7 +26,13 @@ const DETONATE_ANGLE_TOLERANCE_DEG: float = 2.0
 ## 地雷を置く前に、飛んでいる弾が来ないかを何秒先まで見るか。
 const BULLET_LOOKAHEAD_SECONDS: float = 1.5
 
+## 自機を爆風に巻きこむために撃つ地雷は、自機がこの距離（px）以内にいる地雷だけにする。
+## 爆風の半径に少し足した値（爆風は戦車の体の端にかかれば当たるので、中心はもう少し遠くてよい）。
+const ATTACK_TARGET_DISTANCE: float = Mine.BLAST_RADIUS + 8.0
+
 var _mine_timer: float = 0.0
+## 自機を爆風に巻きこむために、いま撃とうとしている地雷。無ければ null。
+var _attack_mine: Mine = null
 ## 赤い壁を壊すために置いた地雷。爆風が届かない所まで下がってから撃つ。
 var _breach_mine: Mine = null
 
@@ -42,6 +50,7 @@ func _patrol_step(delta: float) -> void:
 	if _is_destroyed or stats.mine_interval <= 0.0:
 		return
 	_try_detonate_breach_mine(delta)
+	_try_attack_with_mine(delta)
 	var rate: float = 1.0
 	if is_instance_valid(target) and global_position.distance_to(target.global_position) \
 			<= NEAR_PLAYER_MINE_TILES * float(Constants.TILE_SIZE):
@@ -83,9 +92,10 @@ func _breach_wall_ahead(wall_direction: Vector2) -> void:
 	_invalidate_path()
 
 
-## 壁を壊す地雷が残っている間は、砲台をその地雷を撃つのに使うので、見張りはしない。
+## 壁を壊す地雷が残っている間と、自機のそばの地雷を撃とうとしている間は、
+## 砲台をその地雷を撃つのに使うので、見張りはしない。
 func _is_turret_busy() -> bool:
-	return is_instance_valid(_breach_mine)
+	return is_instance_valid(_breach_mine) or is_instance_valid(_attack_mine)
 
 
 ## 壁を壊す地雷から爆風が届かない所まで離れたら、砲台を地雷へ向けて撃ち、爆発させる。
@@ -99,7 +109,53 @@ func _try_detonate_breach_mine(delta: float) -> void:
 	var mine_position: Vector2 = _breach_mine.global_position
 	if global_position.distance_to(mine_position) < MINE_AVOID_DISTANCE or _is_ally_near(mine_position):
 		return
-	var remaining: float = turn_turret_toward(mine_position, delta)
+	_shoot_at_mine(_breach_mine, delta)
+
+
+## 自機が爆風の届く所にいる地雷を探し、あれば砲台を向けて撃ち、爆発させる。
+## 壁を壊す地雷があるときと、自機を狙っている間（照準・射撃）は、そちらを優先する。
+func _try_attack_with_mine(delta: float) -> void:
+	_attack_mine = null
+	if _state != State.PATROL or is_instance_valid(_breach_mine):
+		return
+	_attack_mine = _find_attack_mine()
+	if _attack_mine != null:
+		_shoot_at_mine(_attack_mine, delta)
+
+
+## 撃てば自機を爆風に巻きこめる地雷のうち、自分にいちばん近いもの。無ければ null。
+## だれが置いた地雷でもよい（自機が置いた地雷でも、自機がそばにいれば撃つ）。
+## 自分や味方が爆風に入る地雷と、途中に壁や戦車があってまっすぐ撃てない地雷は選ばない。
+func _find_attack_mine() -> Mine:
+	if not is_instance_valid(target) or target.is_queued_for_deletion():
+		return null
+	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
+	var best: Mine = null
+	var best_distance: float = INF
+	for node: Node in get_tree().get_nodes_in_group(Mine.GROUP):
+		var mine: Mine = node as Mine
+		if mine == null or mine.is_queued_for_deletion():
+			continue
+		var mine_position: Vector2 = mine.global_position
+		var distance: float = global_position.distance_to(mine_position)
+		if distance >= best_distance or distance < MINE_AVOID_DISTANCE:
+			continue
+		if mine_position.distance_to(target.global_position) > ATTACK_TARGET_DISTANCE \
+				or _is_ally_near(mine_position):
+			continue
+		var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
+				global_position, mine_position,
+				Constants.LAYER_WALL | Constants.LAYER_PLAYER | Constants.LAYER_ENEMY, [get_rid()])
+		if not space.intersect_ray(query).is_empty():
+			continue
+		best = mine
+		best_distance = distance
+	return best
+
+
+## 砲台を mine へ向け、向いたら撃つ。弾が最初に当たるのが、その地雷のときだけ撃つ。
+func _shoot_at_mine(mine: Mine, delta: float) -> void:
+	var remaining: float = turn_turret_toward(mine.global_position, delta)
 	if remaining > deg_to_rad(DETONATE_ANGLE_TOLERANCE_DEG) or not can_fire():
 		return
 	# 途中に壁や戦車があれば撃たない（弾が跳ね返って自分や味方に当たらないように）。
@@ -107,7 +163,7 @@ func _try_detonate_breach_mine(delta: float) -> void:
 	var hit: Dictionary = _cast_bullet(get_world_2d().direct_space_state, _muzzle.global_position,
 			shoot_dir, Constants.LAYER_WALL | Constants.LAYER_PLAYER | Constants.LAYER_ENEMY
 			| Constants.LAYER_MINE, [get_rid()])
-	if not hit.is_empty() and (hit["collider"] as Object) == _breach_mine:
+	if not hit.is_empty() and (hit["collider"] as Object) == mine:
 		try_fire()
 
 

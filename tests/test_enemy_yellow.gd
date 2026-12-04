@@ -5,6 +5,7 @@ extends Node2D
 ## ・黄は自分の地雷の爆風の範囲に入らない（前に地雷があれば向きを変える）
 ## ・敵が置いた地雷は、味方の敵が近づいても爆発しない
 ## ・敵が置いた地雷は、自機が近づくと爆発する
+## ・黄は、自機が爆風の届く所にいる地雷を撃って爆発させ、爆風で自機を倒す
 
 enum Check { WAITING, OK, NG }
 
@@ -23,6 +24,12 @@ const MINE_AHEAD_TILES: float = 6.5
 const TRIGGER_ALLY_POSITION: Vector2 = Vector2(400.0, 2400.0)
 const TRIGGER_PLAYER_POSITION: Vector2 = Vector2(400.0, 2600.0)
 const TRIGGER_OFFSET: Vector2 = Vector2(20.0, 0.0)
+## 地雷を撃つ確認に使う場所。黄を左、地雷を右に置き、自機は地雷の少し下（反応する距離の外・爆風の中）。
+const SHOT_YELLOW_POSITION: Vector2 = Vector2(400.0, 2900.0)
+const SHOT_MINE_OFFSET: Vector2 = Vector2(220.0, 0.0)
+const SHOT_PLAYER_OFFSET: Vector2 = Vector2(0.0, 40.0)
+## 地雷が時間切れで爆発する（10秒）より十分前に、撃って爆発させていれば OK。
+const SHOT_WAIT: float = 5.0
 ## 待つ時間（秒）。地雷は置いてから ARM_SECONDS たつと反応するので、それより長く待つ。
 const PLACE_WAIT: float = 7.0
 const AVOID_WAIT: float = 4.0
@@ -43,6 +50,7 @@ var _place_check: Check = Check.WAITING
 var _avoid_check: Check = Check.WAITING
 var _ally_check: Check = Check.WAITING
 var _player_check: Check = Check.WAITING
+var _shot_check: Check = Check.WAITING
 var _place_yellow: EnemyMineLayer = null
 var _placed_mine_ids: Dictionary[int, bool] = {}
 var _avoid_yellow: EnemyMineLayer = null
@@ -68,6 +76,7 @@ func _ready() -> void:
 	_start_place_check()
 	_start_avoid_check()
 	_start_trigger_checks()
+	_start_shot_check()
 
 
 func _process(_delta: float) -> void:
@@ -76,10 +85,10 @@ func _process(_delta: float) -> void:
 	var player_text: String = "生存" if is_instance_valid(_world.player) else "撃破"
 	_label.text = ("黄の確認（STAGE %d）   自機 %s   敵 %d   WASD 移動 ・ 左クリック 発射 ・ 右クリック 地雷 ・ [R] やり直し\n"
 			+ "地雷を置く %s   自分の地雷をよける %s（最短 %s px）"
-			+ "   敵の地雷は 味方で爆発しない %s ・ 自機で爆発する %s") % [
+			+ "   敵の地雷は 味方で爆発しない %s ・ 自機で爆発する %s   地雷を撃って倒す %s") % [
 			STAGE_NUMBER, player_text, _world.enemies_left,
 			CHECK_BBCODE[_place_check], CHECK_BBCODE[_avoid_check], _min_distance_text(),
-			CHECK_BBCODE[_ally_check], CHECK_BBCODE[_player_check]]
+			CHECK_BBCODE[_ally_check], CHECK_BBCODE[_player_check], CHECK_BBCODE[_shot_check]]
 
 
 func _physics_process(_delta: float) -> void:
@@ -170,6 +179,33 @@ func _start_trigger_checks() -> void:
 	_print_result_if_done()
 
 
+## 動かない黄と、地雷と、その地雷の爆風の中（反応する距離の外）にいる自機を置く。
+## 黄が地雷を撃って爆発させ、爆風で自機が撃破されれば OK。
+## 黄が自機を直接撃って倒したのと区別するため、この黄は自機を狙わないようにしておく。
+func _start_shot_check() -> void:
+	var root: Node2D = Node2D.new()
+	add_child(root)
+	var player: Player = PLAYER_SCENE.instantiate() as Player
+	player.position = SHOT_YELLOW_POSITION + SHOT_MINE_OFFSET + SHOT_PLAYER_OFFSET
+	root.add_child(player)
+	player.set_physics_process(false)
+	var yellow: EnemyMineLayer = YELLOW_SCENE.instantiate() as EnemyMineLayer
+	var stats_copy: TankStats = yellow.stats.duplicate() as TankStats
+	stats_copy.move_speed = 0.0
+	stats_copy.max_mines = 0
+	stats_copy.aim_fire_rate = 0.0
+	yellow.stats = stats_copy
+	yellow.position = SHOT_YELLOW_POSITION
+	yellow.target = player
+	root.add_child(yellow)
+	var mine: Mine = _place_enemy_mine(root, SHOT_YELLOW_POSITION + SHOT_MINE_OFFSET, yellow)
+	await get_tree().create_timer(SHOT_WAIT, true, true).timeout
+	_shot_check = Check.OK if (not _is_alive(mine) and not _is_alive(player)
+			and _is_alive(yellow)) else Check.NG
+	root.queue_free()
+	_print_result_if_done()
+
+
 ## 1マス幅・LANE_LENGTH_TILES マスの長さの、壁で囲んだ通路を origin（左端）から右へ作る。
 func _make_lane(origin: Vector2) -> Node2D:
 	var root: Node2D = Node2D.new()
@@ -229,9 +265,10 @@ func _min_distance_text() -> String:
 ## 自動の確認がすべて終わったら、結果を「出力」に1行で出す。
 func _print_result_if_done() -> void:
 	if (_place_check == Check.WAITING or _avoid_check == Check.WAITING
-			or _ally_check == Check.WAITING or _player_check == Check.WAITING):
+			or _ally_check == Check.WAITING or _player_check == Check.WAITING
+			or _shot_check == Check.WAITING):
 		return
 	print(("黄の確認: 地雷を置く %s / 自分の地雷の爆風に入らない %s（いちばん近づいた距離 %s px）"
-			+ " / 敵の地雷は味方では爆発しない %s / 自機では爆発する %s") % [
+			+ " / 敵の地雷は味方では爆発しない %s / 自機では爆発する %s / 地雷を撃って爆風で倒す %s") % [
 			CHECK_PLAIN[_place_check], CHECK_PLAIN[_avoid_check], _min_distance_text(),
-			CHECK_PLAIN[_ally_check], CHECK_PLAIN[_player_check]])
+			CHECK_PLAIN[_ally_check], CHECK_PLAIN[_player_check], CHECK_PLAIN[_shot_check]])
