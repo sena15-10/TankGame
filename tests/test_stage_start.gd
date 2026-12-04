@@ -179,6 +179,12 @@ func _start_prepare_probe() -> void:
 	_probe_root.add_child(dummy)
 	var gray: Enemy = GRAY_SCENE.instantiate() as Enemy
 	gray.position = PROBE_POSITION
+	# じゅんびタイムの長さだけを測りたいので、ねらい撃ち率のくじで待たないように 100% にし、
+	# 見張りで砲台が的から離れないようにする（最初から的のほうを向いている）。
+	var gray_stats: TankStats = gray.stats.duplicate() as TankStats
+	gray_stats.aim_fire_rate = 1.0
+	gray_stats.watch_turn_speed_deg = 0.0
+	gray.stats = gray_stats
 	gray.target = dummy
 	_probe_root.child_entered_tree.connect(_on_probe_child_entered)
 	_probe_root.add_child(gray)

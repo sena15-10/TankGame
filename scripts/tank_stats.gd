@@ -50,3 +50,7 @@ extends Resource
 @export var max_bounces: int = 1
 ## 狙いのずれ（度）。ランダムに ±この角度だけずれる。
 @export var aim_error_deg: float = 0.0
+## ねらい撃ち率（0〜1。0.3 なら 30%）。自機に当たる線が見つかっていて撃てるとき、0.25 秒ごとの
+## 判定でこの確率のくじに当たったら、狙って撃つ。外れたら次の判定まで撃たない。
+## 仕様書7章の表の「ふつう」の値を入れる（難易度の倍率は、難易度を作るときに掛ける）。
+@export_range(0.0, 1.0) var aim_fire_rate: float = 1.0

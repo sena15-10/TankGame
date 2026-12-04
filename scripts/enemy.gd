@@ -77,6 +77,9 @@ var _ricochet_aim_angle: float = 0.0
 ## 自機へまっすぐ撃てる（弾の太さでも当たる）か。true の間は、反射の角度ではなく、
 ## いまの自機の位置から毎フレーム計算した角度で狙う（動きながらでも狙いが古くならない）。
 var _has_direct_aim: bool = false
+## ねらい撃ち率のくじに当たっていて、いま狙って撃ってよいか（stats.aim_fire_rate を見る）。
+## 1発撃つか、当たる線がなくなると false に戻り、次はまたくじを引く。
+var _aim_approved: bool = false
 var _aim_error_rad: float = 0.0
 var _turn_timer: float = 0.0
 var _cast_query: PhysicsShapeQueryParameters2D = null
@@ -397,16 +400,17 @@ func _should_patrol_while_aiming() -> bool:
 func _process_fire() -> void:
 	# 砲身の先に味方が入ってきたときは撃たない（砲身が重なると、その場で命中させてしまうため）。
 	var obstacle: Object = _find_muzzle_obstacle()
-	if not (obstacle is Tank and obstacle != target):
-		try_fire()
+	if not (obstacle is Tank and obstacle != target) and try_fire():
+		# 1発撃ったら、次の弾はまた「ねらい撃ち率」のくじに当たってから狙う。
+		_aim_approved = false
 	_roll_aim_error()
 	_state = State.AIM
 
 
 func _has_aim_target() -> bool:
 	if stats.use_ricochet_aim:
-		return ((_has_ricochet_aim or _has_direct_aim) and is_instance_valid(target)
-				and not target.is_queued_for_deletion())
+		return (_aim_approved and (_has_ricochet_aim or _has_direct_aim)
+				and is_instance_valid(target) and not target.is_queued_for_deletion())
 	return _can_see_target()
 
 
@@ -428,6 +432,7 @@ func _update_ricochet_aim(delta: float) -> void:
 	if not is_instance_valid(target) or target.is_queued_for_deletion():
 		_has_ricochet_aim = false
 		_has_direct_aim = false
+		_aim_approved = false
 		return
 	_ricochet_timer -= delta
 	if _ricochet_timer > 0.0:
@@ -435,6 +440,18 @@ func _update_ricochet_aim(delta: float) -> void:
 	_ricochet_timer = RICOCHET_UPDATE_INTERVAL
 	_recalculate_ricochet_aim()
 	_recalculate_direct_aim()
+	_roll_aim_fire()
+
+
+## ねらい撃ち率のくじ（0.25 秒ごとの判定のたびに1回）。当たる線があって撃てる場面でだけ引き、
+## 当たったら狙い始める。外れたら、次の判定まで狙わない（撃てる場面でも撃たないことがある）。
+## 撃てない間（弾が残っている・間隔の途中・じゅんびタイム）は引かない。引いておくと、
+## 撃てるようになった瞬間に必ず撃つことになり、率を下げても撃つ回数が変わらないため。
+func _roll_aim_fire() -> void:
+	if not (_has_ricochet_aim or _has_direct_aim):
+		_aim_approved = false
+	elif not _aim_approved and can_fire():
+		_aim_approved = randf() < stats.aim_fire_rate
 
 
 ## 自機へまっすぐ撃てるか（弾の太さの円でなぞって、途中に壁や味方がないか）を調べ直す。

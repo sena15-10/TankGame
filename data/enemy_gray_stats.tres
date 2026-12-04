@@ -16,3 +16,4 @@ watch_turn_speed_deg = 90.0
 watch_sweep_deg = 0.0
 watch_pause_min = 0.5
 watch_pause_max = 1.5
+aim_fire_rate = 0.3

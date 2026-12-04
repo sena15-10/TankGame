@@ -16,3 +16,4 @@ track_target_while_patrol = true
 patrol_turn_interval = 3.0
 max_bounces = 0
 aim_error_deg = 0.0
+aim_fire_rate = 0.5
