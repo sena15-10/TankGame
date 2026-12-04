@@ -29,6 +29,9 @@ const BULLET_LOOKAHEAD_SECONDS: float = 1.5
 ## 自機を爆風に巻きこむために撃つ地雷は、自機がこの距離（px）以内にいる地雷だけにする。
 ## 爆風の半径に少し足した値（爆風は戦車の体の端にかかれば当たるので、中心はもう少し遠くてよい）。
 const ATTACK_TARGET_DISTANCE: float = Mine.BLAST_RADIUS + 8.0
+## 自機を巻きこむ地雷を撃つとき、弾が届いたときの自分と地雷の距離が、これ（px）以上になるようにする。
+## 弾が飛んでいる間に自分が地雷へ近づいても、爆風（戦車の体の端まで届く）に入らない距離。
+const ATTACK_SAFE_DISTANCE: float = MINE_AVOID_DISTANCE
 
 var _mine_timer: float = 0.0
 ## 自機を爆風に巻きこむために、いま撃とうとしている地雷。無ければ null。
@@ -138,7 +141,9 @@ func _find_attack_mine() -> Mine:
 			continue
 		var mine_position: Vector2 = mine.global_position
 		var distance: float = global_position.distance_to(mine_position)
-		if distance >= best_distance or distance < MINE_AVOID_DISTANCE:
+		# 弾が地雷に届くまでの間に、自分が地雷へまっすぐ近づいたとしても安全な距離があるか。
+		var approach: float = stats.move_speed * distance / maxf(stats.bullet_speed, 1.0)
+		if distance >= best_distance or distance - approach < ATTACK_SAFE_DISTANCE:
 			continue
 		if mine_position.distance_to(target.global_position) > ATTACK_TARGET_DISTANCE \
 				or _is_ally_near(mine_position):
