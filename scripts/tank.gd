@@ -146,21 +146,26 @@ func try_fire() -> bool:
 		# （相手の体の中に弾が出て、当たり判定がおかしくなるのを防ぐ）。
 		(obstacle as Tank).take_hit()
 		Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
-		Sfx.play(self, Sfx.FIRE)
+		Sfx.play(self, _get_fire_sound())
 		_fire_cooldown = stats.fire_interval
 		return true
 	if obstacle != null:
 		# 砲身の先が壁の中にあるときは撃てない（弾が壁の中に出てしまうため）。
 		return false
 	var bullet: Bullet = BULLET_SCENE.instantiate() as Bullet
-	bullet.setup(_muzzle.global_position, shoot_dir, stats.max_bounces)
+	bullet.setup(_muzzle.global_position, shoot_dir, stats.max_bounces, stats.bullet_speed)
 	bullet.tree_exited.connect(_on_bullet_removed)
 	get_parent().add_child(bullet)
 	Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
-	Sfx.play(self, Sfx.FIRE)
+	Sfx.play(self, _get_fire_sound())
 	_live_bullets += 1
 	_fire_cooldown = stats.fire_interval
 	return true
+
+
+## 通常弾より速い弾（高速弾）を撃つ戦車は、音で聞き分けられるように高速弾用の発射音にする。
+func _get_fire_sound() -> AudioStream:
+	return Sfx.FIRE_FAST if stats.bullet_speed > Bullet.SPEED else Sfx.FIRE
 
 
 ## 弾を出すじゃまになる壁か、ほかの戦車を返す。何もなければ null。

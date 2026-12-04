@@ -1,0 +1,20 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/tank.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/enemy.gd" id="2"]
+[ext_resource type="Resource" path="res://data/enemy_blue_stats.tres" id="3"]
+
+[node name="EnemyBlue" instance=ExtResource("1")]
+script = ExtResource("2")
+stats = ExtResource("3")
+
+[node name="BarrelEdge" type="Polygon2D" parent="Turret/TurretSprite" index="0"]
+color = Color(0.47, 0.47, 0.47, 1)
+polygon = PackedVector2Array(15, -2, 24, -2, 24, 2, 15, 2)
+
+[node name="BarrelFill" type="Polygon2D" parent="Turret/TurretSprite" index="1"]
+color = Color(0.92, 0.92, 0.92, 1)
+polygon = PackedVector2Array(15, -1, 23, -1, 23, 1, 15, 1)
+
+[node name="Muzzle" parent="Turret" index="1"]
+position = Vector2(28, 0)

@@ -12,6 +12,8 @@ extends Resource
 @export var max_mines: int = 0
 ## 射撃の間隔（秒）。
 @export var fire_interval: float = 1.0
+## 弾の速さ（px/秒）。通常弾は 4.8 マス/秒 × 32 = 約154、高速弾は 11.0 マス/秒 × 32 = 352。
+@export var bullet_speed: float = 154.0
 ## 車体と砲台の色。白っぽい画像に modulate で掛ける。
 @export var body_color: Color = Color.WHITE
 ## 車体の画像。空のときは共通の画像（assets/tanks/tank_body.png）を使う。

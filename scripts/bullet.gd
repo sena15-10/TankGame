@@ -1,12 +1,12 @@
 class_name Bullet
 extends CharacterBody2D
 ## 弾。まっすぐ飛び、壁で決まった回数（ふつうは1回）だけ反射し、その次に壁に当たると消える。
-## 反射できる回数は、撃った戦車の stats.max_bounces で決まる。
+## 速さと反射できる回数は、撃った戦車の stats（bullet_speed と max_bounces）で決まる。
 ## 撃った本人をふくむすべての戦車に当たり、弾どうしが当たると両方消える。
 ## 地雷に当たると、地雷を爆発させて消える。
 ## すり抜けを防ぐため、移動は move_and_collide() で行う。
 
-## 通常弾の速度（px/秒）。仕様の 4.8 マス/秒 × 32 = 約154。
+## 通常弾の速度（px/秒）。仕様の 4.8 マス/秒 × 32 = 約154。setup で指定しなかったときの値。
 const SPEED: float = 154.0
 const RADIUS: float = 5.0
 ## 壁で反射できる回数（setup で指定しなかったときの値）。
@@ -18,6 +18,7 @@ const AXIS_SNAP_THRESHOLD: float = 0.05
 const GROUP: StringName = &"bullets"
 
 var direction: Vector2 = Vector2.RIGHT
+var _speed: float = SPEED
 var _bounces_left: int = MAX_BOUNCES
 
 @onready var _sprite: Sprite2D = $Sprite2D
@@ -25,10 +26,11 @@ var _bounces_left: int = MAX_BOUNCES
 
 ## シーンツリーに入れる前に呼ぶ。shoot_direction は長さ1にそろえる。
 func setup(start_position: Vector2, shoot_direction: Vector2,
-		max_bounces: int = MAX_BOUNCES) -> void:
+		max_bounces: int = MAX_BOUNCES, speed: float = SPEED) -> void:
 	position = start_position
 	direction = shoot_direction.normalized()
 	_bounces_left = max_bounces
+	_speed = speed
 
 
 func _ready() -> void:
@@ -43,7 +45,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var motion: Vector2 = direction * SPEED * delta
+	# 高速弾でも move_and_collide() が進む道のりを全部調べるので、薄い壁をすり抜けない。
+	var motion: Vector2 = direction * _speed * delta
 	for i: int in MAX_COLLISIONS_PER_FRAME:
 		var collision: KinematicCollision2D = move_and_collide(motion)
 		if collision == null:

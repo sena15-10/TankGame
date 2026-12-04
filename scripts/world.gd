@@ -16,6 +16,7 @@ const PLACEHOLDER_ENEMY_SCENE: PackedScene = preload("res://scenes/placeholder_e
 const ENEMY_SCENES: Dictionary[String, PackedScene] = {
 	"gray": preload("res://scenes/enemy_gray.tscn"),
 	"brown": preload("res://scenes/enemy_brown.tscn"),
+	"blue": preload("res://scenes/enemy_blue.tscn"),
 }
 
 var player: Player = null
