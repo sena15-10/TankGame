@@ -1,7 +1,8 @@
 extends Node2D
 ## 橙（ショットガン）の確認用。[1] 21面・[2] 22面・[3] 23面、R キーで同じ面をやり直す。
 ## 始まると、まず 20 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 自機の 0.6 倍で動く・同時に6発（3発×2回ぶん）まで・弾は 4.8 マス/秒・撃つ間隔は 1.0 秒
+## ・性能: 自機の 0.78 倍で動く・同時に6発（3発×2回ぶん）まで・弾は 7.2 マス/秒・撃つ間隔は 1.0 秒・
+##   ねらい撃ち率 70%・砲台は毎秒 180 度
 ## ・扇形: 画面の外で1回撃たせると、同じ瞬間に3発が、正面と左右15度の向きへ出る。
 ##   3発はたがいにぶつかって消えたりせず、壁に当たると跳ね返らずに消える
 ## ・2回まで: 画面の外で、弾が遠くまで飛んで残っている間でも、2回目の3発は撃つ（同時に6発になる）。
@@ -9,6 +10,7 @@ extends Node2D
 ## ・ねらい: 真ん中の弾が的のほうへ向いていて、的に当たる
 ## ・動き: 画面の橙（弾が当たっても壊れない）が、的へ 4 マスくらいまで近づき、
 ##   それより近くにはほとんどいない
+## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（30%）でよける
 ## 上の帯には OK・NG だけを出す。くわしい数字は、調べ終わったときに「出力」に1行で出す。
 ## 調べ終わったら、21面を本物の自機で遊べるようにする。
 
@@ -39,16 +41,20 @@ const ORANGE_SCENE: PackedScene = preload("res://scenes/enemy_orange.tscn")
 const ORANGE_STATS: TankStats = preload("res://data/enemy_orange_stats.tres")
 const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
 const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
+const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const ORANGE_CELLS: Array[Vector2i] = [Vector2i(23, 2), Vector2i(2, 15)]
 const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 21, KEY_2: 22, KEY_3: 23}
 const CHECK_SECONDS: float = 20.0
 ## 仕様書 6-1 の橙の性能（移動の倍率・同時弾数・弾の速さ）と、撃つ間隔（秒）。
-const EXPECTED_SPEED_RATIO: float = 0.6
+const EXPECTED_SPEED_RATIO: float = 0.78
 const SPEED_TOLERANCE: float = 0.02
 const EXPECTED_MAX_BULLETS: int = 6
 ## 1回に同時に撃つ弾の数。
 const EXPECTED_FAN_SHOTS: int = 3
-const EXPECTED_BULLET_TILES: float = 4.8
+const EXPECTED_BULLET_TILES: float = 7.2
+## 仕様書 7章の橙のねらい撃ち率と、砲台を自機へ向ける速さ（度/秒）。
+const EXPECTED_AIM_FIRE_RATE: float = 0.7
+const EXPECTED_TURRET_DEG: float = 180.0
 const BULLET_TOLERANCE_TILES: float = 0.05
 const EXPECTED_FIRE_INTERVAL: float = 1.0
 const FIRE_INTERVAL_TOLERANCE: float = 0.04
@@ -70,10 +76,10 @@ const RAPID_WALL_SIZE: Vector2 = Vector2(500.0, 32.0)
 const RAPID_END_WALL_OFFSET: Vector2 = Vector2(160.0, 0.0)
 const RAPID_END_WALL_SIZE: Vector2 = Vector2(32.0, 64.0)
 ## 「2回までは続けて撃ち、3回目は空きを待つ」を測る場所（画面の外）。的と壁を遠くに置いて、
-## 弾を長く残す（真ん中の弾は的まで約 2.3 秒、左右の弾は壁まで約 4.7 秒飛ぶ）。
+## 弾を長く残す（真ん中の弾は的まで約 2.2 秒、左右の弾は壁まで約 4.4 秒飛ぶ）。
 const WAIT_ORIGIN: Vector2 = Vector2(400.0, 4000.0)
-const WAIT_TARGET_OFFSET: Vector2 = Vector2(400.0, 0.0)
-const WAIT_WALL_OFFSET: Vector2 = Vector2(700.0, 0.0)
+const WAIT_TARGET_OFFSET: Vector2 = Vector2(560.0, 0.0)
+const WAIT_WALL_OFFSET: Vector2 = Vector2(1000.0, 0.0)
 const WAIT_WALL_SIZE: Vector2 = Vector2(32.0, 700.0)
 ## 3回目は、弾が消えて空きができるまで待つので、いちばん長い間隔は、これより長くなるはず（秒）。
 const WAIT_LONG_GAP: float = 2.0
@@ -86,6 +92,16 @@ const NEAR_TILES: float = 3.0
 const NEAR_MAX_RATIO: float = 0.1
 ## 的へ、このマス数までは近づいているはず。
 const APPROACH_MAX_TILES: float = 5.0
+## 回避率: 1回に並べる橙の数、くり返す回数、1回の長さ（秒）、合格の範囲（データの率 30% のまわり）。
+const DODGE_PROBES: int = 20
+const DODGE_ROUNDS: int = 3
+const DODGE_ROUND_SECONDS: float = 2.6
+const DODGE_MIN_RATIO: float = 0.13
+const DODGE_MAX_RATIO: float = 0.5
+const DODGE_ORIGIN: Vector2 = Vector2(600.0, 6000.0)
+const DODGE_SPACING: float = 90.0
+const DODGE_BULLET_OFFSET: Vector2 = Vector2(-260.0, 0.0)
+const DODGE_BULLET_SPREAD: float = 10.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
@@ -116,6 +132,14 @@ class SafeShotgun:
 	extends EnemyShotgun
 
 	func take_hit() -> void:
+		pass
+
+
+## 巡回で動かない橙（弾のよけ方だけを測るため）。
+class StillShotgun:
+	extends EnemyShotgun
+
+	func _patrol_step(_delta: float) -> void:
 		pass
 
 
@@ -155,6 +179,11 @@ var _wait_max_gap: float = 0.0
 var _wait_volleys: int = 0
 var _wait_early_volleys: int = 0
 var _aim_bad_volleys: int = 0
+var _dodge_round: int = 0
+var _dodge_time: float = 0.0
+var _dodge_probes: Array[Enemy] = []
+var _dodge_survived: int = 0
+var _dodge_check: Check = Check.WAITING
 var _spec_check: Check = Check.WAITING
 var _fan_check: Check = Check.WAITING
 var _wait_check: Check = Check.WAITING
@@ -180,6 +209,7 @@ func _ready() -> void:
 	_start_check()
 	_start_shot_probes()
 	_start_fan_probe()
+	_start_dodge_round()
 
 
 func _process(_delta: float) -> void:
@@ -191,15 +221,20 @@ func _process(_delta: float) -> void:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 21面 [2] 22面 [3] 23面 ・ [R] やり直し\n"
-			+ "性能 %s ・ 扇形 %s ・ 2回まで %s ・ ねらい %s ・ 動き %s") % [
+			+ "性能 %s ・ 扇形 %s ・ 2回まで %s ・ ねらい %s ・ 動き %s ・ 回避率 %s") % [
 			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_fan_check],
-			CHECK_BBCODE[_wait_check], CHECK_BBCODE[_aim_check], CHECK_BBCODE[_move_check]]
+			CHECK_BBCODE[_wait_check], CHECK_BBCODE[_aim_check], CHECK_BBCODE[_move_check],
+			CHECK_BBCODE[_dodge_check]]
 
 
 func _physics_process(delta: float) -> void:
 	if not _checking:
 		return
 	_time += delta
+	if _dodge_check == Check.WAITING:
+		_dodge_time += delta
+		if _dodge_time >= DODGE_ROUND_SECONDS:
+			_finish_dodge_round()
 	_watch_fan(delta)
 	# 考える処理を止めてあるので、撃つ間隔を数えるのも、撃つのも、ここからやらせる。
 	_rapid_probe.update_fire_cooldown(delta)
@@ -409,6 +444,41 @@ func _make_wall(wall_position: Vector2, wall_size: Vector2) -> StaticBody2D:
 	return wall
 
 
+## 回避率を測る1回ぶん。動かない橙を並べ、1台に1発ずつ、まっすぐ当たる弾を撃ちこむ。
+func _start_dodge_round() -> void:
+	_dodge_time = 0.0
+	_dodge_probes.clear()
+	for i: int in DODGE_PROBES:
+		var enemy: Enemy = _make_orange(StillShotgun, ORANGE_STATS)
+		enemy.position = DODGE_ORIGIN + Vector2(0.0, DODGE_SPACING * float(i))
+		_probe_root.add_child(enemy)
+		_dodge_probes.append(enemy)
+		var bullet: Bullet = BULLET_SCENE.instantiate() as Bullet
+		bullet.setup(enemy.position + DODGE_BULLET_OFFSET
+				+ Vector2(0.0, randf_range(-DODGE_BULLET_SPREAD, DODGE_BULLET_SPREAD)), Vector2.RIGHT)
+		_probe_root.add_child(bullet)
+
+
+func _finish_dodge_round() -> void:
+	for enemy: Enemy in _dodge_probes:
+		if is_instance_valid(enemy) and not enemy.is_queued_for_deletion():
+			_dodge_survived += 1
+			enemy.queue_free()
+	_dodge_probes.clear()
+	_dodge_round += 1
+	if _dodge_round < DODGE_ROUNDS:
+		_start_dodge_round()
+		return
+	var ratio: float = float(_dodge_survived) / float(DODGE_PROBES * DODGE_ROUNDS)
+	_dodge_check = Check.OK if ratio >= DODGE_MIN_RATIO and ratio <= DODGE_MAX_RATIO else Check.NG
+
+
+func _dodge_text() -> String:
+	var total: int = DODGE_PROBES * maxi(_dodge_round, 1)
+	return "%d/%d = %.0f%%・データ %.0f%%" % [_dodge_survived, total,
+			float(_dodge_survived) * 100.0 / float(total), ORANGE_STATS.dodge_rate * 100.0]
+
+
 func _start_play(stage_number: int) -> void:
 	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number))
 	if data == null:
@@ -454,7 +524,9 @@ func _finish_checks() -> void:
 			<= SPEED_TOLERANCE and _max_live_bullets == EXPECTED_MAX_BULLETS
 			and ORANGE_STATS.max_bullets == EXPECTED_MAX_BULLETS
 			and absf(_bullet_tiles - EXPECTED_BULLET_TILES) <= BULLET_TOLERANCE_TILES
-			and absf(_rapid_min_gap - EXPECTED_FIRE_INTERVAL) <= FIRE_INTERVAL_TOLERANCE) else Check.NG
+			and absf(_rapid_min_gap - EXPECTED_FIRE_INTERVAL) <= FIRE_INTERVAL_TOLERANCE
+			and is_equal_approx(ORANGE_STATS.aim_fire_rate, EXPECTED_AIM_FIRE_RATE)
+			and is_equal_approx(ORANGE_STATS.turret_turn_speed_deg, EXPECTED_TURRET_DEG)) else Check.NG
 	_fan_check = Check.OK if (_is_fan_shape_ok() and _fan_alive_mid == EXPECTED_FAN_SHOTS
 			and _fan_alive_end == 0 and not _fan_turned) else Check.NG
 	_wait_check = Check.OK if (_wait_volleys >= WAIT_MIN_VOLLEYS and _wait_early_volleys == 0
@@ -464,17 +536,20 @@ func _finish_checks() -> void:
 			and _wait_target.hits > 0) else Check.NG
 	_move_check = Check.OK if (_near_time <= _move_time * NEAR_MAX_RATIO
 			and _min_tiles <= APPROACH_MAX_TILES) else Check.NG
-	print(("橙の確認: 性能 %s（自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒・撃つ間隔 %.2f 秒）"
+	print(("橙の確認: 性能 %s（自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒・撃つ間隔 %.2f 秒・"
+			+ "ねらい撃ち率 %.0f%%・砲台 %.0f 度/秒）"
 			+ " / 扇形 %s（%s） / 2回まで %s（撃った %d 回・空きが無いのに撃った %d 回・"
 			+ "間隔 いちばん短い %.2f 秒 いちばん長い %.2f 秒） / ねらい %s（的から外れた向き %d 回・的に当たった %d 回）"
-			+ " / 動き %s（的まで最短 %.1f マス・%.1f マスより近い時間 %.1f%%）") % [
+			+ " / 動き %s（的まで最短 %.1f マス・%.1f マスより近い時間 %.1f%%） / 回避率 %s（%s）") % [
 			CHECK_PLAIN[_spec_check], _max_speed / PLAYER_STATS.move_speed, _max_live_bullets,
-			_bullet_tiles, _rapid_min_gap, CHECK_PLAIN[_fan_check], _fan_text(),
+			_bullet_tiles, _rapid_min_gap, ORANGE_STATS.aim_fire_rate * 100.0,
+			ORANGE_STATS.turret_turn_speed_deg, CHECK_PLAIN[_fan_check], _fan_text(),
 			CHECK_PLAIN[_wait_check], _wait_volleys, _wait_early_volleys, _wait_min_gap,
 			_wait_max_gap,
 			CHECK_PLAIN[_aim_check], _aim_bad_volleys, _wait_target.hits,
 			CHECK_PLAIN[_move_check], _min_tiles, NEAR_TILES,
-			_near_time * 100.0 / maxf(_move_time, 0.001)])
+			_near_time * 100.0 / maxf(_move_time, 0.001),
+			CHECK_PLAIN[_dodge_check], _dodge_text()])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_oranges.clear()
