@@ -247,10 +247,16 @@ func _patrol_step(delta: float) -> void:
 		_patrol_direction = path_direction
 		move_tank(path_direction, delta)
 		return
+	if _is_near_enough() and _hold_distance_step(delta):
+		return
 	if _off_grid and _recenter_step(delta):
 		return
 	if _patrol_direction.is_zero_approx():
 		_patrol_direction = _choose_patrol_direction()
+	else:
+		# 道をたどっていたときの斜めの向きが残っていることがある。その場の巡回は上下左右だけで動く
+		# （斜めのままだと、横へ曲がれずに壁ぎわで向きを反対にし続けて、動けなくなるため）。
+		_patrol_direction = _axis_direction(_patrol_direction)
 	var wanders: bool = stats.patrol_turn_interval > 0.0
 	if wanders:
 		_turn_timer -= delta
@@ -268,6 +274,12 @@ func _patrol_step(delta: float) -> void:
 		_reset_turn_timer()
 	else:
 		_patrol_direction = -_patrol_direction
+
+
+## 自機の近くまで来て、近づくのをやめている間の1フレームぶん。ここで動かしたら true を返す。
+## ふつうの敵は何もせず（false）、その場のまわりを巡回する。紫が上書きして、自機のまわりを回る。
+func _hold_distance_step(_delta: float) -> bool:
+	return false
 
 
 ## 次の動きを決めるくじ。stats.move_decision_min〜max 秒ごとに引き、stats.retreat_chance の確率で

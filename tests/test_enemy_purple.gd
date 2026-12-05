@@ -5,6 +5,7 @@ extends Node2D
 ## ・速さ: 自機の 1.3 倍で動く
 ## ・追跡: 2台とも、壁を回りこんで的の近くまで来る（4マスまで。体当たりはしない）
 ## ・挟み撃ち: 同じ側から出発した2台が、壁の上と下に分かれて回りこむ
+## ・まわりを回る: 的の近くに着いたあとは、離れて追いかけ直したり止まったりせず、的のまわりを回り続ける
 ## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（50%）でよける
 ## 調べ終わったら、11面を本物の自機で遊べるようにする。
 
@@ -49,6 +50,15 @@ const SPEED_TOLERANCE: float = 0.02
 ## 「体当たりしない」とみなす、いちばん近づいたときの距離（マス）。
 const NEAR_TILES: float = 5.5
 const TOO_CLOSE_TILES: float = 2.0
+## まわりを回る: 近くに着いたあと、的からこのマス数より離れなければ「離れていない」とみなす
+## （approach_distance_tiles の 4 マスに、追いかけ直す 2 マスを足した距離）。
+const ORBIT_MAX_TILES: float = 6.0
+## 1フレームに動いた距離がこれ（px）より小さければ「止まっている」と数える。
+const ORBIT_STILL_DISTANCE: float = 0.5
+## 近くに着いたあと、止まっていたフレームの割合がこれ以下なら OK（折り返すときの一瞬は止まる）。
+const ORBIT_MAX_STILL_RATIO: float = 0.15
+## 近くに着いたあと、このフレーム数より長く見ていなければ、調べられなかったとして NG にする。
+const ORBIT_MIN_FRAMES: int = 180
 ## 回避率: 1回に並べる紫の数、くり返す回数、1回の長さ（秒）、合格の範囲（データの率 50% のまわり）。
 const DODGE_PROBES: int = 20
 const DODGE_ROUNDS: int = 3
@@ -101,6 +111,11 @@ var _max_speed: float = 0.0
 var _min_tiles: Array[float] = [INF, INF]
 ## 紫ごとの、壁を回りこんだ側（"上" か "下"。まだ横切っていなければ ""）。
 var _sides: Array[String] = ["", ""]
+## 紫ごとの、的の近くに着いたあとの記録: 見たフレーム数、止まっていたフレーム数、いちばん離れた距離（マス）。
+var _orbit_frames: Array[int] = [0, 0]
+var _orbit_still: Array[int] = [0, 0]
+var _orbit_max_tiles: Array[float] = [0.0, 0.0]
+var _last_positions: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 var _probe_root: Node2D = null
 var _dodge_round: int = 0
 var _dodge_time: float = 0.0
@@ -110,6 +125,7 @@ var _speed_check: Check = Check.WAITING
 var _chase_check: Check = Check.WAITING
 var _pincer_check: Check = Check.WAITING
 var _dodge_check: Check = Check.WAITING
+var _orbit_check: Check = Check.WAITING
 
 
 func _ready() -> void:
@@ -140,9 +156,10 @@ func _process(_delta: float) -> void:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 11面 ・ [2] 12面 ・ [3] 13面 ・ [R] やり直し\n"
-			+ "速さ %s（%s）  追跡 %s（%s）  挟み撃ち %s（%s）  回避率 %s（%s）") % [
+			+ "速さ %s（%s） 追跡 %s（%s） 挟み撃ち %s（%s） 回る %s（%s） 回避率 %s（%s）") % [
 			head, CHECK_BBCODE[_speed_check], _speed_text(), CHECK_BBCODE[_chase_check], _chase_text(),
-			CHECK_BBCODE[_pincer_check], _pincer_text(), CHECK_BBCODE[_dodge_check], _dodge_text()]
+			CHECK_BBCODE[_pincer_check], _pincer_text(), CHECK_BBCODE[_orbit_check], _orbit_text(),
+			CHECK_BBCODE[_dodge_check], _dodge_text()]
 
 
 func _physics_process(delta: float) -> void:
@@ -158,8 +175,15 @@ func _physics_process(delta: float) -> void:
 		if not is_instance_valid(purple) or purple.is_queued_for_deletion():
 			continue
 		_max_speed = maxf(_max_speed, purple.velocity.length())
-		_min_tiles[index] = minf(_min_tiles[index],
-				purple.global_position.distance_to(_dummy.global_position) / float(Constants.TILE_SIZE))
+		var tiles: float = purple.global_position.distance_to(_dummy.global_position) 				/ float(Constants.TILE_SIZE)
+		_min_tiles[index] = minf(_min_tiles[index], tiles)
+		# 的の近く（approach_distance_tiles マス）に1回着いたあとは、ずっと記録する。
+		if _orbit_frames[index] > 0 or tiles <= PURPLE_STATS.approach_distance_tiles:
+			_orbit_frames[index] += 1
+			_orbit_max_tiles[index] = maxf(_orbit_max_tiles[index], tiles)
+			if purple.global_position.distance_to(_last_positions[index]) < ORBIT_STILL_DISTANCE:
+				_orbit_still[index] += 1
+		_last_positions[index] = purple.global_position
 		if _sides[index].is_empty() and purple.global_position.x < WALL_MIDDLE.x:
 			_sides[index] = "上" if purple.global_position.y < WALL_MIDDLE.y else "下"
 	if _time >= CHECK_SECONDS:
@@ -266,6 +290,14 @@ func _pincer_text() -> String:
 			_sides[0] if not _sides[0].is_empty() else "-", _sides[1] if not _sides[1].is_empty() else "-"]))
 
 
+func _orbit_text() -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for index: int in _orbit_frames.size():
+		parts.append("最大 %.1f マス・止まり %.0f%%" % [_orbit_max_tiles[index],
+				float(_orbit_still[index]) * 100.0 / float(maxi(_orbit_frames[index], 1))])
+	return " / ".join(parts)
+
+
 func _dodge_text() -> String:
 	var total: int = DODGE_PROBES * maxi(_dodge_round, 1)
 	return "%d/%d = %.0f%%・データ %.0f%%" % [_dodge_survived, total,
@@ -282,7 +314,13 @@ func _finish_checks() -> void:
 	_chase_check = Check.OK if chase_ok else Check.NG
 	_pincer_check = Check.OK if (not _sides[0].is_empty() and not _sides[1].is_empty()
 			and _sides[0] != _sides[1]) else Check.NG
-	print("紫の確認: 速さ %s（%s） / 追跡 %s（%s） / 挟み撃ち %s（%s） / 回避率 %s（%s）" % [
+	var orbit_ok: bool = true
+	for index: int in _orbit_frames.size():
+		if _orbit_frames[index] < ORBIT_MIN_FRAMES or _orbit_max_tiles[index] > ORBIT_MAX_TILES 				or float(_orbit_still[index]) > float(_orbit_frames[index]) * ORBIT_MAX_STILL_RATIO:
+			orbit_ok = false
+	_orbit_check = Check.OK if orbit_ok else Check.NG
+	print("紫の確認: 速さ %s（%s） / 追跡 %s（%s） / 挟み撃ち %s（%s） / まわりを回る %s（%s） / 回避率 %s（%s）" % [
 			CHECK_PLAIN[_speed_check], _speed_text(), CHECK_PLAIN[_chase_check], _chase_text(),
-			CHECK_PLAIN[_pincer_check], _pincer_text(), CHECK_PLAIN[_dodge_check], _dodge_text()])
+			CHECK_PLAIN[_pincer_check], _pincer_text(), CHECK_PLAIN[_orbit_check], _orbit_text(),
+			CHECK_PLAIN[_dodge_check], _dodge_text()])
 	_start_play(11)
