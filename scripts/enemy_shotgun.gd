@@ -6,6 +6,9 @@ extends Enemy
 ## ・同時に出せる弾は stats.max_bullets 発（橙は 6 発 = 2回ぶん）まで。前の弾が飛んでいる間でも
 ##   2回目を撃てるが、1回ぶん（fan_shots 発）の空きができるまでは、その次を撃たない
 ## ・動き方は茶と同じ（自機へ近づき、stats.approach_distance_tiles マスで止まる。後退のくじは無い）
+## ・味方に当たりそうなときは撃たない。同時に出る弾のどれかの通り道のそばに味方がいる線は、
+##   「当たる線」として選ばない（調べ方は白と同じ FireLineGuard。動きは止めないので、
+##   線が空く所まで動いてから撃つ）
 
 
 ## 1回ぶん（fan_shots 発）の空きがないと撃てない（1発や2発だけの半端な扇形にしないため）。
@@ -23,21 +26,51 @@ func try_fire() -> bool:
 	var bullets: Array[Bullet] = []
 	var fired: bool = _fire_fan_bullet(true, bullets)
 	if fired:
-		# 左右に出す弾の数（片側ぶん）。3発なら、左右に1発ずつ。
-		var side_count: int = floori(float(stats.fan_shots - 1) * 0.5)
-		for step: int in range(1, side_count + 1):
-			var offset: float = deg_to_rad(stats.fan_angle_deg) * float(step)
+		for offset: float in _get_side_offsets():
 			# 砲身の先の調べ方（_find_muzzle_obstacle）と弾を出す場所（_muzzle）は、砲台の向きで
 			# 決まるので、弾ごとに砲台をその向きへ向けてから出す（終わったら元へ戻す）。
 			_turret.global_rotation = center_angle + offset
-			_fire_fan_bullet(false, bullets)
-			_turret.global_rotation = center_angle - offset
 			_fire_fan_bullet(false, bullets)
 		_turret.global_rotation = center_angle
 		_ignore_each_other(bullets)
 		Sfx.play(self, _get_fire_sound())
 		_fire_cooldown = stats.fire_interval
 	return fired
+
+
+## 自機に当たる線でも、同時に出る弾のどれかの通り道のそばに味方がいるなら「当たらない」ことにする
+## （当たる線さがしも、撃つ直前の確かめも、ここを通る。左右の弾は狙いには使わないが、
+## 味方に当たるかどうかは3発とも調べる）。
+## 細い線で大まかに探す段階（use_bullet_size が false）では調べない（数が多いため）。
+func _trace_ricochet_path(
+		space: PhysicsDirectSpaceState2D,
+		angle_rad: float,
+		muzzle_distance: float,
+		max_bounces: int,
+		use_bullet_size: bool) -> float:
+	var distance: float = super(space, angle_rad, muzzle_distance, max_bounces, use_bullet_size)
+	if distance < 0.0 or not use_bullet_size:
+		return distance
+	var offsets: Array[float] = [0.0]
+	offsets.append_array(_get_side_offsets())
+	for offset: float in offsets:
+		var path: PackedVector2Array = FireLineGuard.get_bullet_path(
+				self, _tracer, space, angle_rad + offset, muzzle_distance, stats.max_bounces)
+		if FireLineGuard.is_ally_near_path(self, target, path, stats.bullet_speed):
+			return -1.0
+	return distance
+
+
+## 左右に出す弾の、真ん中の弾からの角度（ラジアン）。3発なら、+15度と -15度の2つ。
+func _get_side_offsets() -> Array[float]:
+	var offsets: Array[float] = []
+	# 左右に出す弾の数（片側ぶん）。3発なら、左右に1発ずつ。
+	var side_count: int = floori(float(stats.fan_shots - 1) * 0.5)
+	for step: int in range(1, side_count + 1):
+		var offset: float = deg_to_rad(stats.fan_angle_deg) * float(step)
+		offsets.append(offset)
+		offsets.append(-offset)
+	return offsets
 
 
 ## いまの砲台の向きへ、弾を1発出す。出せたら（砲身が重なった相手に命中させたときも）true。

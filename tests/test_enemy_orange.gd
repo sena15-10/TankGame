@@ -11,6 +11,7 @@ extends Node2D
 ## ・動き: 画面の橙（弾が当たっても壊れない）が、的へ 4 マスくらいまで近づき、
 ##   それより近くにはほとんどいない
 ## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（30%）でよける
+## ・味方: 画面の外で、右の弾の通り道に味方がいる間は撃たず、味方がいなくなったら撃つ
 ## 上の帯には OK・NG だけを出す。くわしい数字は、調べ終わったときに「出力」に1行で出す。
 ## 調べ終わったら、21面を本物の自機で遊べるようにする。
 
@@ -92,6 +93,13 @@ const NEAR_TILES: float = 3.0
 const NEAR_MAX_RATIO: float = 0.1
 ## 的へ、このマス数までは近づいているはず。
 const APPROACH_MAX_TILES: float = 5.0
+## 味方の確認をする場所（画面の外）。動かない橙の右に的を置き、右15度の弾の通り道の上に
+## 味方を置く（真ん中の弾の線からは離れている）。途中で味方を消して、撃ち始めるかを見る。
+const ALLY_ORIGIN: Vector2 = Vector2(400.0, 5000.0)
+const ALLY_TARGET_OFFSET: Vector2 = Vector2(256.0, 0.0)
+const ALLY_SIDE_OFFSET: Vector2 = Vector2(150.0, 40.0)
+const ALLY_WALL_OFFSET: Vector2 = Vector2(700.0, 0.0)
+const ALLY_REMOVE_SECONDS: float = 8.0
 ## 回避率: 1回に並べる橙の数、くり返す回数、1回の長さ（秒）、合格の範囲（データの率 30% のまわり）。
 const DODGE_PROBES: int = 20
 const DODGE_ROUNDS: int = 3
@@ -121,6 +129,21 @@ class DummyTarget:
 	func _ready() -> void:
 		super()
 		collision_layer = Constants.LAYER_PLAYER
+		collision_mask = 0
+
+	func take_hit() -> void:
+		hits += 1
+
+
+## 弾が当たっても壊れない味方（敵のなかま）。当たった回数を数える。
+class DummyAlly:
+	extends Tank
+
+	var hits: int = 0
+
+	func _ready() -> void:
+		super()
+		collision_layer = Constants.LAYER_ENEMY
 		collision_mask = 0
 
 	func take_hit() -> void:
@@ -179,6 +202,12 @@ var _wait_max_gap: float = 0.0
 var _wait_volleys: int = 0
 var _wait_early_volleys: int = 0
 var _aim_bad_volleys: int = 0
+## 味方の確認用の味方と、味方がいる間・消したあとに橙が撃った弾の数、味方に当たった回数。
+var _ally_dummy: DummyAlly = null
+var _ally_shots_during: int = 0
+var _ally_shots_after: int = 0
+var _ally_hits: int = 0
+var _ally_check: Check = Check.WAITING
 var _dodge_round: int = 0
 var _dodge_time: float = 0.0
 var _dodge_probes: Array[Enemy] = []
@@ -210,6 +239,7 @@ func _ready() -> void:
 	_start_shot_probes()
 	_start_fan_probe()
 	_start_dodge_round()
+	_start_ally_probe()
 
 
 func _process(_delta: float) -> void:
@@ -221,10 +251,10 @@ func _process(_delta: float) -> void:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 21面 [2] 22面 [3] 23面 ・ [R] やり直し\n"
-			+ "性能 %s ・ 扇形 %s ・ 2回まで %s ・ ねらい %s ・ 動き %s ・ 回避率 %s") % [
+			+ "性能 %s ・ 扇形 %s ・ 2回まで %s ・ ねらい %s ・ 動き %s ・ 回避率 %s ・ 味方 %s") % [
 			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_fan_check],
 			CHECK_BBCODE[_wait_check], CHECK_BBCODE[_aim_check], CHECK_BBCODE[_move_check],
-			CHECK_BBCODE[_dodge_check]]
+			CHECK_BBCODE[_dodge_check], CHECK_BBCODE[_ally_check]]
 
 
 func _physics_process(delta: float) -> void:
@@ -236,6 +266,9 @@ func _physics_process(delta: float) -> void:
 		if _dodge_time >= DODGE_ROUND_SECONDS:
 			_finish_dodge_round()
 	_watch_fan(delta)
+	if _time >= ALLY_REMOVE_SECONDS and _is_ally_present():
+		_ally_hits = _ally_dummy.hits
+		_ally_dummy.queue_free()
 	# 考える処理を止めてあるので、撃つ間隔を数えるのも、撃つのも、ここからやらせる。
 	_rapid_probe.update_fire_cooldown(delta)
 	_rapid_probe.try_fire()
@@ -444,6 +477,35 @@ func _make_wall(wall_position: Vector2, wall_size: Vector2) -> StaticBody2D:
 	return wall
 
 
+## 味方の確認の場面を作る。動かない橙（くじは 100%）の右に的を置き、右の弾の通り道に味方を置く。
+func _start_ally_probe() -> void:
+	var stats: TankStats = ORANGE_STATS.duplicate() as TankStats
+	stats.move_speed = 0.0
+	stats.aim_fire_rate = 1.0
+	var holder: Node2D = _add_holder(_on_ally_child_entered)
+	holder.add_child(_make_wall(ALLY_ORIGIN + ALLY_WALL_OFFSET, WAIT_WALL_SIZE))
+	var node: Node = TANK_SCENE.instantiate()
+	node.set_script(DummyAlly)
+	_ally_dummy = node as DummyAlly
+	_ally_dummy.stats = ORANGE_STATS
+	_ally_dummy.position = ALLY_ORIGIN + ALLY_SIDE_OFFSET
+	holder.add_child(_ally_dummy)
+	_add_shooter(holder, stats, ALLY_ORIGIN, ALLY_TARGET_OFFSET)
+
+
+func _is_ally_present() -> bool:
+	return is_instance_valid(_ally_dummy) and not _ally_dummy.is_queued_for_deletion()
+
+
+func _on_ally_child_entered(node: Node) -> void:
+	if not (node is Bullet):
+		return
+	if _is_ally_present():
+		_ally_shots_during += 1
+	else:
+		_ally_shots_after += 1
+
+
 ## 回避率を測る1回ぶん。動かない橙を並べ、1台に1発ずつ、まっすぐ当たる弾を撃ちこむ。
 func _start_dodge_round() -> void:
 	_dodge_time = 0.0
@@ -536,11 +598,14 @@ func _finish_checks() -> void:
 			and _wait_target.hits > 0) else Check.NG
 	_move_check = Check.OK if (_near_time <= _move_time * NEAR_MAX_RATIO
 			and _min_tiles <= APPROACH_MAX_TILES) else Check.NG
+	_ally_check = Check.OK if (_ally_shots_during == 0 and _ally_shots_after > 0
+			and _ally_hits == 0) else Check.NG
 	print(("橙の確認: 性能 %s（自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒・撃つ間隔 %.2f 秒・"
 			+ "ねらい撃ち率 %.0f%%・砲台 %.0f 度/秒）"
 			+ " / 扇形 %s（%s） / 2回まで %s（撃った %d 回・空きが無いのに撃った %d 回・"
 			+ "間隔 いちばん短い %.2f 秒 いちばん長い %.2f 秒） / ねらい %s（的から外れた向き %d 回・的に当たった %d 回）"
-			+ " / 動き %s（的まで最短 %.1f マス・%.1f マスより近い時間 %.1f%%） / 回避率 %s（%s）") % [
+			+ " / 動き %s（的まで最短 %.1f マス・%.1f マスより近い時間 %.1f%%） / 回避率 %s（%s）"
+			+ " / 味方 %s（味方がいる間 %d 発・消したあと %d 発・味方に当たった %d 回）") % [
 			CHECK_PLAIN[_spec_check], _max_speed / PLAYER_STATS.move_speed, _max_live_bullets,
 			_bullet_tiles, _rapid_min_gap, ORANGE_STATS.aim_fire_rate * 100.0,
 			ORANGE_STATS.turret_turn_speed_deg, CHECK_PLAIN[_fan_check], _fan_text(),
@@ -549,7 +614,8 @@ func _finish_checks() -> void:
 			CHECK_PLAIN[_aim_check], _aim_bad_volleys, _wait_target.hits,
 			CHECK_PLAIN[_move_check], _min_tiles, NEAR_TILES,
 			_near_time * 100.0 / maxf(_move_time, 0.001),
-			CHECK_PLAIN[_dodge_check], _dodge_text()])
+			CHECK_PLAIN[_dodge_check], _dodge_text(),
+			CHECK_PLAIN[_ally_check], _ally_shots_during, _ally_shots_after, _ally_hits])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_oranges.clear()
