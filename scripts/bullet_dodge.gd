@@ -3,7 +3,8 @@ extends RefCounted
 ## 敵が、飛んでくる弾をよけるかどうかを決める（回避率のくじ）。
 ## 弾がこのままだと当たるとき、その弾について1回だけくじを引き、当たったら
 ## 弾の進む向きと直角の方向へよける。外れた弾は、もうよけない。
-## よけ終わっても、その弾が通り過ぎるまでは、その場で待つ（元の場所へ戻って当たらないように）。
+## よけ終わっても、その弾が通り過ぎるまでは覚えておき、弾の通り道へ入る動きだけを止める
+## （limit_move。すぐ元の場所へ戻って当たらないように。それ以外の向きへは動き続けてよい）。
 ## Enemy が1台につき1つ持ち、毎フレーム update() を呼ぶ。
 
 ## 何秒先までに当たる弾を「このままだと当たる」とみなすか。
@@ -12,45 +13,63 @@ const LOOKAHEAD_SECONDS: float = 1.5
 const HIT_MARGIN: float = 3.0
 ## よけ始めたあとは、この余裕（px）ぶん離れるまでよけ続ける（すれすれで止まらないため）。
 const SAFE_MARGIN: float = 10.0
-## よけている弾の線がこの距離（px）より遠くなったら、もう関係のない弾とみなして待つのをやめる。
-const IGNORE_DISTANCE: float = 64.0
+## よけている弾の線がこの距離（px）より遠くなったら、もう関係のない弾とみなして忘れる。
+const IGNORE_DISTANCE: float = 160.0
+## 弾の通り道へ入る動きかどうかを、何秒先の場所で調べるか（ぎりぎりで止まらないように少し先を見る）。
+const STEP_LOOKAHEAD_SECONDS: float = 0.1
 ## よける先にこれだけ（px）進めるすき間があるときだけ、その向きへよける。
 const ROOM_MARGIN: float = 2.0
 ## 戦車の当たり判定の半径（px）。scenes/tank.tscn の円と同じ。
 const TANK_RADIUS: float = 15.0
 
-## もうくじを引いた弾（インスタンスID）。同じ弾で何度も引かないために覚えておく。
+## もうくじを引いた弾（インスタンスID → くじに当たったか）。同じ弾で何度も引かないために覚えておく。
+## 当たった弾は、壁で跳ね返って戻ってきたときも、くじを引き直さずによける。
 var _rolled: Dictionary[int, bool] = {}
 ## いまよけている弾と、よける向き。よけていないときは null と Vector2.ZERO。
 var _bullet: Bullet = null
 var _direction: Vector2 = Vector2.ZERO
+## 壁などにぶつかって、よけるのをあきらめたか。あきらめても、弾が通り過ぎるまでは覚えておく。
+var _gave_up: bool = false
 var _room_query: PhysicsShapeQueryParameters2D = null
 
 
-## いま、弾をよけているところか（よけ終わって、弾が通り過ぎるのを待っている間もふくむ）。
-func is_active() -> bool:
-	return _bullet != null
+## よけ終わった弾が通り過ぎるまでの間、弾の通り道へ入らないように direction（長さ1以下）を直して返す。
+## 入らない動きはそのまま返す。入る動きは、弾の進む向きと平行な分だけを残す（通り道の横をすべる。
+## まっすぐ通り道へ向かう動きなら、ほぼ止まる）。
+func limit_move(tank: Tank, direction: Vector2) -> Vector2:
+	if _bullet == null or not is_instance_valid(_bullet) or direction.is_zero_approx():
+		return direction
+	var next: Vector2 = (tank.global_position
+			+ direction * tank.stats.move_speed * STEP_LOOKAHEAD_SECONDS)
+	# いま通り道の中にいる（よけている最中）なら、外へ出る動きをじゃましない。
+	if _is_threat(tank, _bullet, SAFE_MARGIN) or not _is_threat_at(tank, next, _bullet, SAFE_MARGIN):
+		return direction
+	return _bullet.direction * direction.dot(_bullet.direction)
 
 
-## 1フレームぶん。よける向き（長さ1）を返す。よけないときと、よけ終わって待っているときは Vector2.ZERO。
+## 1フレームぶん。よける向き（長さ1）を返す。よけないときと、よけ終わったあとは Vector2.ZERO。
 func update(tank: Tank, dodge_rate: float) -> Vector2:
 	if _bullet != null:
-		if is_instance_valid(_bullet) and _is_threat(tank, _bullet, SAFE_MARGIN):
+		if not _gave_up and is_instance_valid(_bullet) and _is_threat(tank, _bullet, SAFE_MARGIN):
 			return _direction
 		if is_instance_valid(_bullet) and _is_threat(tank, _bullet, IGNORE_DISTANCE):
-			# もう当たらない所までよけた。弾が通り過ぎるまで、その場で待つ。
+			# もう当たらない所までよけた。弾が通り過ぎるまで覚えておく（limit_move で使う）。
 			return Vector2.ZERO
 		stop()
 	_forget_removed_bullets()
 	for node: Node in tank.get_tree().get_nodes_in_group(Bullet.GROUP):
 		var bullet: Bullet = node as Bullet
-		if bullet == null or _rolled.has(bullet.get_instance_id()):
+		if bullet == null:
+			continue
+		var id: int = bullet.get_instance_id()
+		# くじは弾1発につき1回だけ。外れたら、この弾はもうよけない。
+		if _rolled.has(id) and not _rolled[id]:
 			continue
 		if not _is_threat(tank, bullet, HIT_MARGIN):
 			continue
-		# 弾1発につき1回だけ。外れたら、この弾はもうよけない。
-		_rolled[bullet.get_instance_id()] = true
-		if randf() >= dodge_rate:
+		if not _rolled.has(id):
+			_rolled[id] = randf() < dodge_rate
+		if not _rolled[id]:
 			continue
 		var direction: Vector2 = _choose_direction(tank, bullet)
 		if direction.is_zero_approx():
@@ -61,19 +80,31 @@ func update(tank: Tank, dodge_rate: float) -> Vector2:
 	return Vector2.ZERO
 
 
-## よけるのをやめる（壁などにぶつかって、それ以上よけられないとき）。
+## よけるのをあきらめる（壁などにぶつかって、それ以上よけられないとき）。
+## 弾のことは覚えたままにして、通り過ぎるまで、通り道へ入り直す動きは止める。
+func give_up() -> void:
+	_gave_up = true
+
+
+## よけている弾を忘れる（弾が通り過ぎた・消えた・関係のない向きへ行った）。
 func stop() -> void:
 	_bullet = null
 	_direction = Vector2.ZERO
+	_gave_up = false
 
 
 ## bullet がこのまままっすぐ進むと、LOOKAHEAD_SECONDS 秒以内に tank に当たるか。
 ## 途中に壁があれば、そこで跳ね返るか消えるので、今は「当たらない」とみなす
 ## （跳ね返ったあとで当たる向きになったら、そのときに判定する）。
 func _is_threat(tank: Tank, bullet: Bullet, margin: float) -> bool:
+	return _is_threat_at(tank, tank.global_position, bullet, margin)
+
+
+## _is_threat と同じことを、tank が point にいるとして調べる。
+func _is_threat_at(tank: Tank, point: Vector2, bullet: Bullet, margin: float) -> bool:
 	if not is_instance_valid(bullet) or bullet.is_queued_for_deletion() or not bullet.is_inside_tree():
 		return false
-	var offset: Vector2 = tank.global_position - bullet.global_position
+	var offset: Vector2 = point - bullet.global_position
 	var along: float = offset.dot(bullet.direction)
 	if along <= 0.0 or along > bullet.get_speed() * LOOKAHEAD_SECONDS + TANK_RADIUS:
 		return false

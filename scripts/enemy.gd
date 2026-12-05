@@ -154,26 +154,32 @@ func _physics_process(delta: float) -> void:
 			_process_evade(delta)
 
 
+## Tank の move_tank に、「よけ終わった弾が通り過ぎるまでは、その弾の通り道へ入らない」を足す。
+func move_tank(direction: Vector2, delta: float) -> void:
+	super(_dodge.limit_move(self, direction), delta)
+
+
 ## 回避率のくじ（BulletDodge）を見て、よけ始める・よけ終わる。動かない敵と、回避率 0 の敵はよけない。
 func _update_dodge() -> void:
 	if stats.dodge_rate <= 0.0 or stats.move_speed <= 0.0:
 		return
 	_dodge_direction = _dodge.update(self, stats.dodge_rate)
-	if _dodge.is_active():
+	if not _dodge_direction.is_zero_approx():
 		_state = State.EVADE
 	elif _state == State.EVADE:
-		# 安全になった。マスの中心から外れているので、巡回に戻ったら、まず中心へ戻る。
+		# 当たらない所までよけた。止まって待たずに巡回へ戻る（弾が通り過ぎるまでは、move_tank が
+		# 弾の通り道へ入る動きだけを止める）。マスの中心から外れているので、まず中心へ戻る。
 		_state = State.PATROL
 		_off_grid = true
 		_invalidate_path()
 
 
-## 回避の1フレームぶん。弾の進む向きと直角の方向へ動く（よけ終わったら、弾が通り過ぎるまで止まる）。
+## 回避の1フレームぶん。弾の進む向きと直角の方向へ動く。
 ## 壁などにぶつかったら、それ以上はよけられないので、よけるのをやめる。
 func _process_evade(delta: float) -> void:
 	move_tank(_dodge_direction, delta)
 	if not _is_destroyed and get_slide_collision_count() > 0:
-		_dodge.stop()
+		_dodge.give_up()
 
 
 ## seconds 秒のあいだ弾を撃たない（ステージ開始直後のじゅんびタイム）。
