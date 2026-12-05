@@ -10,7 +10,8 @@ extends Node2D
 ## ・ねらい: 真ん中の弾が的のほうへ向いていて、的に当たる
 ## ・動き: 画面の橙（弾が当たっても壊れない）が、的へ 4 マスくらいまで近づき、
 ##   それより近くにはほとんどいない
-## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（40%）でよける
+## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（40%）でよける。
+##   よけるときの速さは自機の 0.3 倍（ふだんの移動より遅い）
 ## ・味方: 画面の外で、右の弾の通り道に味方がいる間は撃たず、味方がいなくなったら撃つ
 ## 上の帯には OK・NG だけを出す。くわしい数字は、調べ終わったときに「出力」に1行で出す。
 ## 調べ終わったら、21面を本物の自機で遊べるようにする。
@@ -106,6 +107,8 @@ const DODGE_ROUNDS: int = 3
 const DODGE_ROUND_SECONDS: float = 2.6
 const DODGE_MIN_RATIO: float = 0.2
 const DODGE_MAX_RATIO: float = 0.6
+## よけるときの速さ（自機の何倍か）。ふだんの移動（0.9 倍）の 3 分の 1。
+const EXPECTED_DODGE_SPEED_RATIO: float = 0.3
 const DODGE_ORIGIN: Vector2 = Vector2(600.0, 6000.0)
 const DODGE_SPACING: float = 90.0
 const DODGE_BULLET_OFFSET: Vector2 = Vector2(-260.0, 0.0)
@@ -212,6 +215,8 @@ var _dodge_round: int = 0
 var _dodge_time: float = 0.0
 var _dodge_probes: Array[Enemy] = []
 var _dodge_survived: int = 0
+## よけている橙の、いちばん速かったときの速さ（px/秒）。
+var _dodge_max_speed: float = 0.0
 var _dodge_check: Check = Check.WAITING
 var _spec_check: Check = Check.WAITING
 var _fan_check: Check = Check.WAITING
@@ -263,6 +268,9 @@ func _physics_process(delta: float) -> void:
 	_time += delta
 	if _dodge_check == Check.WAITING:
 		_dodge_time += delta
+		for enemy: Enemy in _dodge_probes:
+			if is_instance_valid(enemy):
+				_dodge_max_speed = maxf(_dodge_max_speed, enemy.velocity.length())
 		if _dodge_time >= DODGE_ROUND_SECONDS:
 			_finish_dodge_round()
 	_watch_fan(delta)
@@ -532,13 +540,16 @@ func _finish_dodge_round() -> void:
 		_start_dodge_round()
 		return
 	var ratio: float = float(_dodge_survived) / float(DODGE_PROBES * DODGE_ROUNDS)
-	_dodge_check = Check.OK if ratio >= DODGE_MIN_RATIO and ratio <= DODGE_MAX_RATIO else Check.NG
+	_dodge_check = Check.OK if (ratio >= DODGE_MIN_RATIO and ratio <= DODGE_MAX_RATIO
+			and absf(_dodge_max_speed / PLAYER_STATS.move_speed - EXPECTED_DODGE_SPEED_RATIO)
+			<= SPEED_TOLERANCE) else Check.NG
 
 
 func _dodge_text() -> String:
 	var total: int = DODGE_PROBES * maxi(_dodge_round, 1)
-	return "%d/%d = %.0f%%・データ %.0f%%" % [_dodge_survived, total,
-			float(_dodge_survived) * 100.0 / float(total), ORANGE_STATS.dodge_rate * 100.0]
+	return "%d/%d = %.0f%%・データ %.0f%%・よける速さ 自機の %.2f 倍" % [_dodge_survived, total,
+			float(_dodge_survived) * 100.0 / float(total), ORANGE_STATS.dodge_rate * 100.0,
+			_dodge_max_speed / PLAYER_STATS.move_speed]
 
 
 func _start_play(stage_number: int) -> void:

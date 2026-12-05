@@ -20,6 +20,7 @@ watch_turn_speed_deg = 60.0
 watch_sweep_deg = 60.0
 aim_fire_rate = 0.7
 dodge_rate = 0.4
+dodge_speed_scale = 0.333333
 move_diagonally = true
 fan_shots = 3
 fan_angle_deg = 15.0

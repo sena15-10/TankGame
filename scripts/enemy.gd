@@ -67,7 +67,7 @@ func move_tank(direction: Vector2, delta: float) -> void:
 
 ## 回避率のくじ（BulletDodge）を見て、よけ始める・よけ終わる。動かない敵と、回避率 0 の敵はよけない。
 func _update_dodge() -> void:
-	if stats.dodge_rate <= 0.0 or stats.move_speed <= 0.0:
+	if stats.dodge_rate <= 0.0 or stats.move_speed <= 0.0 or stats.dodge_speed_scale <= 0.0:
 		return
 	_dodge_direction = _dodge.update(self, stats.dodge_rate)
 	if not _dodge_direction.is_zero_approx():
@@ -81,9 +81,10 @@ func _update_dodge() -> void:
 
 
 ## 回避の1フレームぶん。弾の進む向きと直角の方向へ動く。
+## よける速さは色ごとに変えられる（stats.dodge_speed_scale。遅い色は、近くからの弾をよけきれない）。
 ## 壁などにぶつかったら、それ以上はよけられないので、よけるのをやめる。
 func _process_evade(delta: float) -> void:
-	move_tank(_dodge_direction, delta)
+	move_tank(_dodge_direction * stats.dodge_speed_scale, delta)
 	if not _is_destroyed and get_slide_collision_count() > 0:
 		_dodge.give_up()
 
