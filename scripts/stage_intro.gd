@@ -24,9 +24,12 @@ class TankIcon:
 	const DARK_COLOR: Color = Color(0.08, 0.08, 0.08)
 
 	var color: Color = Color.WHITE
+	## 車体の後ろ半分の色。2色に塗り分けた敵（灰＋茶）だけ color とちがう。
+	var rear_color: Color = Color.WHITE
 
-	func _init(icon_color: Color) -> void:
+	func _init(icon_color: Color, icon_rear_color: Color) -> void:
 		color = icon_color
+		rear_color = icon_rear_color
 		custom_minimum_size = ICON_SIZE
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -35,6 +38,8 @@ class TankIcon:
 		var body: Rect2 = Rect2(center - size * 0.36, size * 0.72)
 		draw_rect(body.grow(EDGE_WIDTH), EDGE_COLOR)
 		draw_rect(body, color)
+		# 砲身は右向きなので、左半分が車体の後ろ。
+		draw_rect(Rect2(body.position, Vector2(body.size.x * 0.5, body.size.y)), rear_color)
 		# 砲身は右向き。砲台の丸は車体より少し暗くして、形が分かるようにする。
 		var barrel_end: Vector2 = center + Vector2(size.x * 0.5, 0.0)
 		draw_line(center, barrel_end, EDGE_COLOR, size.y * 0.16 + EDGE_WIDTH * 2.0)
@@ -65,7 +70,7 @@ func show_enemies(data: StageData) -> void:
 		var item: HBoxContainer = HBoxContainer.new()
 		item.add_theme_constant_override("separation", ICON_TEXT_SEPARATION)
 		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		item.add_child(TankIcon.new(World.get_enemy_color(type)))
+		item.add_child(TankIcon.new(World.get_enemy_color(type), World.get_enemy_rear_color(type)))
 		var label: Label = Label.new()
 		label.text = "%s×%d" % [Constants.ENEMY_LABELS.get(type, type), counts[type]]
 		label.add_theme_font_size_override("font_size", FONT_SIZE)

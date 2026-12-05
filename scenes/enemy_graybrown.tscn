@@ -1,0 +1,16 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/tank.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/enemy_graybrown.gd" id="2"]
+[ext_resource type="Resource" path="res://data/enemy_graybrown_stats.tres" id="3"]
+[ext_resource type="Texture2D" path="res://assets/tanks/tank_body.png" id="4"]
+
+[node name="EnemyGrayBrown" instance=ExtResource("1")]
+script = ExtResource("2")
+stats = ExtResource("3")
+
+[node name="RearSprite" type="Sprite2D" parent="Body" index="1"]
+position = Vector2(-8, 0)
+texture = ExtResource("4")
+region_enabled = true
+region_rect = Rect2(0, 0, 16, 32)
