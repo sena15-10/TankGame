@@ -9,7 +9,7 @@ extends Node2D
 ##   後退の間は低いエンジン音、前進の間は高いエンジン音を使う。的には 6 マスくらいまで近づき、
 ##   それより近くにはほとんどいない
 ## ・濃い跡: 画面の白が、濃い色のキャタピラの跡を残す
-## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（60%）でよける
+## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（80%）でよける
 ## 調べ終わったら、20面を本物の自機で遊べるようにする。
 
 enum Check { WAITING, OK, NG }
@@ -80,12 +80,12 @@ const NEAR_TILES: float = 4.5
 const NEAR_MAX_RATIO: float = 0.15
 ## 的に近づいている: いちばん近づいたときの距離が、このマス数以内なら OK。
 const APPROACH_MAX_TILES: float = 7.0
-## 回避率: 1回に並べる白の数、くり返す回数、1回の長さ（秒）、合格の範囲（データの率 60% のまわり）。
+## 回避率: 1回に並べる白の数、くり返す回数、1回の長さ（秒）、合格の範囲（データの率 80% のまわり）。
 const DODGE_PROBES: int = 20
 const DODGE_ROUNDS: int = 3
 const DODGE_ROUND_SECONDS: float = 2.6
-const DODGE_MIN_RATIO: float = 0.4
-const DODGE_MAX_RATIO: float = 0.8
+const DODGE_MIN_RATIO: float = 0.6
+const DODGE_MAX_RATIO: float = 0.97
 const DODGE_ORIGIN: Vector2 = Vector2(600.0, 5000.0)
 const DODGE_SPACING: float = 90.0
 const DODGE_BULLET_OFFSET: Vector2 = Vector2(-260.0, 0.0)
