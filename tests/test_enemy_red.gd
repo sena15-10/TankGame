@@ -1,11 +1,12 @@
 extends Node2D
 ## 赤（バーサーカー）の確認用。[1] 15面 ・ [2] 16面 ・ [3] 18面、R キーで同じ面をやり直す。
-## 始まると、まず 20 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 自機の 1.1 倍で動く・同時に4発まで・的に体当たりしない（4マスまで）
-## ・リズム: 画面の外で、動かない赤が 0.3 秒ごとに4発撃ち、1拍休んで、1.5 秒で1周する（くじ 100% のとき）。
+## 始まると、まず 30 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
+## ・性能: 自機の 1.1 倍で動く・同時に4発まで
+## ・リズム: 画面の外で、動かない赤が 0.5 秒ごとに4発撃ち、1拍休んで、2.5 秒で1周する（くじ 100% のとき）。
 ##   的が遠くて弾が4発残っている間は、次の1周を始めない（同時に4発まで）
-## ・くじ: データの率（50%）だと、外れたぶんだけ1周が長くなる（平均 1.8 秒）
-## ・動き: 画面の赤（撃たない）が、近づく・止まる・下がるをくじで決める（近づくが半分。止まる間は動かない）
+## ・くじ: データの率（50%）だと、外れたぶんだけ1周が長くなる（平均 3.0 秒）
+## ・距離: 画面の赤（弾が当たっても壊れない）が、的に詰め寄らず、6マスくらいの距離を保つ
+## ・止まる: ふだんは動きながら撃ち、1周を始めるときのくじ（20%）に当たった1周だけ止まって撃つ
 ## 調べ終わったら、15面を本物の自機で遊べるようにする。
 
 enum Check { WAITING, OK, NG }
@@ -37,30 +38,32 @@ const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
 const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
 const RED_CELLS: Array[Vector2i] = [Vector2i(15, 3), Vector2i(15, 8), Vector2i(15, 14)]
 const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 15, KEY_2: 16, KEY_3: 18}
-const CHECK_SECONDS: float = 20.0
-## 仕様書の値: 赤は自機の 1.1 倍の速さ、同時に4発、1拍 0.3 秒で4発撃って1拍休む（1周 1.5 秒）。
+const CHECK_SECONDS: float = 30.0
+## 仕様書の値: 赤は自機の 1.1 倍の速さ、同時に4発、1拍 0.5 秒で4発撃って1拍休む（1周 2.5 秒）。
 const EXPECTED_SPEED_RATIO: float = 1.1
 const SPEED_TOLERANCE: float = 0.02
 const EXPECTED_MAX_BULLETS: int = 4
 const EXPECTED_SHOTS: int = 4
-const EXPECTED_BEAT: float = 0.3
-const EXPECTED_CYCLE: float = 1.5
+const EXPECTED_BEAT: float = 0.5
+const EXPECTED_CYCLE: float = 2.5
 ## 測った拍と1周の長さが、この幅（秒）以内なら合っているとみなす（1〜2フレームぶんのずれ）。
 const BEAT_TOLERANCE: float = 0.04
 const CYCLE_TOLERANCE: float = 0.08
-## くじ 50% のときの1周の平均は、1.5 秒に「外れた回数の平均（1回）× 1拍」を足した 1.8 秒。
+## くじ 50% のときの1周の平均は、2.5 秒に「外れた回数の平均（1回）× 1拍」を足した 3.0 秒。
 ## 測った平均がこの幅（秒）以内なら OK。
-const LOTTERY_CYCLE_TOLERANCE: float = 0.15
+const LOTTERY_CYCLE_TOLERANCE: float = 0.2
 ## 弾と弾の間がこの秒数より長ければ、そこで1周が終わった（休みが入った）とみなす。
-const BURST_GAP: float = 0.45
-## 「近くまで来た」とみなす距離（マス）と、「体当たりしない」とみなす、いちばん近づいたときの距離（マス）。
-const NEAR_TILES: float = 5.5
-const TOO_CLOSE_TILES: float = 3.5
-## 動きのくじ: 「近づく」の割合がこの範囲なら OK（データは 50%）。
-const ADVANCE_MIN_RATIO: float = 0.25
-const ADVANCE_MAX_RATIO: float = 0.75
-## 「止まる」の間に、1フレームでこれ（px）より動いたら「止まっていない」と数える。
-const STAY_MOVE_LIMIT: float = 0.5
+const BURST_GAP: float = 0.75
+## 距離: 的の近く（approach_distance_tiles マス）に着いたあと、的からの距離がこの範囲（マス）に
+## 入っているフレームの割合が KEEP_MIN_RATIO 以上なら「距離を保っている」とみなす。
+const KEEP_MIN_TILES: float = 3.5
+const KEEP_MAX_TILES: float = 8.5
+const KEEP_MIN_RATIO: float = 0.9
+## 止まる: 1周を止まって撃った割合がこの範囲なら OK（データは 20%）。
+const STOP_MIN_RATIO: float = 0.08
+const STOP_MAX_RATIO: float = 0.32
+## 1フレームでこれ（px）より動いたら「動いている」と数える。
+const MOVE_LIMIT: float = 0.5
 ## リズムを測る赤を置く場所（画面の外）と、的までの向き・距離、並べる間隔。
 const PROBE_ORIGIN: Vector2 = Vector2(400.0, 3000.0)
 ## 的は近くに置く（弾がすぐ的に当たって消えるので、同時弾数で待たされずにリズムだけを測れる）。
@@ -70,7 +73,7 @@ const PROBE_SPACING: float = 200.0
 const FAR_TARGET_OFFSET: Vector2 = Vector2(900.0, 0.0)
 ## くじ 100% で測る赤の数と、データの率で測る赤の数。そのあとに、同時弾数を測る赤を1台置く。
 const RHYTHM_PROBES: int = 1
-const LOTTERY_PROBES: int = 6
+const LOTTERY_PROBES: int = 12
 const FAR_PROBES: int = 1
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
@@ -103,6 +106,14 @@ class StillRed:
 		pass
 
 
+## 弾が当たっても壊れない赤（画面で撃ち合わせても、やられずに最後まで調べられる）。
+class SafeRed:
+	extends EnemyBerserker
+
+	func take_hit() -> void:
+		pass
+
+
 var _world: World = null
 var _label: RichTextLabel = null
 var _stage_number: int = 15
@@ -113,11 +124,20 @@ var _reds: Array[EnemyBerserker] = []
 var _max_speed: float = 0.0
 var _min_tiles: Array[float] = []
 var _last_positions: Array[Vector2] = []
-var _last_move_left: Array[float] = []
-## 動きのくじの結果の数（動きの名前 → 回数）。
-var _move_counts: Dictionary[String, int] = {"ADVANCE": 0, "STAY": 0, "BACK": 0}
-var _stay_frames: int = 0
-var _stay_moved_frames: int = 0
+var _last_shots: Array[int] = []
+## 的の近くに着いたあとの記録: 見たフレーム数と、距離が範囲に入っていたフレーム数。
+var _keep_frames: Array[int] = []
+var _keep_ok_frames: Array[int] = []
+## 画面の赤が、止まって撃つ1周の間に動いたフレーム数と、その1周のフレーム数。
+var _standing_frames: int = 0
+var _standing_moved_frames: int = 0
+## 画面の赤が、動きながら撃った弾の数と、止まって撃った弾の数。
+var _moving_shots: int = 0
+var _standing_shots: int = 0
+## 画面の外の赤が始めた1周の数と、そのうち止まって撃つことになった数。
+var _probe_bursts: int = 0
+var _probe_stops: int = 0
+var _probe_last_shots: Array[int] = []
 var _probe_root: Node2D = null
 var _probes: Array[EnemyBerserker] = []
 ## リズムを測る赤ごとの、弾を撃った時刻（秒）。
@@ -126,7 +146,8 @@ var _max_live_bullets: int = 0
 var _spec_check: Check = Check.WAITING
 var _rhythm_check: Check = Check.WAITING
 var _lottery_check: Check = Check.WAITING
-var _move_check: Check = Check.WAITING
+var _keep_check: Check = Check.WAITING
+var _stop_check: Check = Check.WAITING
 var _rhythm_text: String = "-"
 var _lottery_text: String = "-"
 
@@ -153,40 +174,57 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _world == null:
 		return
-	var head: String = "自動確認中 %.0f / %.0f 秒（自機の位置は壊れない的。画面の赤は撃たない）" % [
+	var head: String = "自動確認中 %.0f / %.0f 秒（自機の位置は壊れない的。画面の赤も壊れない）" % [
 			_time, CHECK_SECONDS]
 	if not _checking:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 15面 ・ [2] 16面 ・ [3] 18面 ・ [R] やり直し\n"
-			+ "性能 %s（%s） リズム %s（%s） くじ %s（%s） 動き %s（%s）") % [
-			head, CHECK_BBCODE[_spec_check], _spec_text(), CHECK_BBCODE[_rhythm_check], _rhythm_text,
-			CHECK_BBCODE[_lottery_check], _lottery_text, CHECK_BBCODE[_move_check], _move_text()]
+			+ "性能 %s リズム %s（%s） くじ %s（%s） 距離 %s（%s） 止まる %s（%s）") % [
+			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_rhythm_check], _rhythm_text,
+			CHECK_BBCODE[_lottery_check], _lottery_text, CHECK_BBCODE[_keep_check], _keep_text(),
+			CHECK_BBCODE[_stop_check], _stop_text()]
 
 
 func _physics_process(delta: float) -> void:
 	if not _checking:
 		return
 	_time += delta
-	for probe: EnemyBerserker in _probes:
-		if is_instance_valid(probe):
-			_max_live_bullets = maxi(_max_live_bullets, probe.get("_live_bullets") as int)
+	for index: int in _probes.size():
+		var probe: EnemyBerserker = _probes[index]
+		if not is_instance_valid(probe):
+			continue
+		_max_live_bullets = maxi(_max_live_bullets, probe.get("_live_bullets") as int)
+		# 残りの弾数が増えたら、1周を始めたところ。そのときに、止まって撃つくじの結果を数える。
+		var shots: int = probe.get_shots_left()
+		if shots > _probe_last_shots[index]:
+			_probe_bursts += 1
+			if probe.is_standing():
+				_probe_stops += 1
+		_probe_last_shots[index] = shots
 	for index: int in _reds.size():
 		var red: EnemyBerserker = _reds[index]
-		if not is_instance_valid(red) or red.is_queued_for_deletion():
-			continue
+		var tiles: float = red.global_position.distance_to(_dummy.global_position) \
+				/ float(Constants.TILE_SIZE)
+		var moved: bool = red.global_position.distance_to(_last_positions[index]) > MOVE_LIMIT
 		_max_speed = maxf(_max_speed, red.velocity.length())
-		_min_tiles[index] = minf(_min_tiles[index],
-				red.global_position.distance_to(_dummy.global_position) / float(Constants.TILE_SIZE))
-		# 動きのくじを引くと、次のくじまでの残り時間が増える。それを見て、くじの結果を数える。
-		var move_left: float = red.get("_move_left") as float
-		if move_left > _last_move_left[index]:
-			_move_counts[red.get_move_name()] += 1
-		elif red.get_move_name() == "STAY":
-			_stay_frames += 1
-			if red.global_position.distance_to(_last_positions[index]) > STAY_MOVE_LIMIT:
-				_stay_moved_frames += 1
-		_last_move_left[index] = move_left
+		_min_tiles[index] = minf(_min_tiles[index], tiles)
+		if _keep_frames[index] > 0 or tiles <= RED_STATS.approach_distance_tiles:
+			_keep_frames[index] += 1
+			if tiles >= KEEP_MIN_TILES and tiles <= KEEP_MAX_TILES:
+				_keep_ok_frames[index] += 1
+		if red.is_standing():
+			_standing_frames += 1
+			if moved:
+				_standing_moved_frames += 1
+		# 残りの弾数が減ったら、1発撃ったところ。
+		var shots: int = red.get_shots_left()
+		if shots < _last_shots[index]:
+			if moved:
+				_moving_shots += 1
+			else:
+				_standing_shots += 1
+		_last_shots[index] = shots
 		_last_positions[index] = red.global_position
 	if _time >= CHECK_SECONDS:
 		_finish_checks()
@@ -202,7 +240,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_start_play(_stage_number)
 
 
-## 専用の地形で、的と赤3台を置いて、動きの自動確認を始める。
+## 専用の地形で、的と、壊れない赤3台を置いて、動きの自動確認を始める。
 func _start_check() -> void:
 	_build_world(StageLoader.parse("\n".join(STAGE_LINES), "test_enemy_red"))
 	_checking = true
@@ -211,17 +249,20 @@ func _start_check() -> void:
 	_world.player.queue_free()
 	_world.add_child(_dummy)
 	for cell: Vector2i in RED_CELLS:
-		var red: EnemyBerserker = RED_SCENE.instantiate() as EnemyBerserker
+		var node: Node = TANK_SCENE.instantiate()
+		node.set_script(SafeRed)
+		var red: EnemyBerserker = node as EnemyBerserker
+		red.stats = RED_STATS
 		red.position = StageData.cell_to_position(cell)
 		red.target = _dummy
 		red.nav = _world.nav
 		_world.add_child(red)
-		# 撃ち合いで赤がやられると調べられないので、調べている間は撃たせない。
-		red.hold_fire(CHECK_SECONDS + 1.0)
 		_reds.append(red)
 		_min_tiles.append(INF)
 		_last_positions.append(red.position)
-		_last_move_left.append(INF)
+		_last_shots.append(0)
+		_keep_frames.append(0)
+		_keep_ok_frames.append(0)
 
 
 ## 画面の外に、動かない赤と的の組を並べて、撃った時刻を記録する。
@@ -251,6 +292,7 @@ func _start_probes() -> void:
 		holder.child_entered_tree.connect(_on_probe_child_entered.bind(index))
 		holder.add_child(probe)
 		_probes.append(probe)
+		_probe_last_shots.append(0)
 
 
 ## 戦車の見た目と当たり判定はそのまま使い、スクリプトだけ「壊れない的」に差しかえる。
@@ -286,16 +328,21 @@ func _build_world(data: StageData) -> void:
 
 
 func _spec_text() -> String:
+	return "自機の %.2f 倍・同時 %d 発" % [_max_speed / PLAYER_STATS.move_speed, _max_live_bullets]
+
+
+func _keep_text() -> String:
 	var parts: PackedStringArray = PackedStringArray()
-	for tiles: float in _min_tiles:
-		parts.append("%.1f" % tiles if tiles < INF else "-")
-	return "自機の %.2f 倍・同時 %d 発・最短 %s マス" % [
-			_max_speed / PLAYER_STATS.move_speed, _max_live_bullets, "・".join(parts)]
+	for index: int in _reds.size():
+		parts.append("%.1f マス・%.0f%%" % [_min_tiles[index] if _min_tiles[index] < INF else 0.0,
+				float(_keep_ok_frames[index]) * 100.0 / float(maxi(_keep_frames[index], 1))])
+	return "最短と範囲内 " + " / ".join(parts)
 
 
-func _move_text() -> String:
-	return "近づく %d・止まる %d・下がる %d、止まる間に動いた %d/%d" % [_move_counts["ADVANCE"],
-			_move_counts["STAY"], _move_counts["BACK"], _stay_moved_frames, _stay_frames]
+func _stop_text() -> String:
+	return "止まる1周 %d/%d = %.0f%%・動きながら %d 発・止まって %d 発・止まる間に動いた %d/%d" % [
+			_probe_stops, _probe_bursts, float(_probe_stops) * 100.0 / float(maxi(_probe_bursts, 1)),
+			_moving_shots, _standing_shots, _standing_moved_frames, _standing_frames]
 
 
 ## 撃った時刻の列を、1周ごと（休みで区切る）に分けて、[1周ごとの弾の数, 拍の長さ, 1周の長さ] の
@@ -330,11 +377,8 @@ func _finish_checks() -> void:
 	var spec_ok: bool = (absf(_max_speed / PLAYER_STATS.move_speed - EXPECTED_SPEED_RATIO)
 			<= SPEED_TOLERANCE and _max_live_bullets == EXPECTED_MAX_BULLETS
 			and RED_STATS.max_bullets == EXPECTED_MAX_BULLETS)
-	for tiles: float in _min_tiles:
-		if tiles > NEAR_TILES or tiles < TOO_CLOSE_TILES:
-			spec_ok = false
 	_spec_check = Check.OK if spec_ok else Check.NG
-	# リズム: くじ 100% の赤。どの1周も4発で、拍は 0.3 秒、1周は 1.5 秒。
+	# リズム: くじ 100% の赤。どの1周も4発で、拍は 0.5 秒、1周は 2.5 秒。
 	var rhythm_ok: bool = true
 	for index: int in RHYTHM_PROBES:
 		var measured: Array[PackedFloat32Array] = _measure(_shot_times[index])
@@ -362,14 +406,21 @@ func _finish_checks() -> void:
 	_lottery_text = "%d 周の平均 %.2f 秒・見込み %.2f 秒" % [cycles.size(), _average(cycles), expected]
 	_lottery_check = Check.OK if (not cycles.is_empty()
 			and absf(_average(cycles) - expected) <= LOTTERY_CYCLE_TOLERANCE) else Check.NG
-	var total: int = _move_counts["ADVANCE"] + _move_counts["STAY"] + _move_counts["BACK"]
-	var advance_ratio: float = float(_move_counts["ADVANCE"]) / float(maxi(total, 1))
-	_move_check = Check.OK if (advance_ratio >= ADVANCE_MIN_RATIO and advance_ratio <= ADVANCE_MAX_RATIO
-			and _move_counts["STAY"] > 0 and _move_counts["BACK"] > 0
-			and _stay_frames > 0 and _stay_moved_frames == 0) else Check.NG
-	print("赤の確認: 性能 %s（%s） / リズム %s（%s） / くじ %s（%s） / 動き %s（%s）" % [
+	# 距離: 3台とも的の近くまで来て、そのあとは詰め寄らず、離れすぎもしない。
+	var keep_ok: bool = true
+	for index: int in _reds.size():
+		if _keep_frames[index] == 0 or _min_tiles[index] < KEEP_MIN_TILES \
+				or float(_keep_ok_frames[index]) < float(_keep_frames[index]) * KEEP_MIN_RATIO:
+			keep_ok = false
+	_keep_check = Check.OK if keep_ok else Check.NG
+	# 止まる: くじの割合がデータどおりで、止まる1周の間は動かず、ふだんは動きながら撃っている。
+	var stop_ratio: float = float(_probe_stops) / float(maxi(_probe_bursts, 1))
+	_stop_check = Check.OK if (stop_ratio >= STOP_MIN_RATIO and stop_ratio <= STOP_MAX_RATIO
+			and _standing_moved_frames == 0 and _moving_shots > _standing_shots) else Check.NG
+	print("赤の確認: 性能 %s（%s） / リズム %s（%s） / くじ %s（%s） / 距離 %s（%s） / 止まる %s（%s）" % [
 			CHECK_PLAIN[_spec_check], _spec_text(), CHECK_PLAIN[_rhythm_check], _rhythm_text,
-			CHECK_PLAIN[_lottery_check], _lottery_text, CHECK_PLAIN[_move_check], _move_text()])
+			CHECK_PLAIN[_lottery_check], _lottery_text, CHECK_PLAIN[_keep_check], _keep_text(),
+			CHECK_PLAIN[_stop_check], _stop_text()])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_probes.clear()

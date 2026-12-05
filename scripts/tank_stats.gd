@@ -70,9 +70,6 @@ extends Resource
 @export var rhythm_shots: int = 0
 ## リズム撃ちで、撃ち終わってから休む拍の数（赤は 4拍撃って 1拍休む）。
 @export var rhythm_rest_beats: int = 1
-## リズム撃ちの敵が、休みに入るたびに引く動きのくじで「自機へ近づく」が出る確率（0〜1。赤は 0.5）。
-@export_range(0.0, 1.0) var rhythm_advance_chance: float = 0.5
-## 「近づく」が外れたときに「少し下がる」が出る確率（0〜1。赤は 0.5）。それも外れたら、その場に止まる。
-@export_range(0.0, 1.0) var rhythm_back_chance: float = 0.5
-## 「少し下がる」で下がる距離（マス）。これだけ動いたら、その場に止まる。
-@export var rhythm_back_tiles: float = 2.0
+## リズム撃ちの敵が、1周を始めるときに「この1周は止まって撃つ」になる確率（0〜1。赤は 0.2）。
+## 外れたら、動きながら撃つ。
+@export_range(0.0, 1.0) var rhythm_stop_chance: float = 0.0
