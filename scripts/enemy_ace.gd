@@ -7,6 +7,8 @@ extends EnemyMineLayer
 ##   向かう途中（stats.aim_lead_ratio。0.7 なら7割進んだ所）
 ## ・味方に当たりそうなときは撃たない。弾の通り道（砲口から、壁に当たって消える所まで）を、弾より
 ##   少し太い線で調べ、味方がいれば、線が空くまで待つ
+## ・地雷（自分のも、ほかの敵のも）の爆風が届きそうな所には入らず、入っていたら先に離れる。
+##   撃つと自分か味方が爆発に巻きこまれる地雷が弾の通り道にあるときも、撃たない
 
 ## 自機のまわりを回るとき、進む先がこのマス数ぶん空いているかを見て、ふさがっていれば逆回りにする
 ## （紫の enemy_hunter.gd と同じ回り方）。
@@ -16,12 +18,36 @@ const ORBIT_PROBE_TILES: float = 0.5
 const ORBIT_CORRECT_TILES: float = 1.0
 ## 先読みで見る時間の上限（秒）。遠くの自機を狙うときに、先を読みすぎないようにする。
 const LEAD_MAX_SECONDS: float = 2.0
-## 弾の通り道に味方がいないかを調べるとき、弾の太さに足す幅（px）。弾が飛んでいる間に
+## 逆回りにしてからこの秒数がたつまでは、もう一度逆回りにはしない（せまい所で、毎フレーム向きを
+## 変えてその場でふるえるのを防ぐ）。
+const ORBIT_FLIP_MIN_SECONDS: float = 0.5
+## 回れる所が無かったとき、この秒数だけ回るのをやめて、ふつうの巡回にまかせる。
+const ORBIT_REST_SECONDS: float = 1.0
+## 地雷から離れる向きを選ぶとき、まわりを何方向に分けて調べるか。
+const ESCAPE_DIRECTION_COUNT: int = 16
+## 地雷から離れる向きを選ぶとき、このマス数ぶん進んだ先で比べる。
+const ESCAPE_PROBE_TILES: float = 1.0
+## 地雷から離れる向きを選ぶとき、いま進んでいる向きに足す点（px）。
+const ESCAPE_KEEP_BONUS: float = 8.0
+## 地雷から離れる向きを選ぶとき、自機から遠ざかる向きに足す点（px）。自機が保つ距離より近いときだけ
+## 足す（地雷をよけるうちに、自機へ近づきすぎないように）。
+const ESCAPE_OUTWARD_BONUS: float = 24.0
+## 地雷から離れる向きを選んだら、この秒数はその向きのまま進む（2つの地雷にはさまれた所で、
+## 毎フレーム向きを選び直して抜け出せなくなるのを防ぐ）。
+const ESCAPE_HOLD_SECONDS: float = 0.3
+## 弾の通り道に味方や地雷がないかを調べるとき、弾の太さに足す幅（px）。弾が飛んでいる間に
 ## 味方が少し動いても当たらないように、マスの半分ぶん太くする。
 const FIRE_LINE_MARGIN: float = Constants.TILE_SIZE * 0.5
 
 ## 自機のまわりを回る向き（+1 か -1）。回っていないとき（近づいている間）は 0。
 var _orbit_sign: float = 0.0
+## 最後に逆回りにしてからの秒数。
+var _flip_age: float = INF
+## 回るのをやめている残りの秒数。
+var _orbit_rest: float = 0.0
+## いま地雷から離れている向きと、その向きのまま進む残りの秒数。
+var _escape_direction: Vector2 = Vector2.ZERO
+var _escape_hold: float = 0.0
 ## いま、先読みした場所を狙っているか。false なら、Enemy と同じく自機のいまの場所を狙う。
 var _is_leading: bool = false
 var _ally_query: PhysicsShapeQueryParameters2D = null
@@ -101,10 +127,12 @@ func _is_clear_to(point: Vector2) -> bool:
 
 
 ## 狙いがついても、弾の通り道に味方がいる間は撃たない（むやみに撃って味方を倒さない）。
+## 通り道に地雷があって、爆発すると自分か味方が巻きこまれるときも撃たない。
 ## 狙いはそのままにして、線が空くのを待つ。
 func _process_fire() -> void:
 	var dir: Vector2 = Vector2.from_angle(_turret.global_rotation)
-	if _is_ally_in_line_of_fire(dir, _get_fire_reach(dir)):
+	var reach: float = _get_fire_reach(dir)
+	if _is_ally_in_line_of_fire(dir, reach) or _is_risky_mine_in_line_of_fire(dir, reach):
 		_state = State.AIM
 		return
 	super()
@@ -137,10 +165,35 @@ func _is_ally_in_line_of_fire(dir: Vector2, reach: float) -> bool:
 	return fractions.size() >= 2 and fractions[1] < 1.0
 
 
+## dir へ撃つと、弾が地雷に当たり、その爆風が自分か味方に届きそうか
+## （置いたばかりの自分の地雷ごしに撃って、自分が爆発に巻きこまれるのを防ぐ）。
+## 砲口が地雷に重なっていても見つけられるように、戦車の中心からの線で調べる。
+func _is_risky_mine_in_line_of_fire(dir: Vector2, reach: float) -> bool:
+	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
+	for node: Node in get_tree().get_nodes_in_group(Mine.GROUP):
+		var mine: Mine = node as Mine
+		if mine == null or mine.is_queued_for_deletion():
+			continue
+		var offset: Vector2 = mine.global_position - global_position
+		var along: float = offset.dot(dir)
+		if along < 0.0 or along > muzzle_distance + reach:
+			continue
+		if absf(offset.dot(dir.orthogonal())) > Mine.RADIUS + Bullet.RADIUS + FIRE_LINE_MARGIN:
+			continue
+		if offset.length() < MINE_AVOID_DISTANCE or _is_ally_near(mine.global_position):
+			return true
+	return false
+
+
 ## 砲台をいつも自機へ向けるが、地雷を撃つのに砲台を使っている間は、そちらを優先する。
 func _track_target(delta: float) -> void:
 	if not _is_turret_busy():
 		super(delta)
+
+
+## 地雷の爆風が届きそうな所では、地雷を置かない（地雷にはさまれて動けなくなるのを防ぐ）。
+func _can_place_mine_here() -> bool:
+	return super() and not _is_in_mine_zone(_get_enemy_mines(), global_position)
 
 
 ## 道を探すのは近づいている間だけ。次に保つ距離まで来たら、回る向きを選び直す。
@@ -150,24 +203,35 @@ func _find_path(my_cell: Vector2i, destination: Vector2i) -> Array[Vector2i]:
 
 
 ## 保つ距離（approach_distance_tiles マス）まで来たら、その距離のまま自機のまわりを回る。
+## 地雷の爆風が届きそうな所にいる間は、回るより先に、地雷から離れる。
 ## 進む先がふさがっているか、進む先に地雷があれば逆回りにする。
 func _hold_distance_step(delta: float) -> bool:
 	if is_instance_valid(_breach_mine):
 		# 赤い壁を壊す地雷を置いたところ。黄と同じ動きで、爆風の外まで下がる。
 		return false
-	var to_target: Vector2 = target.global_position - global_position
-	var distance: float = to_target.length()
-	if is_zero_approx(distance):
-		return false
-	var toward: Vector2 = to_target / distance
-	if is_zero_approx(_orbit_sign):
-		_orbit_sign = _choose_orbit_sign(toward)
-	var direction: Vector2 = _orbit_direction(toward, distance)
-	if _is_orbit_blocked(direction):
-		_orbit_sign = -_orbit_sign
-		direction = _orbit_direction(toward, distance)
-		if _is_orbit_blocked(direction):
-			# どちら回りもふさがっている。ふつうの巡回にまかせる。
+	_flip_age += delta
+	var direction: Vector2 = Vector2.ZERO
+	var mines: Array[Mine] = _get_enemy_mines()
+	if _is_in_mine_zone(mines, global_position):
+		_escape_hold -= delta
+		if _escape_hold <= 0.0 or _escape_direction.is_zero_approx() or test_move(
+				global_transform, _escape_direction * float(Constants.TILE_SIZE) * ORBIT_PROBE_TILES):
+			_escape_direction = _get_mine_escape_direction(mines)
+			_escape_hold = ESCAPE_HOLD_SECONDS
+		direction = _escape_direction
+		if direction.is_zero_approx():
+			# 逃げ場が無い。動くと地雷へ近づくだけなので、その場で待つ。
+			move_tank(Vector2.ZERO, delta)
+			return true
+	else:
+		_escape_hold = 0.0
+		if _orbit_rest > 0.0:
+			_orbit_rest -= delta
+			return false
+		direction = _get_orbit_step_direction()
+		if direction.is_zero_approx():
+			# 回れる所が無い。しばらくは、ふつうの巡回にまかせる（その場でふるえないように）。
+			_orbit_rest = ORBIT_REST_SECONDS
 			return false
 	# マスの中心から外れて動くので、あとで巡回に戻るときは、まず中心へ戻らせる。
 	_off_grid = true
@@ -176,10 +240,89 @@ func _hold_distance_step(delta: float) -> bool:
 	return true
 
 
-## direction へ進めないか（壁・穴・ほかの戦車がある。または、進む先の近くに地雷がある）。
+## 自機のまわりを回る向き。いまの回り方がふさがっていれば、逆回りにする。
+## どちら回りもふさがっているときと、逆回りにしたばかりなのにまたふさがったとき
+## （せまい所にはさまれている）は Vector2.ZERO。
+func _get_orbit_step_direction() -> Vector2:
+	var to_target: Vector2 = target.global_position - global_position
+	var distance: float = to_target.length()
+	if is_zero_approx(distance):
+		return Vector2.ZERO
+	var toward: Vector2 = to_target / distance
+	if is_zero_approx(_orbit_sign):
+		_orbit_sign = _choose_orbit_sign(toward)
+	var direction: Vector2 = _orbit_direction(toward, distance)
+	if not _is_orbit_blocked(direction):
+		return direction
+	if _flip_age < ORBIT_FLIP_MIN_SECONDS:
+		return Vector2.ZERO
+	_orbit_sign = -_orbit_sign
+	_flip_age = 0.0
+	direction = _orbit_direction(toward, distance)
+	if _is_orbit_blocked(direction):
+		return Vector2.ZERO
+	return direction
+
+
+## 敵の地雷（自分のも、ほかの敵のも）の爆風が届きそうな所にいるか。
+func _is_in_mine_zone(mines: Array[Mine], point: Vector2) -> bool:
+	return _nearest_mine_distance(mines, point) < MINE_AVOID_DISTANCE
+
+
+## mines のうち、point にいちばん近いものまでの距離（px）。無ければ INF。
+func _nearest_mine_distance(mines: Array[Mine], point: Vector2) -> float:
+	var nearest: float = INF
+	for mine: Mine in mines:
+		nearest = minf(nearest, mine.global_position.distance_to(point))
+	return nearest
+
+
+## 地雷から離れる向き。まわりの ESCAPE_DIRECTION_COUNT 方向のうち、進めて、進んだ先がいまより
+## 地雷から遠くなる向きの中から、いちばん遠くなる向きを選ぶ（2つの地雷にはさまれていても、
+## 横へ抜けられる）。そういう向きが無ければ Vector2.ZERO。
+func _get_mine_escape_direction(mines: Array[Mine]) -> Vector2:
+	var probe: float = float(Constants.TILE_SIZE) * ESCAPE_PROBE_TILES
+	var current: float = _nearest_mine_distance(mines, global_position)
+	var to_target: Vector2 = target.global_position - global_position
+	var outward_bonus: float = 0.0
+	if to_target.length() < stats.approach_distance_tiles * float(Constants.TILE_SIZE):
+		outward_bonus = ESCAPE_OUTWARD_BONUS
+	var best: Vector2 = Vector2.ZERO
+	var best_score: float = -INF
+	for index: int in ESCAPE_DIRECTION_COUNT:
+		var direction: Vector2 = Vector2.from_angle(TAU * float(index) / float(ESCAPE_DIRECTION_COUNT))
+		var ahead: float = _nearest_mine_distance(mines, global_position + direction * probe)
+		# いまより地雷へ近づく向きは、ほかの点がよくても選ばない。
+		if ahead <= current or test_move(global_transform, direction * probe):
+			continue
+		# 同じくらい遠ざかれるなら、いま進んでいる向きと、自機から遠ざかる向きを選ぶ。
+		var score: float = (ahead + ESCAPE_KEEP_BONUS * direction.dot(_patrol_direction)
+				- outward_bonus * direction.dot(to_target.normalized()))
+		if score > best_score:
+			best_score = score
+			best = direction
+	return best
+
+
+## 自機が置いたもの以外の地雷。
+func _get_enemy_mines() -> Array[Mine]:
+	var mines: Array[Mine] = []
+	for node: Node in get_tree().get_nodes_in_group(Mine.GROUP):
+		var mine: Mine = node as Mine
+		if mine != null and not mine.is_queued_for_deletion() \
+				and mine.placer_id != target.get_instance_id():
+			mines.append(mine)
+	return mines
+
+
+## direction へ進めないか。壁・穴・ほかの戦車があるとき、進む先の道の上に地雷があるとき、
+## 進む先が敵の地雷の爆風の届きそうな所のとき（回っているうちに、前に置いた地雷のそばへ
+## 戻ってきて、爆発に巻きこまれるのを防ぐ）。
 func _is_orbit_blocked(direction: Vector2) -> bool:
-	return test_move(global_transform, direction * float(Constants.TILE_SIZE) * ORBIT_PROBE_TILES) \
-			or _own_mine_distance(direction) < MINE_AVOID_DISTANCE
+	var step: Vector2 = direction * float(Constants.TILE_SIZE) * ORBIT_PROBE_TILES
+	if test_move(global_transform, step) or _own_mine_distance(direction) < MINE_AVOID_DISTANCE:
+		return true
+	return _is_in_mine_zone(_get_enemy_mines(), global_position + step)
 
 
 ## 回る向き（自機への向きと直角）に、距離のずれを直す分（自機へ寄る・離れる）を足した向き。
