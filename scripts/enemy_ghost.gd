@@ -91,7 +91,7 @@ func _trace_ricochet_path(
 	# 通り道は、弾がじっさいに跳ね返る回数ぶんを調べる。
 	var path: PackedVector2Array = FireLineGuard.get_bullet_path(
 			self, _tracer, space, angle_rad, muzzle_distance, stats.max_bounces)
-	if (FireLineGuard.is_ally_near_path(self, target, path)
+	if (FireLineGuard.is_ally_near_path(self, target, path, stats.bullet_speed)
 			or FireLineGuard.is_risky_mine_near_path(self, target, path, MINE_AVOID_DISTANCE)):
 		_guard_blocked = true
 		return -1.0

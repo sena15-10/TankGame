@@ -40,9 +40,10 @@ static func get_bullet_path(
 	return path
 
 
-## path のそば（弾より MARGIN だけ太い線）に、味方の戦車がいるか。tank（撃つ本人）と
-## target（自機）は数えない。
-static func is_ally_near_path(tank: Tank, target: Tank, path: PackedVector2Array) -> bool:
+## path のそば（弾より MARGIN だけ太い線）に、味方の戦車がいるか、弾が飛んでいる間に入ってきそうか。
+## tank（撃つ本人）と target（自機）は数えない。bullet_speed は弾の速さ（px/秒）。
+static func is_ally_near_path(
+		tank: Tank, target: Tank, path: PackedVector2Array, bullet_speed: float) -> bool:
 	var limit: float = TANK_HALF_SIZE + Bullet.RADIUS + MARGIN
 	for node: Node in tank.get_tree().get_nodes_in_group(Tank.GROUP):
 		var ally: Tank = node as Tank
@@ -50,6 +51,33 @@ static func is_ally_near_path(tank: Tank, target: Tank, path: PackedVector2Array
 			continue
 		if _distance_to_path(ally.global_position, path) < limit:
 			return true
+		if _will_meet_bullet(ally, path, bullet_speed, limit):
+			return true
+	return false
+
+
+## ally がいまの向き・速さのまま動いたとき、path を飛ぶ弾と limit（px）より近くですれちがうか
+## （撃ったあとに、動いている味方が弾の通り道へ入ってくるのを防ぐ）。
+## 区間ごとに、弾と ally がどちらもまっすぐ動くとして、いちばん近づく時刻の距離を調べる。
+static func _will_meet_bullet(
+		ally: Tank, path: PackedVector2Array, bullet_speed: float, limit: float) -> bool:
+	if ally.velocity.is_zero_approx() or bullet_speed <= 0.0:
+		return false
+	var elapsed: float = 0.0
+	for index: int in path.size() - 1:
+		var length: float = path[index].distance_to(path[index + 1])
+		if is_zero_approx(length):
+			continue
+		var seconds: float = length / bullet_speed
+		# ally から見た、弾の場所（区間の始め）と、弾の速度。
+		var offset: Vector2 = path[index] - (ally.global_position + ally.velocity * elapsed)
+		var relative: Vector2 = (path[index + 1] - path[index]) / seconds - ally.velocity
+		var nearest_time: float = 0.0
+		if not relative.is_zero_approx():
+			nearest_time = clampf(-offset.dot(relative) / relative.length_squared(), 0.0, seconds)
+		if (offset + relative * nearest_time).length() < limit:
+			return true
+		elapsed += seconds
 	return false
 
 
