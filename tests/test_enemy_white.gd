@@ -1,8 +1,10 @@
 extends Node2D
 ## 白（ゴースト）の確認用。[1] 20面、R キーで同じ面をやり直す。
 ## 始まると、まず 30 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 自機の 0.9 倍で動く・同時に2発まで・弾は 4.8 マス/秒・地雷は1台につき2個まで
-## ・透明化: 画面の外で、始まって 3 秒たつと消える。撃った瞬間に姿が出て、0.5 秒見えてからまた消える
+## ・性能: 自機の 0.9 倍で動く・同時に2発まで・撃つ間隔は 0.5 秒・弾は 4.8 マス/秒・
+##   地雷は1台につき2個まで
+## ・透明化: 画面の外で、始まって 3 秒たつと消える。1発目を撃っても消えたままで、
+##   2発目（撃ち切った1発）を撃った瞬間に姿が出て、0.5 秒見えてからまた消える
 ## ・攻め守り: 画面の白（弾が当たっても壊れない）が、前進と後退を半々くらいでくり返し、
 ##   後退の間は低いエンジン音、前進の間は高いエンジン音を使う。的には 6 マスくらいまで近づき、
 ##   それより近くにはほとんどいない
@@ -11,6 +13,9 @@ extends Node2D
 ## 調べ終わったら、20面を本物の自機で遊べるようにする。
 
 enum Check { WAITING, OK, NG }
+## 透明化を測る白に撃たせる手順。消えるのを待つ → 1発目を撃った（次が撃てるまで待つ）
+## → 2発目を撃った（また消えるまで測る）。
+enum RevealStep { WAIT, FIRST, LAST }
 
 ## 柱がいくつかある広い地形。的（P）はまん中、白は四すみから出発する。
 const STAGE_LINES: PackedStringArray = [
@@ -49,12 +54,17 @@ const EXPECTED_MAX_BULLETS: int = 2
 const EXPECTED_BULLET_TILES: float = 4.8
 const BULLET_TOLERANCE_TILES: float = 0.05
 const EXPECTED_MAX_MINES: int = 2
+## 仕様書の値: 1発撃ってから次を撃てるまで 0.5 秒（赤の1拍と同じ）。この幅（秒）以内なら合っているとみなす。
+const EXPECTED_FIRE_INTERVAL: float = 0.5
+const FIRE_INTERVAL_TOLERANCE: float = 0.04
 ## 透明化: 始まってから消えきるまでの秒数（3 秒 + 薄くなる 0.3 秒）と、撃ってから「はっきり見えている」
 ## 秒数（0.5 秒）、消えきるまでの秒数（0.5 + 0.3 秒）。それぞれ、この幅（秒）以内なら合っているとみなす。
 const EXPECTED_HIDE_SECONDS: float = 3.3
 const EXPECTED_REVEAL_FULL_SECONDS: float = 0.5
 const EXPECTED_REVEAL_SECONDS: float = 0.8
 const GHOST_TOLERANCE_SECONDS: float = 0.07
+## 透明化を測る白に、消えきってからこの秒数待って、次の1発目を撃たせる。
+const REVEAL_REST_SECONDS: float = 0.4
 ## 攻め守り: 後退していた時間の割合がこの範囲なら「半々くらい」とみなす（くじは 2〜4 秒ごとなので、
 ## 30 秒 × 4 台でも 40 回ほどしか引けず、ばらつきが大きい。何回か測ると 31〜68% だった）。
 const RETREAT_MIN_RATIO: float = 0.2
@@ -63,10 +73,11 @@ const RETREAT_MAX_RATIO: float = 0.8
 ## （くじを引いたフレームだけは、音の切りかえが1フレーム遅れる）。
 const ENGINE_MIN_RATIO: float = 0.98
 ## 的に近づきすぎない: 的からこのマス数より近くにいた時間の割合が、NEAR_MAX_RATIO 以下なら OK
-## （近づくのは 6 マスまで。ただし、後退の道が柱や地雷をよけるときに、1秒ほど的の近くを通ることがある。
-## いちばん近い距離ではなく、時間の割合で見る）。
+## （近づくのは 6 マスまで。ただし、後退の道が柱や地雷をよけるときに、しばらく的の近くを通ることがある。
+## いちばん近い距離ではなく、時間の割合で見る。何回か測ると 0〜9% だった。的へ詰め寄る動きに
+## なっていれば、半分以上の時間が近くになる）。
 const NEAR_TILES: float = 4.5
-const NEAR_MAX_RATIO: float = 0.05
+const NEAR_MAX_RATIO: float = 0.15
 ## 的に近づいている: いちばん近づいたときの距離が、このマス数以内なら OK。
 const APPROACH_MAX_TILES: float = 7.0
 ## 回避率: 1回に並べる白の数、くり返す回数、1回の長さ（秒）、合格の範囲（データの率 60% のまわり）。
@@ -82,7 +93,6 @@ const DODGE_BULLET_SPREAD: float = 10.0
 ## 透明化と同時弾数を測る白を置く場所（画面の外）と、的までの向きと距離。
 const HIDE_ORIGIN: Vector2 = Vector2(400.0, 2000.0)
 const REVEAL_ORIGIN: Vector2 = Vector2(400.0, 3000.0)
-const REVEAL_TARGET_OFFSET: Vector2 = Vector2(256.0, 0.0)
 const FAR_ORIGIN: Vector2 = Vector2(400.0, 4000.0)
 ## 的は、白が狙える長さ（1000 px）の中で、弾が2発たまるくらい遠くに置く。
 const FAR_TARGET_OFFSET: Vector2 = Vector2(900.0, 0.0)
@@ -144,8 +154,16 @@ var _probe_root: Node2D = null
 var _hide_probe: EnemyGhost = null
 var _hide_seconds: float = -1.0
 var _reveal_probe: EnemyGhost = null
-## 透明化を測る白が撃ってから、また消えきるまでを測っている途中か。
-var _reveal_open: bool = false
+## 透明化を測る白が撃った弾を入れる所（測り終わるたびに、弾を消して撃ち直せるようにする）。
+var _reveal_holder: Node2D = null
+var _reveal_step: RevealStep = RevealStep.WAIT
+var _reveal_step_time: float = 0.0
+## 1発目を撃ってから2発目までの間、ずっと消えたままだったか。
+var _first_stayed_hidden: bool = false
+var _first_shots: int = 0
+var _first_ok_shots: int = 0
+## 1発目を撃ってから、2発目が撃てるようになるまでの秒数（撃つ間隔）。
+var _shot_gap: float = -1.0
 var _reveal_full_time: float = 0.0
 var _reveal_time: float = 0.0
 var _reveal_shots: int = 0
@@ -263,24 +281,19 @@ func _start_check() -> void:
 
 
 ## 画面の外に、動かない白を3台置く。1台は的なし（撃たない）で、始まってから消えるまでの時間を測る。
-## 1台は近くの的を撃たせて、撃ったあとに見えている時間を測る。もう1台は遠くの的を撃たせて、
-## 同時弾数と弾の速さを測る。撃つ2台は、くじを 100% にする。
+## 1台も的なしで、ここから1発ずつ撃たせて、1発目では消えたまま・2発目で姿が出ることと、
+## 撃つ間隔を測る。もう1台は遠くの的を撃たせて（くじは 100%）、同時弾数と弾の速さを測る。
 func _start_probes() -> void:
 	var stats: TankStats = WHITE_STATS.duplicate() as TankStats
 	stats.aim_fire_rate = 1.0
 	_hide_probe = _make_ghost(StillGhost, WHITE_STATS)
 	_hide_probe.position = HIDE_ORIGIN
 	_probe_root.add_child(_hide_probe)
-	var reveal_holder: Node2D = Node2D.new()
-	_probe_root.add_child(reveal_holder)
-	var reveal_target: DummyTarget = _make_dummy()
-	reveal_target.position = REVEAL_ORIGIN + REVEAL_TARGET_OFFSET
-	reveal_holder.add_child(reveal_target)
-	_reveal_probe = _make_ghost(StillGhost, stats)
+	_reveal_holder = Node2D.new()
+	_probe_root.add_child(_reveal_holder)
+	_reveal_probe = _make_ghost(StillGhost, WHITE_STATS)
 	_reveal_probe.position = REVEAL_ORIGIN
-	_reveal_probe.target = reveal_target
-	reveal_holder.child_entered_tree.connect(_on_reveal_child_entered)
-	reveal_holder.add_child(_reveal_probe)
+	_reveal_holder.add_child(_reveal_probe)
 	var far_holder: Node2D = Node2D.new()
 	_probe_root.add_child(far_holder)
 	var far_target: DummyTarget = _make_dummy()
@@ -311,31 +324,49 @@ func _make_dummy() -> DummyTarget:
 
 
 ## 透明化を測る2台を見る。撃たない白は、消えきった時刻を記録する。
-## 撃つ白は、撃ってからの「はっきり見えている時間」と「消えきるまでの時間」を測る。
+## 撃つ白は、消えている間に1発目を撃たせ、撃てるようになりしだい2発目を撃たせる。
+## 1発目から2発目までは消えたままか、2発目のあとの「はっきり見えている時間」と
+## 「消えきるまでの時間」が合っているかを見る。測り終わったら弾を消して、くり返す。
 func _watch_ghost_probes(delta: float) -> void:
 	if _hide_seconds < 0.0 and _hide_probe.is_hidden():
 		_hide_seconds = _time
-	if not _reveal_open:
-		return
-	if _reveal_probe.is_hidden():
-		_reveal_open = false
-		_reveal_shots += 1
-		if (absf(_reveal_full_time - EXPECTED_REVEAL_FULL_SECONDS) <= GHOST_TOLERANCE_SECONDS
-				and absf(_reveal_time - EXPECTED_REVEAL_SECONDS) <= GHOST_TOLERANCE_SECONDS):
-			_reveal_ok_shots += 1
-		return
-	_reveal_time += delta
-	if is_equal_approx(_reveal_probe.modulate.a, 1.0):
-		_reveal_full_time += delta
+	_reveal_step_time += delta
+	match _reveal_step:
+		RevealStep.WAIT:
+			if (_reveal_probe.is_hidden() and _reveal_step_time >= REVEAL_REST_SECONDS
+					and _reveal_probe.try_fire()):
+				_first_stayed_hidden = true
+				_set_reveal_step(RevealStep.FIRST)
+		RevealStep.FIRST:
+			if not _reveal_probe.is_hidden():
+				_first_stayed_hidden = false
+			if _reveal_probe.try_fire():
+				_shot_gap = _reveal_step_time
+				_first_shots += 1
+				if _first_stayed_hidden:
+					_first_ok_shots += 1
+				_reveal_full_time = 0.0
+				_reveal_time = 0.0
+				_set_reveal_step(RevealStep.LAST)
+		RevealStep.LAST:
+			if not _reveal_probe.is_hidden():
+				_reveal_time += delta
+				if is_equal_approx(_reveal_probe.modulate.a, 1.0):
+					_reveal_full_time += delta
+				return
+			_reveal_shots += 1
+			if (absf(_reveal_full_time - EXPECTED_REVEAL_FULL_SECONDS) <= GHOST_TOLERANCE_SECONDS
+					and absf(_reveal_time - EXPECTED_REVEAL_SECONDS) <= GHOST_TOLERANCE_SECONDS):
+				_reveal_ok_shots += 1
+			for child: Node in _reveal_holder.get_children():
+				if child is Bullet:
+					child.queue_free()
+			_set_reveal_step(RevealStep.WAIT)
 
 
-## 透明化を測る白が撃った。消えているときに撃った弾だけ、そこから測り始める。
-func _on_reveal_child_entered(node: Node) -> void:
-	if not (node is Bullet) or not _checking or _reveal_open or not _reveal_probe.is_hidden():
-		return
-	_reveal_open = true
-	_reveal_full_time = 0.0
-	_reveal_time = 0.0
+func _set_reveal_step(step: RevealStep) -> void:
+	_reveal_step = step
+	_reveal_step_time = 0.0
 
 
 func _on_far_child_entered(node: Node) -> void:
@@ -402,13 +433,14 @@ func _track_counts() -> Vector2i:
 
 
 func _spec_text() -> String:
-	return "自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒・地雷 最大 %d 個" % [
-			_max_speed / PLAYER_STATS.move_speed, _max_live_bullets, _bullet_tiles, _max_mines]
+	return "自機の %.2f 倍・同時 %d 発・撃つ間隔 %.2f 秒・弾 %.2f マス/秒・地雷 最大 %d 個" % [
+			_max_speed / PLAYER_STATS.move_speed, _max_live_bullets, _shot_gap, _bullet_tiles,
+			_max_mines]
 
 
 func _ghost_text() -> String:
-	return "%.2f 秒で消えた・撃って見えた回数 %d/%d・画面の白が消えていた時間 %.0f%%" % [
-			_hide_seconds, _reveal_ok_shots, _reveal_shots,
+	return "%.2f 秒で消えた・1発目で消えたまま %d/%d・2発目で見えた %d/%d・画面の白が消えていた時間 %.0f%%" % [
+			_hide_seconds, _first_ok_shots, _first_shots, _reveal_ok_shots, _reveal_shots,
 			_hidden_time * 100.0 / maxf(_move_time, 0.001)]
 
 
@@ -434,10 +466,12 @@ func _finish_checks() -> void:
 	_spec_check = Check.OK if (absf(_max_speed / PLAYER_STATS.move_speed - EXPECTED_SPEED_RATIO)
 			<= SPEED_TOLERANCE and _max_live_bullets == EXPECTED_MAX_BULLETS
 			and WHITE_STATS.max_bullets == EXPECTED_MAX_BULLETS
+			and absf(_shot_gap - EXPECTED_FIRE_INTERVAL) <= FIRE_INTERVAL_TOLERANCE
 			and absf(_bullet_tiles - EXPECTED_BULLET_TILES) <= BULLET_TOLERANCE_TILES
 			and _max_mines >= 1 and _max_mines <= EXPECTED_MAX_MINES
 			and WHITE_STATS.max_mines == EXPECTED_MAX_MINES) else Check.NG
 	_ghost_check = Check.OK if (absf(_hide_seconds - EXPECTED_HIDE_SECONDS) <= GHOST_TOLERANCE_SECONDS
+			and _first_shots > 0 and _first_ok_shots == _first_shots
 			and _reveal_shots > 0 and _reveal_ok_shots == _reveal_shots) else Check.NG
 	var retreat_ratio: float = _retreat_time / maxf(_move_time, 0.001)
 	_move_check = Check.OK if (retreat_ratio >= RETREAT_MIN_RATIO and retreat_ratio <= RETREAT_MAX_RATIO

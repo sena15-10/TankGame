@@ -1,14 +1,15 @@
 class_name EnemyGhost
 extends EnemyMineLayer
 ## 白の敵（ゴースト）。プレイが始まって stats.ghost_hide_delay 秒たつと姿が消え、キャタピラの跡だけが
-## 床に残る。弾を撃った瞬間に姿が出て、stats.ghost_reveal_seconds 秒たつとまた消える。
+## 床に残る。同時に撃てる弾を撃ち切った1発（2発まで撃てるので、2発目）を撃った瞬間に姿が出て、
+## stats.ghost_reveal_seconds 秒たつとまた消える。1発目を撃っただけでは姿は出ない。
 ## 姿が見えない間も当たり判定は残るので、弾も地雷の爆風も当たる。
 ## ・動き方は茶と同じ「前進・後退のくじ」（数値は data/enemy_white_stats.tres）
 ## ・地雷の使い方は黄の EnemyMineLayer と同じ
 ## ・前進している間（攻め）は高いエンジン音、後退している間（守り）は低いエンジン音を鳴らす
 ##   （見えなくても、いまの状態が音で分かるように）
 
-## 姿が消えるときに、この秒数をかけて薄くする（出るときは、撃った瞬間にすぐ出る）。
+## 姿が消えるときに、この秒数をかけて薄くする（出るときは、撃ち切った瞬間にすぐ出る）。
 const FADE_SECONDS: float = 0.3
 
 ## 姿が見えている残りの秒数。0 になったら消え始める。
@@ -36,10 +37,11 @@ func _physics_process(delta: float) -> void:
 	super(delta)
 
 
-## 撃った瞬間に姿を出す（自機を撃つときも、地雷を撃つときも同じ）。
+## 同時に撃てる弾を撃ち切った1発を撃った瞬間に、姿を出す（自機を撃つときも、地雷を撃つときも同じ）。
+## まだ撃てる弾が残っている1発では出さない（続けて撃つ間は、最後の1発まで場所が分からないように）。
 func try_fire() -> bool:
 	var fired: bool = super()
-	if fired:
+	if fired and _live_bullets >= stats.max_bullets:
 		_visible_left = maxf(_visible_left, stats.ghost_reveal_seconds)
 		modulate.a = 1.0
 	return fired
