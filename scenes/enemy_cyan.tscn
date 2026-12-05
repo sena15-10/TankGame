@@ -7,3 +7,22 @@
 [node name="EnemyCyan" instance=ExtResource("1")]
 script = ExtResource("2")
 stats = ExtResource("3")
+
+[node name="BarrelEdge" type="Polygon2D" parent="Turret/TurretSprite" index="0"]
+color = Color(0.47, 0.47, 0.47, 1)
+polygon = PackedVector2Array(15, -2, 21, -2, 21, 2, 15, 2)
+
+[node name="BarrelFill" type="Polygon2D" parent="Turret/TurretSprite" index="1"]
+color = Color(0.92, 0.92, 0.92, 1)
+polygon = PackedVector2Array(15, -1, 21, -1, 21, 1, 15, 1)
+
+[node name="TipEdge" type="Polygon2D" parent="Turret/TurretSprite" index="2"]
+color = Color(0.47, 0.47, 0.47, 1)
+polygon = PackedVector2Array(20, -3.5, 25, -3.5, 25, 3.5, 20, 3.5)
+
+[node name="TipFill" type="Polygon2D" parent="Turret/TurretSprite" index="3"]
+color = Color(0.92, 0.92, 0.92, 1)
+polygon = PackedVector2Array(21, -2.5, 24, -2.5, 24, 2.5, 21, 2.5)
+
+[node name="Muzzle" parent="Turret" index="1"]
+position = Vector2(28, 0)

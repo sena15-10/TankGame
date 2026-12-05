@@ -24,6 +24,7 @@ const ENEMY_SCENES: Dictionary[String, PackedScene] = {
 	"black": preload("res://scenes/enemy_black.tscn"),
 	"white": preload("res://scenes/enemy_white.tscn"),
 	"orange": preload("res://scenes/enemy_orange.tscn"),
+	"cyan": preload("res://scenes/enemy_cyan.tscn"),
 }
 
 var player: Player = null

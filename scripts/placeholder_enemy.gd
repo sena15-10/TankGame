@@ -6,7 +6,6 @@ extends Tank
 
 ## 種類ごとの四角の色。本物の敵を作ったら、World.ENEMY_SCENES に足してここから外す。
 const COLORS: Dictionary[String, Color] = {
-	"cyan": Color(0.30, 0.80, 0.90),
 	"graybrown": Color(0.56, 0.48, 0.40),
 }
 ## 色が決まっていない種類に使う、目立つ色。
