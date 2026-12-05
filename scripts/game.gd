@@ -25,6 +25,9 @@ var _stage_number: int = 1
 var _stage_count: int = 0
 var _lives: int = START_LIVES
 var _world: World = null
+## BGM を鳴らすプレイヤーと、いまの面の曲（Bgm.pick で決める。曲なしの面は null）。
+var _bgm_player: AudioStreamPlayer = null
+var _stage_bgm: AudioStream = null
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
@@ -35,6 +38,11 @@ var _world: World = null
 
 func _ready() -> void:
 	_phase_timer.timeout.connect(_on_phase_timer_timeout)
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.volume_db = Bgm.VOLUME_DB
+	# 曲が最後まで流れたら、頭からもう一度流す（stop() で止めたときは finished は出ない）。
+	_bgm_player.finished.connect(_bgm_player.play)
+	add_child(_bgm_player)
 	_stage_count = StageLoader.count_stages()
 	_start_new_game()
 
@@ -77,6 +85,8 @@ func _debug_change_stage(step: int) -> void:
 ## 面を最初から作り直し、開始表示を出す。
 func _start_stage(stage_number: int) -> void:
 	_stage_number = stage_number
+	# 開始のジングルと重ならないよう、開始表示の間は BGM を止めておく。
+	_stop_bgm()
 	if _world != null:
 		remove_child(_world)
 		_world.queue_free()
@@ -98,6 +108,7 @@ func _start_stage(stage_number: int) -> void:
 	_world.enemy_destroyed.connect(_on_enemy_destroyed)
 	# 開始表示の間は、面の中身をまるごと止める。
 	_world.process_mode = Node.PROCESS_MODE_DISABLED
+	_stage_bgm = Bgm.pick(data)
 
 	_phase = Phase.INTRO
 	_show_message("STAGE %d" % stage_number, "")
@@ -116,6 +127,7 @@ func _on_phase_timer_timeout() -> void:
 			_phase = Phase.PLAYING
 			_stage_intro.hide()
 			_show_message("", "")
+			_play_bgm()
 		Phase.CLEARED:
 			_start_stage(_stage_number + 1)
 		Phase.MISSED:
@@ -133,6 +145,7 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 		return
 	# クリアが決まった後に流れ弾や地雷でミスにならないよう、弾と地雷を消す。
 	_world.remove_bullets_and_mines()
+	_stop_bgm()
 	Sfx.play(self, Sfx.STAGE_CLEAR, -3.0, 0.0)
 	if _stage_number >= _stage_count:
 		_phase = Phase.ALL_CLEAR
@@ -149,8 +162,22 @@ func _on_player_destroyed() -> void:
 	_lives -= 1
 	_phase = Phase.MISSED
 	_update_status()
+	_stop_bgm()
 	Sfx.play(self, Sfx.PLAYER_MISS, -3.0, 0.0)
 	_phase_timer.start(MISS_SECONDS)
+
+
+## いまの面の曲を頭から流す。曲が決まっていない面では何も流さない。
+func _play_bgm() -> void:
+	if _stage_bgm == null:
+		return
+	_bgm_player.stream = _stage_bgm
+	_bgm_player.play()
+
+
+func _stop_bgm() -> void:
+	if _bgm_player != null:
+		_bgm_player.stop()
 
 
 func _show_message(message: String, hint: String) -> void:

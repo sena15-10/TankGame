@@ -1,0 +1,93 @@
+extends Node2D
+## BGM の確認用。本編（scenes/main.tscn）をそのまま動かし、上に BGM の様子を出す。
+## PageDown / PageUp で面を切り替えて、聞いて確かめられる（エディタから実行したときだけ）。
+## 始まってすぐ、次のことを自動で調べて OK / NG を出す:
+## ・曲の選び方: 敵が灰と茶だけの面は stage_bgm、ほかの色がいる面は曲なし
+## ・本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が鳴る
+
+enum Check { WAITING, OK, NG }
+
+const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
+## stage_bgm を流す色（この色だけの面で流れる）。
+const BASIC_TYPES: Array[String] = ["gray", "brown"]
+## 開始表示（2秒）の途中と、終わったあとに、鳴っているかを見る時間（秒）。
+const INTRO_CHECK_SECONDS: float = 1.0
+const PLAY_CHECK_SECONDS: float = 2.5
+const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
+const PANEL_HEIGHT: float = 44.0
+const PANEL_TOP: float = 24.0
+const TEXT_MARGIN: float = 8.0
+const FONT_SIZE: int = 13
+const CHECK_BBCODE: Array[String] = [
+	"[color=yellow]確認中[/color]", "[color=lime]OK[/color]", "[color=red]NG[/color]",
+]
+const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
+
+var _main: Node = null
+var _label: RichTextLabel = null
+var _pick_check: Check = Check.WAITING
+var _play_check: Check = Check.WAITING
+var _bgm_stages: PackedStringArray = PackedStringArray()
+
+
+func _ready() -> void:
+	_main = MAIN_SCENE.instantiate()
+	add_child(_main)
+	var hud: CanvasLayer = CanvasLayer.new()
+	hud.layer = 10
+	add_child(hud)
+	var panel: ColorRect = ColorRect.new()
+	panel.color = PANEL_COLOR
+	panel.position = Vector2(0.0, PANEL_TOP)
+	panel.size = Vector2(float(Constants.STAGE_COLS * Constants.TILE_SIZE), PANEL_HEIGHT)
+	hud.add_child(panel)
+	_label = RichTextLabel.new()
+	_label.bbcode_enabled = true
+	_label.position = Vector2(TEXT_MARGIN, PANEL_TOP + 2.0)
+	_label.size = panel.size - Vector2(TEXT_MARGIN * 2.0, 2.0)
+	_label.add_theme_font_size_override("normal_font_size", FONT_SIZE)
+	hud.add_child(_label)
+	_check_pick()
+	_check_play()
+
+
+func _process(_delta: float) -> void:
+	var player: AudioStreamPlayer = _main.get("_bgm_player") as AudioStreamPlayer
+	var track: AudioStream = _main.get("_stage_bgm") as AudioStream
+	var track_text: String = track.resource_path.get_file() if track != null else "なし"
+	_label.text = ("BGM の確認  この面の曲 %s ・ %s   [PageDown][PageUp] 面を切り替え\n"
+			+ "曲の選び方 %s（stage_bgm の面: %s）   本編で鳴る %s") % [
+			track_text, "再生中" if player != null and player.playing else "止まっている",
+			CHECK_BBCODE[_pick_check], "・".join(_bgm_stages), CHECK_BBCODE[_play_check]]
+
+
+## すべての面について、Bgm.pick の結果が「灰と茶だけの面なら stage_bgm、それ以外は曲なし」かを見る。
+func _check_pick() -> void:
+	var all_ok: bool = true
+	for stage_number: int in range(1, StageLoader.count_stages() + 1):
+		var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number))
+		if data == null:
+			all_ok = false
+			continue
+		var only_basic: bool = not data.enemy_types.is_empty()
+		for type: String in data.enemy_types:
+			if not BASIC_TYPES.has(type):
+				only_basic = false
+		var track: AudioStream = Bgm.pick(data)
+		if track != null:
+			_bgm_stages.append(str(stage_number))
+		if track != (Bgm.STAGE_BGM if only_basic else null):
+			all_ok = false
+	_pick_check = Check.OK if all_ok else Check.NG
+
+
+## 本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が鳴るかを見る。
+func _check_play() -> void:
+	var player: AudioStreamPlayer = _main.get("_bgm_player") as AudioStreamPlayer
+	await get_tree().create_timer(INTRO_CHECK_SECONDS, true, true).timeout
+	var silent_in_intro: bool = player != null and not player.playing
+	await get_tree().create_timer(PLAY_CHECK_SECONDS - INTRO_CHECK_SECONDS, true, true).timeout
+	var playing: bool = player != null and player.playing and player.stream == Bgm.STAGE_BGM
+	_play_check = Check.OK if silent_in_intro and playing else Check.NG
+	print("BGM の確認: 曲の選び方 %s（stage_bgm の面: %s） / 本編で鳴る %s" % [
+			CHECK_PLAIN[_pick_check], "・".join(_bgm_stages), CHECK_PLAIN[_play_check]])
