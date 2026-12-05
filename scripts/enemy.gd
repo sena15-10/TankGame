@@ -343,7 +343,7 @@ func _follow_path(delta: float) -> Vector2:
 	if _path_timer <= 0.0 or _path.is_empty():
 		_path_timer = PATH_UPDATE_INTERVAL
 		_blocked_cells = _get_blocked_cells()
-		_path = nav.find_path(my_cell, destination, _blocked_cells, _can_breach_walls())
+		_path = _find_path(my_cell, destination)
 		_path_index = _skip_ahead(_first_path_index())
 		if _is_retreating and _path.is_empty():
 			# 下がる先への道がふさがった。あきらめて、次のくじまでその場のまわりを巡回する。
@@ -387,6 +387,17 @@ func _skip_ahead(index: int) -> int:
 				WALK_HALF_SIZE, _blocked_cells, float(Constants.TILE_SIZE)):
 			return candidate
 	return index
+
+
+## my_cell から destination までの道を探す（通らないマスは _blocked_cells）。
+## 紫（EnemyHunter）が上書きして、ほかの紫と別の道を選ぶ。
+func _find_path(my_cell: Vector2i, destination: Vector2i) -> Array[Vector2i]:
+	return nav.find_path(my_cell, destination, _blocked_cells, _can_breach_walls())
+
+
+## これから通る道（マスの列。いま向かっているマスから先）。道をたどっていなければ空。
+func get_route() -> Array[Vector2i]:
+	return _path.slice(_path_index)
 
 
 ## 新しい道で、最初にどのマスの中心へ向かうか。いまのマスの中心と次のマスの中心の間に

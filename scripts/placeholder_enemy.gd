@@ -7,7 +7,6 @@ extends Tank
 ## 種類ごとの四角の色。本物の敵を作ったら、World.ENEMY_SCENES に足してここから外す。
 const COLORS: Dictionary[String, Color] = {
 	"orange": Color(0.95, 0.55, 0.15),
-	"purple": Color(0.60, 0.30, 0.80),
 	"red": Color(0.85, 0.20, 0.20),
 	"white": Color(0.95, 0.95, 0.95),
 	"black": Color(0.15, 0.15, 0.15),
