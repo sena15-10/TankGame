@@ -3,7 +3,7 @@ extends Node2D
 ## 始まると、まず 20 秒かけて、専用の地形で自動で調べる（自機の位置には当たっても壊れない的を置き、
 ## 画面の紫は撃たない）:
 ## ・速さ: 自機の 1.3 倍で動く
-## ・追跡: 2台とも、壁を回りこんで的の近くまで来る（4マスまで。体当たりはしない）
+## ・追跡: 2台とも、壁を回りこんで的の近くまで来る（6マスまで。体当たりはしない）
 ## ・挟み撃ち: 同じ側から出発した2台が、壁の上と下に分かれて回りこむ
 ## ・まわりを回る: 的の近くに着いたあとは、離れて追いかけ直したり止まったりせず、的のまわりを回り続ける
 ## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（50%）でよける
@@ -48,11 +48,11 @@ const EXPECTED_SPEED_RATIO: float = 1.3
 const SPEED_TOLERANCE: float = 0.02
 ## 「近くまで来た」とみなす距離（マス。approach_distance_tiles に余裕を足す）と、
 ## 「体当たりしない」とみなす、いちばん近づいたときの距離（マス）。
-const NEAR_TILES: float = 5.5
-const TOO_CLOSE_TILES: float = 2.0
+const NEAR_TILES: float = 7.5
+const TOO_CLOSE_TILES: float = 4.0
 ## まわりを回る: 近くに着いたあと、的からこのマス数より離れなければ「離れていない」とみなす
-## （approach_distance_tiles の 4 マスに、追いかけ直す 2 マスを足した距離）。
-const ORBIT_MAX_TILES: float = 6.0
+## （approach_distance_tiles の 6 マスに、追いかけ直す 2 マスを足した距離）。
+const ORBIT_MAX_TILES: float = 8.0
 ## 1フレームに動いた距離がこれ（px）より小さければ「止まっている」と数える。
 const ORBIT_STILL_DISTANCE: float = 0.5
 ## 近くに着いたあと、止まっていたフレームの割合がこれ以下なら OK（折り返すときの一瞬は止まる）。
