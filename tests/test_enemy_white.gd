@@ -10,6 +10,9 @@ extends Node2D
 ##   それより近くにはほとんどいない
 ## ・濃い跡: 画面の白が、濃い色のキャタピラの跡を残す
 ## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（80%）でよける
+## ・味方: 画面の外で、的のすぐ後ろに味方がいるとき、まっすぐは撃たず、その場で別の線
+##   （上の壁で跳ね返す線）を選んで的に当てる
+## 上の帯には OK・NG だけを出す。くわしい数字は、調べ終わったときに「出力」に1行で出す。
 ## 調べ終わったら、20面を本物の自機で遊べるようにする。
 
 enum Check { WAITING, OK, NG }
@@ -96,6 +99,15 @@ const REVEAL_ORIGIN: Vector2 = Vector2(400.0, 3000.0)
 const FAR_ORIGIN: Vector2 = Vector2(400.0, 4000.0)
 ## 的は、白が狙える長さ（1000 px）の中で、弾が2発たまるくらい遠くに置く。
 const FAR_TARGET_OFFSET: Vector2 = Vector2(900.0, 0.0)
+## 味方の確認で、白・的・味方・壁を置く場所（画面の外）。的は白の右、味方は的のすぐ後ろ（まっすぐ
+## 撃って外れると当たる所）、壁は白と的の上（跳ね返して的に当てられる所）に置く。
+const ALLY_ORIGIN: Vector2 = Vector2(400.0, 8000.0)
+const ALLY_TARGET_OFFSET: Vector2 = Vector2(256.0, 0.0)
+const ALLY_BEHIND_OFFSET: Vector2 = Vector2(64.0, 0.0)
+const ALLY_WALL_OFFSET: Vector2 = Vector2(128.0, -176.0)
+const ALLY_WALL_SIZE: Vector2 = Vector2(640.0, 32.0)
+## 的への向きとの差がこの角度（度）以内の弾は、「まっすぐ撃った弾」と数える。
+const ALLY_DIRECT_TOLERANCE_DEG: float = 5.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
@@ -106,9 +118,11 @@ const CHECK_BBCODE: Array[String] = [
 const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 
 
-## 弾が当たっても壊れない的。
+## 弾が当たっても壊れない的。当たった回数を数える。
 class DummyTarget:
 	extends Tank
+
+	var hits: int = 0
 
 	func _ready() -> void:
 		super()
@@ -116,7 +130,22 @@ class DummyTarget:
 		collision_mask = 0
 
 	func take_hit() -> void:
-		pass
+		hits += 1
+
+
+## 弾が当たっても壊れない味方（敵のなかま）。当たった回数を数える。
+class DummyAlly:
+	extends Tank
+
+	var hits: int = 0
+
+	func _ready() -> void:
+		super()
+		collision_layer = Constants.LAYER_ENEMY
+		collision_mask = 0
+
+	func take_hit() -> void:
+		hits += 1
 
 
 ## 巡回で動かない白（消え方・撃ち方・弾のよけ方だけを測るため）。地雷も置かない。
@@ -182,6 +211,11 @@ var _ghost_check: Check = Check.WAITING
 var _move_check: Check = Check.WAITING
 var _track_check: Check = Check.WAITING
 var _dodge_check: Check = Check.WAITING
+var _ally_target: DummyTarget = null
+var _ally_dummy: DummyAlly = null
+var _ally_direct_shots: int = 0
+var _ally_other_shots: int = 0
+var _ally_check: Check = Check.WAITING
 
 
 func _ready() -> void:
@@ -213,10 +247,10 @@ func _process(_delta: float) -> void:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 20面 ・ [R] やり直し\n"
-			+ "性能 %s 透明化 %s（%s） 攻め守り %s（%s） 濃い跡 %s 回避率 %s（%s）") % [
-			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_ghost_check], _ghost_text(),
-			CHECK_BBCODE[_move_check], _move_text(), CHECK_BBCODE[_track_check],
-			CHECK_BBCODE[_dodge_check], _dodge_text()]
+			+ "性能 %s ・ 透明化 %s ・ 攻め守り %s ・ 濃い跡 %s ・ 回避率 %s ・ 味方 %s") % [
+			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_ghost_check],
+			CHECK_BBCODE[_move_check], CHECK_BBCODE[_track_check],
+			CHECK_BBCODE[_dodge_check], CHECK_BBCODE[_ally_check]]
 
 
 func _physics_process(delta: float) -> void:
@@ -304,6 +338,51 @@ func _start_probes() -> void:
 	_far_probe.target = far_target
 	far_holder.child_entered_tree.connect(_on_far_child_entered)
 	far_holder.add_child(_far_probe)
+	_start_ally_probe(stats)
+
+
+## 味方の確認の場面を作る。動かない白（くじは 100%）の右に的、的のすぐ後ろに味方、上に壁を置く。
+## 的へまっすぐ撃つと、外れた弾が味方に当たる。壁で跳ね返す線なら、味方のそばを通らない。
+func _start_ally_probe(stats: TankStats) -> void:
+	var holder: Node2D = Node2D.new()
+	_probe_root.add_child(holder)
+	var wall: StaticBody2D = StaticBody2D.new()
+	wall.collision_layer = Constants.LAYER_WALL
+	wall.collision_mask = 0
+	var rect: RectangleShape2D = RectangleShape2D.new()
+	rect.size = ALLY_WALL_SIZE
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	shape.shape = rect
+	wall.add_child(shape)
+	wall.position = ALLY_ORIGIN + ALLY_WALL_OFFSET
+	holder.add_child(wall)
+	_ally_target = _make_dummy()
+	_ally_target.position = ALLY_ORIGIN + ALLY_TARGET_OFFSET
+	holder.add_child(_ally_target)
+	var ally_node: Node = TANK_SCENE.instantiate()
+	ally_node.set_script(DummyAlly)
+	_ally_dummy = ally_node as DummyAlly
+	_ally_dummy.stats = WHITE_STATS
+	_ally_dummy.position = _ally_target.position + ALLY_BEHIND_OFFSET
+	holder.add_child(_ally_dummy)
+	var probe: EnemyGhost = _make_ghost(StillGhost, stats)
+	probe.position = ALLY_ORIGIN
+	probe.target = _ally_target
+	holder.child_entered_tree.connect(_on_ally_child_entered)
+	holder.add_child(probe)
+
+
+## 味方の確認の白が撃った。的へまっすぐ撃った弾か、ほかの向きへ撃った弾かを数える。
+func _on_ally_child_entered(node: Node) -> void:
+	var bullet: Bullet = node as Bullet
+	if bullet == null:
+		return
+	var off_deg: float = rad_to_deg(absf(angle_difference(
+			bullet.direction.angle(), ALLY_TARGET_OFFSET.angle())))
+	if off_deg <= ALLY_DIRECT_TOLERANCE_DEG:
+		_ally_direct_shots += 1
+	else:
+		_ally_other_shots += 1
 
 
 ## 戦車の見た目と当たり判定はそのまま使い、スクリプトだけ差しかえて、白を作る。
@@ -462,6 +541,11 @@ func _dodge_text() -> String:
 			float(_dodge_survived) * 100.0 / float(total), WHITE_STATS.dodge_rate * 100.0]
 
 
+func _ally_text() -> String:
+	return "まっすぐ撃った %d 発・別の線で撃った %d 発・的に当たった %d 回・味方に当たった %d 回" % [
+			_ally_direct_shots, _ally_other_shots, _ally_target.hits, _ally_dummy.hits]
+
+
 func _finish_checks() -> void:
 	_spec_check = Check.OK if (absf(_max_speed / PLAYER_STATS.move_speed - EXPECTED_SPEED_RATIO)
 			<= SPEED_TOLERANCE and _max_live_bullets == EXPECTED_MAX_BULLETS
@@ -481,10 +565,13 @@ func _finish_checks() -> void:
 	var counts: Vector2i = _track_counts()
 	# 的は動かないので、跡を残すのは白だけ。ぜんぶ濃い跡になっているはず。
 	_track_check = Check.OK if counts.x > 0 and counts.y == 0 else Check.NG
-	print("白の確認: 性能 %s（%s） / 透明化 %s（%s） / 攻め守り %s（%s） / 濃い跡 %s（%s） / 回避率 %s（%s）" % [
+	_ally_check = Check.OK if (_ally_direct_shots == 0 and _ally_other_shots > 0
+			and _ally_target.hits > 0 and _ally_dummy.hits == 0) else Check.NG
+	print(("白の確認: 性能 %s（%s） / 透明化 %s（%s） / 攻め守り %s（%s） / 濃い跡 %s（%s）"
+			+ " / 回避率 %s（%s） / 味方 %s（%s）") % [
 			CHECK_PLAIN[_spec_check], _spec_text(), CHECK_PLAIN[_ghost_check], _ghost_text(),
 			CHECK_PLAIN[_move_check], _move_text(), CHECK_PLAIN[_track_check], _track_text(),
-			CHECK_PLAIN[_dodge_check], _dodge_text()])
+			CHECK_PLAIN[_dodge_check], _dodge_text(), CHECK_PLAIN[_ally_check], _ally_text()])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_whites.clear()

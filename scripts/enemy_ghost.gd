@@ -8,6 +8,8 @@ extends EnemyMineLayer
 ## ・地雷の使い方は黄の EnemyMineLayer と同じ
 ## ・前進している間（攻め）は高いエンジン音、後退している間（守り）は低いエンジン音を鳴らす
 ##   （見えなくても、いまの状態が音で分かるように）
+## ・味方に当たりそうな線では撃たない。当たる線を探すときに、弾の通り道のそばに味方がいる線を
+##   はじめから外し、ほかの線（壁で跳ね返す線など）を選ぶ（調べ方は FireLineGuard）
 
 ## 姿が消えるときに、この秒数をかけて薄くする（出るときは、撃ち切った瞬間にすぐ出る）。
 const FADE_SECONDS: float = 0.3
@@ -16,6 +18,8 @@ const FADE_SECONDS: float = 0.3
 var _visible_left: float = 0.0
 var _engine_high: AudioStreamPlayer = null
 var _engine_low: AudioStreamPlayer = null
+## 撃つ直前の確かめで、自機には当たるのに、味方がそばにいるために使えなかった線があったか。
+var _guard_blocked: bool = false
 
 
 func _ready() -> void:
@@ -60,6 +64,42 @@ func _update_move_decision(delta: float) -> void:
 	_retreat_ally = null
 	_retreat_cell = RetreatPlanner.find_away_cell(self, target, nav, _get_blocked_cells())
 	_invalidate_path()
+
+
+## 自機に当たる線でも、弾の通り道のそばに味方がいるなら「当たらない」ことにする
+## （当たる線さがしも、撃つ直前の確かめも、ここを通る。味方のそばを通らない線だけが残る）。
+## 細い線で大まかに探す段階（use_bullet_size が false）では調べない（数が多いため）。
+func _trace_ricochet_path(
+		space: PhysicsDirectSpaceState2D,
+		angle_rad: float,
+		muzzle_distance: float,
+		max_bounces: int,
+		use_bullet_size: bool) -> float:
+	var distance: float = super(space, angle_rad, muzzle_distance, max_bounces, use_bullet_size)
+	if distance < 0.0 or not use_bullet_size:
+		return distance
+	# まっすぐ撃てるかを調べるとき（max_bounces が 0）も、外れた弾は壁で跳ね返るので、
+	# 通り道は、弾がじっさいに跳ね返る回数ぶんを調べる。
+	var path: PackedVector2Array = FireLineGuard.get_bullet_path(
+			self, _tracer, space, angle_rad, muzzle_distance, stats.max_bounces)
+	if FireLineGuard.is_ally_near_path(self, target, path):
+		_guard_blocked = true
+		return -1.0
+	return distance
+
+
+func _confirm_shot() -> bool:
+	_guard_blocked = false
+	return super()
+
+
+## 撃つ直前に、味方が線のそばへ入ってきて撃てなかったときは、次の判定（0.25 秒ごと）を待たずに、
+## その場で別の線を探し直す（見つかれば、狙いをつけたまま砲台を向け直して撃つ）。
+func _refine_ricochet_aim() -> void:
+	super()
+	if _guard_blocked and not (_has_ricochet_aim or _has_direct_aim):
+		_recalculate_ricochet_aim()
+		_recalculate_direct_aim()
 
 
 ## いま姿が完全に消えているか（確認用の表示に使う）。
