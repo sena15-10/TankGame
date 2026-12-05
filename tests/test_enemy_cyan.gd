@@ -1,7 +1,7 @@
 extends Node2D
 ## 水色（スナイパー亜種）の確認用。[1] 22面 ・ [2] 23面、R キーで同じ面をやり直す。
 ## 始まると、まず 20 秒かけて、専用の地形で自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 動かない・同時に2発まで・撃つ間隔は 1.0 秒より短くならない・地雷を置かない・
+## ・性能: 動かない・同時に3発まで・撃つ間隔は 1.0 秒より短くならない・地雷を置かない・ねらい撃ち率 85%・
 ##   弾は 11.0 マス/秒で、壁で2回跳ね返り、3回目の壁で消える
 ## ・壁の向こうの的に、2回跳ね返る弾を当てる（1回の跳ね返りでは届かない配置）
 ## 調べ終わったら、22面を本物の自機で遊べるようにする。
@@ -40,10 +40,11 @@ const CYAN_CELL: Vector2i = Vector2i(16, 10)
 const BULLET_TEST_CELL: Vector2i = Vector2i(2, 16)
 const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 22, KEY_2: 23}
 const CHECK_SECONDS: float = 20.0
-## 仕様書の値: 高速反射弾は 11.0 マス/秒、跳ね返り2回、同時に2発、撃つ間隔 1.0 秒。
+## 仕様書の値: 高速反射弾は 11.0 マス/秒、跳ね返り2回、同時に3発、撃つ間隔 1.0 秒、ねらい撃ち率 85%。
 const EXPECTED_SPEED_TILES: float = 11.0
 const EXPECTED_BOUNCES: int = 2
-const EXPECTED_MAX_BULLETS: int = 2
+const EXPECTED_MAX_BULLETS: int = 3
+const EXPECTED_AIM_FIRE_RATE: float = 0.85
 const EXPECTED_FIRE_INTERVAL: float = 1.0
 ## 撃った間隔が、これ（秒）より大きく下回らなければ合っているとみなす。
 const FIRE_INTERVAL_TOLERANCE: float = 0.02
@@ -244,9 +245,10 @@ func _watch_test_bullet(delta: float) -> void:
 
 
 func _spec_text() -> String:
-	return ("動かない %s・同時 %d 発・いちばん短い間隔 %.2f 秒・地雷 %d 個・弾 %.2f マス/秒・"
-			+ "跳ね返り %d 回で%s") % [
-			"×" if _cyan_moved else "○", _max_live_bullets, _min_shot_gap, _max_live_mines,
+	return ("動かない %s・同時 %d 発・いちばん短い間隔 %.2f 秒・ねらい撃ち率 %.0f%%・地雷 %d 個・"
+			+ "弾 %.2f マス/秒・跳ね返り %d 回で%s") % [
+			"×" if _cyan_moved else "○", _max_live_bullets, _min_shot_gap,
+			CYAN_STATS.aim_fire_rate * 100.0, _max_live_mines,
 			_test_bullet_speed_tiles, _test_bullet_bounces,
 			"消えた" if _test_bullet_gone else "まだ飛んでいる"]
 
@@ -262,6 +264,7 @@ func _finish_checks() -> void:
 			and CYAN_STATS.max_bullets == EXPECTED_MAX_BULLETS
 			and _min_shot_gap >= EXPECTED_FIRE_INTERVAL - FIRE_INTERVAL_TOLERANCE
 			and _max_live_mines == 0 and CYAN_STATS.max_mines == 0
+			and is_equal_approx(CYAN_STATS.aim_fire_rate, EXPECTED_AIM_FIRE_RATE)
 			and absf(_test_bullet_speed_tiles - EXPECTED_SPEED_TILES) <= SPEED_TOLERANCE_TILES
 			and _test_bullet_bounces == EXPECTED_BOUNCES and _test_bullet_gone)
 	_spec_check = Check.OK if spec_ok else Check.NG
