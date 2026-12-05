@@ -3,8 +3,8 @@ extends Enemy
 ## 橙の敵（ショットガン）。砲台の向き（正面）と、その左右へ stats.fan_angle_deg 度ずつ開いた向きへ、
 ## 合わせて stats.fan_shots 発を同時に撃つ（数値は data/enemy_orange_stats.tres）。
 ## ・狙い方は Enemy と同じ。真ん中の弾が自機に当たる線で判定し、左右の弾はおまけ
-## ・同時に出せる弾は stats.max_bullets 発までなので、前に撃った弾がすべて消えて、
-##   1回ぶん（fan_shots 発）の空きができるまでは、次を撃たない
+## ・同時に出せる弾は stats.max_bullets 発（橙は 6 発 = 2回ぶん）まで。前の弾が飛んでいる間でも
+##   2回目を撃てるが、1回ぶん（fan_shots 発）の空きができるまでは、その次を撃たない
 ## ・動き方は茶と同じ（自機へ近づき、stats.approach_distance_tiles マスで止まる。後退のくじは無い）
 
 

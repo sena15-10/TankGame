@@ -6,7 +6,7 @@
 script = ExtResource("1")
 move_speed = 57.6
 turret_turn_speed_deg = 120.0
-max_bullets = 3
+max_bullets = 6
 fire_interval = 1.0
 body_color = Color(0.95, 0.55, 0.15, 1)
 use_ricochet_aim = true

@@ -1,11 +1,11 @@
 extends Node2D
 ## 橙（ショットガン）の確認用。[1] 21面・[2] 22面・[3] 23面、R キーで同じ面をやり直す。
 ## 始まると、まず 20 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 自機の 0.6 倍で動く・同時に3発まで・弾は 4.8 マス/秒・撃つ間隔は 1.0 秒
+## ・性能: 自機の 0.6 倍で動く・同時に6発（3発×2回ぶん）まで・弾は 4.8 マス/秒・撃つ間隔は 1.0 秒
 ## ・扇形: 画面の外で1回撃たせると、同じ瞬間に3発が、正面と左右15度の向きへ出る。
 ##   3発はたがいにぶつかって消えたりせず、壁に当たると跳ね返らずに消える
-## ・次の3発: 画面の外で、左右の弾が遠くまで飛んで残っている間は、次を撃たない
-##   （前の3発がすべて消えてから、次の3発を撃つ）
+## ・2回まで: 画面の外で、弾が遠くまで飛んで残っている間でも、2回目の3発は撃つ（同時に6発になる）。
+##   3回目は、1回ぶん（3発）の空きができるまで撃たない
 ## ・ねらい: 真ん中の弾が的のほうへ向いていて、的に当たる
 ## ・動き: 画面の橙（弾が当たっても壊れない）が、的へ 4 マスくらいまで近づき、
 ##   それより近くにはほとんどいない
@@ -45,7 +45,9 @@ const CHECK_SECONDS: float = 20.0
 ## 仕様書 6-1 の橙の性能（移動の倍率・同時弾数・弾の速さ）と、撃つ間隔（秒）。
 const EXPECTED_SPEED_RATIO: float = 0.6
 const SPEED_TOLERANCE: float = 0.02
-const EXPECTED_MAX_BULLETS: int = 3
+const EXPECTED_MAX_BULLETS: int = 6
+## 1回に同時に撃つ弾の数。
+const EXPECTED_FAN_SHOTS: int = 3
 const EXPECTED_BULLET_TILES: float = 4.8
 const BULLET_TOLERANCE_TILES: float = 0.05
 const EXPECTED_FIRE_INTERVAL: float = 1.0
@@ -67,14 +69,15 @@ const RAPID_WALL_OFFSET: Vector2 = Vector2(150.0, 48.0)
 const RAPID_WALL_SIZE: Vector2 = Vector2(500.0, 32.0)
 const RAPID_END_WALL_OFFSET: Vector2 = Vector2(160.0, 0.0)
 const RAPID_END_WALL_SIZE: Vector2 = Vector2(32.0, 64.0)
-## 「前の3発が消えるまで次を撃たない」を測る場所（画面の外）。壁を遠くに置いて、左右の弾を長く残す。
+## 「2回までは続けて撃ち、3回目は空きを待つ」を測る場所（画面の外）。的と壁を遠くに置いて、
+## 弾を長く残す（真ん中の弾は的まで約 2.3 秒、左右の弾は壁まで約 4.7 秒飛ぶ）。
 const WAIT_ORIGIN: Vector2 = Vector2(400.0, 4000.0)
-const WAIT_TARGET_OFFSET: Vector2 = Vector2(200.0, 0.0)
+const WAIT_TARGET_OFFSET: Vector2 = Vector2(400.0, 0.0)
 const WAIT_WALL_OFFSET: Vector2 = Vector2(700.0, 0.0)
 const WAIT_WALL_SIZE: Vector2 = Vector2(32.0, 700.0)
-## 左右の弾が遠くの壁に着くまで約 4.7 秒かかるので、次の3発までは、これより長くあくはず（秒）。
-const WAIT_MIN_GAP: float = 4.0
-const WAIT_MIN_VOLLEYS: int = 3
+## 3回目は、弾が消えて空きができるまで待つので、いちばん長い間隔は、これより長くなるはず（秒）。
+const WAIT_LONG_GAP: float = 2.0
+const WAIT_MIN_VOLLEYS: int = 4
 ## 真ん中の弾の向きと、的のいる方向の差が、この角度（度）以内なら「的へ向いている」。
 const AIM_TOLERANCE_DEG: float = 5.0
 ## 的までこのマス数より近くにいた時間が、動いていた時間のこの割合以下なら OK
@@ -142,12 +145,13 @@ var _rapid_probe: EnemyShotgun = null
 var _rapid_last_time: float = -1.0
 var _rapid_min_gap: float = INF
 var _max_live_bullets: int = 0
-## 「前の3発が消えるまで次を撃たない」を測る橙と、その的・撃った弾。
+## 「2回までは続けて撃ち、3回目は空きを待つ」を測る橙と、その的・撃った弾。
 var _wait_probe: EnemyShotgun = null
 var _wait_target: DummyTarget = null
 var _wait_bullets: Array[Bullet] = []
 var _wait_last_time: float = -1.0
 var _wait_min_gap: float = INF
+var _wait_max_gap: float = 0.0
 var _wait_volleys: int = 0
 var _wait_early_volleys: int = 0
 var _aim_bad_volleys: int = 0
@@ -187,7 +191,7 @@ func _process(_delta: float) -> void:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 21面 [2] 22面 [3] 23面 ・ [R] やり直し\n"
-			+ "性能 %s ・ 扇形 %s ・ 次の3発 %s ・ ねらい %s ・ 動き %s") % [
+			+ "性能 %s ・ 扇形 %s ・ 2回まで %s ・ ねらい %s ・ 動き %s") % [
 			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_fan_check],
 			CHECK_BBCODE[_wait_check], CHECK_BBCODE[_aim_check], CHECK_BBCODE[_move_check]]
 
@@ -244,7 +248,7 @@ func _start_check() -> void:
 ## 1台は壁で囲んだ中で、考えさせずに撃てるかぎり撃たせる。3発ともすぐ壁で消えるので、
 ## 撃つ間隔（1.0 秒）を測れる（自分で狙わせると、砲台を向け直す時間が入って測れないため）。
 ## もう1台は動かない橙（くじは 100%）に的を狙わせる。壁が遠く、左右の弾が長く残るので、
-## 「前の3発が消えるまで次を撃たない」を測れる。
+## 「2回目は弾が残っていても撃つ・3回目は1回ぶんの空きを待つ」を測れる。
 func _start_shot_probes() -> void:
 	var rapid_holder: Node2D = _add_holder(_on_rapid_child_entered)
 	for side: float in [-1.0, 1.0]:
@@ -327,21 +331,24 @@ func _on_rapid_child_entered(node: Node) -> void:
 	_rapid_last_time = _time
 
 
-## 壁の遠い橙が撃った。1回の最初の弾（真ん中の弾）のときに、前の弾が残っていないか、
-## 的のほうへ向いているかを見る。
+## 壁の遠い橙が撃った。1回の最初の弾（真ん中の弾）のときに、1回ぶんの空きがあったか
+## （前の弾が3発より多く残っていないか）、的のほうへ向いているかを見る。
 func _on_wait_child_entered(node: Node) -> void:
 	var bullet: Bullet = node as Bullet
 	if bullet == null:
 		return
 	if not is_equal_approx(_time, _wait_last_time):
 		_wait_volleys += 1
+		var alive: Array[Bullet] = []
 		for old: Bullet in _wait_bullets:
 			if is_instance_valid(old) and not old.is_queued_for_deletion():
-				_wait_early_volleys += 1
-				break
-		_wait_bullets.clear()
+				alive.append(old)
+		_wait_bullets = alive
+		if alive.size() + EXPECTED_FAN_SHOTS > EXPECTED_MAX_BULLETS:
+			_wait_early_volleys += 1
 		if _wait_last_time >= 0.0:
 			_wait_min_gap = minf(_wait_min_gap, _time - _wait_last_time)
+			_wait_max_gap = maxf(_wait_max_gap, _time - _wait_last_time)
 		_wait_last_time = _time
 		var wanted: float = (_wait_target.global_position - _wait_probe.global_position).angle()
 		var error_deg: float = rad_to_deg(absf(angle_difference(bullet.direction.angle(), wanted)))
@@ -422,7 +429,7 @@ func _build_world(data: StageData) -> void:
 
 ## 扇形の3発の向き（度）が、小さい順に −15・0・+15 になっているか。
 func _is_fan_shape_ok() -> bool:
-	if _fan_angles_deg.size() != EXPECTED_MAX_BULLETS:
+	if _fan_angles_deg.size() != EXPECTED_FAN_SHOTS:
 		return false
 	var sorted_deg: Array[float] = _fan_angles_deg.duplicate()
 	sorted_deg.sort()
@@ -448,21 +455,23 @@ func _finish_checks() -> void:
 			and ORANGE_STATS.max_bullets == EXPECTED_MAX_BULLETS
 			and absf(_bullet_tiles - EXPECTED_BULLET_TILES) <= BULLET_TOLERANCE_TILES
 			and absf(_rapid_min_gap - EXPECTED_FIRE_INTERVAL) <= FIRE_INTERVAL_TOLERANCE) else Check.NG
-	_fan_check = Check.OK if (_is_fan_shape_ok() and _fan_alive_mid == EXPECTED_MAX_BULLETS
+	_fan_check = Check.OK if (_is_fan_shape_ok() and _fan_alive_mid == EXPECTED_FAN_SHOTS
 			and _fan_alive_end == 0 and not _fan_turned) else Check.NG
 	_wait_check = Check.OK if (_wait_volleys >= WAIT_MIN_VOLLEYS and _wait_early_volleys == 0
-			and _wait_min_gap >= WAIT_MIN_GAP) else Check.NG
+			and _wait_min_gap >= EXPECTED_FIRE_INTERVAL - FIRE_INTERVAL_TOLERANCE
+			and _wait_max_gap >= WAIT_LONG_GAP) else Check.NG
 	_aim_check = Check.OK if (_wait_volleys > 0 and _aim_bad_volleys == 0
 			and _wait_target.hits > 0) else Check.NG
 	_move_check = Check.OK if (_near_time <= _move_time * NEAR_MAX_RATIO
 			and _min_tiles <= APPROACH_MAX_TILES) else Check.NG
 	print(("橙の確認: 性能 %s（自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒・撃つ間隔 %.2f 秒）"
-			+ " / 扇形 %s（%s） / 次の3発 %s（撃った %d 回・弾が残っているのに撃った %d 回・"
-			+ "いちばん短い間隔 %.2f 秒） / ねらい %s（的から外れた向き %d 回・的に当たった %d 回）"
+			+ " / 扇形 %s（%s） / 2回まで %s（撃った %d 回・空きが無いのに撃った %d 回・"
+			+ "間隔 いちばん短い %.2f 秒 いちばん長い %.2f 秒） / ねらい %s（的から外れた向き %d 回・的に当たった %d 回）"
 			+ " / 動き %s（的まで最短 %.1f マス・%.1f マスより近い時間 %.1f%%）") % [
 			CHECK_PLAIN[_spec_check], _max_speed / PLAYER_STATS.move_speed, _max_live_bullets,
 			_bullet_tiles, _rapid_min_gap, CHECK_PLAIN[_fan_check], _fan_text(),
 			CHECK_PLAIN[_wait_check], _wait_volleys, _wait_early_volleys, _wait_min_gap,
+			_wait_max_gap,
 			CHECK_PLAIN[_aim_check], _aim_bad_volleys, _wait_target.hits,
 			CHECK_PLAIN[_move_check], _min_tiles, NEAR_TILES,
 			_near_time * 100.0 / maxf(_move_time, 0.001)])
