@@ -5,6 +5,8 @@ extends EnemyMineLayer
 ## ・自機には近づきすぎず、stats.approach_distance_tiles マスの距離を保って、自機のまわりを回る
 ## ・自機が動く先を予測して撃つ。狙うのは、自機がいまの向き・速さのまま動いたときに弾が届く場所へ
 ##   向かう途中（stats.aim_lead_ratio。0.7 なら7割進んだ所）
+## ・味方に当たりそうなときは撃たない。弾の通り道（砲口から、壁に当たって消える所まで）を、弾より
+##   少し太い線で調べ、味方がいれば、線が空くまで待つ
 
 ## 自機のまわりを回るとき、進む先がこのマス数ぶん空いているかを見て、ふさがっていれば逆回りにする
 ## （紫の enemy_hunter.gd と同じ回り方）。
@@ -14,11 +16,15 @@ const ORBIT_PROBE_TILES: float = 0.5
 const ORBIT_CORRECT_TILES: float = 1.0
 ## 先読みで見る時間の上限（秒）。遠くの自機を狙うときに、先を読みすぎないようにする。
 const LEAD_MAX_SECONDS: float = 2.0
+## 弾の通り道に味方がいないかを調べるとき、弾の太さに足す幅（px）。弾が飛んでいる間に
+## 味方が少し動いても当たらないように、マスの半分ぶん太くする。
+const FIRE_LINE_MARGIN: float = Constants.TILE_SIZE * 0.5
 
 ## 自機のまわりを回る向き（+1 か -1）。回っていないとき（近づいている間）は 0。
 var _orbit_sign: float = 0.0
 ## いま、先読みした場所を狙っているか。false なら、Enemy と同じく自機のいまの場所を狙う。
 var _is_leading: bool = false
+var _ally_query: PhysicsShapeQueryParameters2D = null
 
 
 ## いま、先読みした場所を狙っているか（確認用の表示に使う）。
@@ -92,6 +98,43 @@ func _is_clear_to(point: Vector2) -> bool:
 		return true
 	# 最初に当たるのが、狙う場所より奥ならよい。
 	return muzzle_position.distance_to(hit["center"] as Vector2) >= distance - muzzle_distance
+
+
+## 狙いがついても、弾の通り道に味方がいる間は撃たない（むやみに撃って味方を倒さない）。
+## 狙いはそのままにして、線が空くのを待つ。
+func _process_fire() -> void:
+	var dir: Vector2 = Vector2.from_angle(_turret.global_rotation)
+	if _is_ally_in_line_of_fire(dir, _get_fire_reach(dir)):
+		_state = State.AIM
+		return
+	super()
+
+
+## 砲口から dir へ撃った弾が、壁に当たって消える所までの長さ（px）。
+## 黒の弾は反射しないので、最初の壁までだけを調べればよい。
+func _get_fire_reach(dir: Vector2) -> float:
+	var wall_hit: Dictionary = _cast_bullet(get_world_2d().direct_space_state,
+			_muzzle.global_position, dir, Constants.LAYER_WALL, [])
+	if wall_hit.is_empty():
+		return RICOCHET_CAST_LENGTH
+	return _muzzle.global_position.distance_to(wall_hit["center"] as Vector2)
+
+
+## dir へ撃つと、味方に当たりそうか。砲口から reach の長さまでを、弾より FIRE_LINE_MARGIN だけ
+## 太い円でなぞり、味方の戦車があれば true。
+## 自機の後ろにいる味方も数える（先読みで撃つ弾は、外れて自機の後ろへ飛んでいくことがあるため）。
+func _is_ally_in_line_of_fire(dir: Vector2, reach: float) -> bool:
+	if _ally_query == null:
+		var circle: CircleShape2D = CircleShape2D.new()
+		circle.radius = Bullet.RADIUS + FIRE_LINE_MARGIN
+		_ally_query = PhysicsShapeQueryParameters2D.new()
+		_ally_query.shape = circle
+		_ally_query.collision_mask = Constants.LAYER_ENEMY
+		_ally_query.exclude = [get_rid()]
+	_ally_query.transform = Transform2D(0.0, _muzzle.global_position)
+	_ally_query.motion = dir * reach
+	var fractions: PackedFloat32Array = get_world_2d().direct_space_state.cast_motion(_ally_query)
+	return fractions.size() >= 2 and fractions[1] < 1.0
 
 
 ## 砲台をいつも自機へ向けるが、地雷を撃つのに砲台を使っている間は、そちらを優先する。

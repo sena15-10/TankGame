@@ -6,6 +6,7 @@ extends Node2D
 ## ・地雷: 画面の黒が地雷を置く（同時に2個まで）
 ## ・先読み: 画面の外で、動く的に対して、的のいまの場所ではなく、動く先（7割）を狙って撃つ
 ## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（70%）でよける
+## ・味方を撃たない: 画面の外で、的の後ろ（弾の通り道のすぐ横）に味方がいる間は撃たず、いなくなると撃つ
 ## 調べ終わったら、19面を本物の自機で遊べるようにする。
 
 enum Check { WAITING, OK, NG }
@@ -70,6 +71,13 @@ const DODGE_ORIGIN: Vector2 = Vector2(600.0, 5000.0)
 const DODGE_SPACING: float = 90.0
 const DODGE_BULLET_OFFSET: Vector2 = Vector2(-260.0, 0.0)
 const DODGE_BULLET_SPREAD: float = 10.0
+## 味方を撃たない: 黒を置く場所（画面の外）、的までの向きと距離、的から見た味方の場所。
+## 味方は的の後ろで、弾の通り道から少し横（弾がそのまま通っても当たらないが、調べる幅には入る所）に置く。
+const ALLY_ORIGIN: Vector2 = Vector2(400.0, 2000.0)
+const ALLY_TARGET_OFFSET: Vector2 = Vector2(256.0, 0.0)
+const ALLY_OFFSET_FROM_TARGET: Vector2 = Vector2(200.0, 25.0)
+## 味方を置いておく時間（秒）。この間は1発も撃たず、どかしたあとは撃つことを確かめる。
+const ALLY_SECONDS: float = 15.0
 ## 先読みと同時弾数を測る黒を置く場所（画面の外）。
 const LEAD_ORIGIN: Vector2 = Vector2(400.0, 3000.0)
 const FAR_ORIGIN: Vector2 = Vector2(400.0, 4000.0)
@@ -102,6 +110,19 @@ class DummyTarget:
 	func _physics_process(delta: float) -> void:
 		velocity = move_velocity
 		position += move_velocity * delta
+
+	func take_hit() -> void:
+		pass
+
+
+## 弾が当たっても壊れない、動かない味方（敵の戦車と同じ当たり判定）。
+class DummyAlly:
+	extends Tank
+
+	func _ready() -> void:
+		super()
+		collision_layer = Constants.LAYER_ENEMY
+		collision_mask = 0
 
 	func take_hit() -> void:
 		pass
@@ -148,6 +169,9 @@ var _max_live_bullets: int = 0
 var _bullet_tiles: float = 0.0
 var _far_bullet: Bullet = null
 var _far_bullet_last: Vector2 = Vector2.ZERO
+var _ally: DummyAlly = null
+var _ally_shots_blocked: int = 0
+var _ally_shots_free: int = 0
 var _dodge_round: int = 0
 var _dodge_time: float = 0.0
 var _dodge_probes: Array[Enemy] = []
@@ -157,6 +181,7 @@ var _keep_check: Check = Check.WAITING
 var _mine_check: Check = Check.WAITING
 var _lead_check: Check = Check.WAITING
 var _dodge_check: Check = Check.WAITING
+var _ally_check: Check = Check.WAITING
 
 
 func _ready() -> void:
@@ -188,10 +213,10 @@ func _process(_delta: float) -> void:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 19面 ・ [2] 20面 ・ [R] やり直し\n"
-			+ "性能 %s 距離 %s（%s） 地雷 %s（%s） 先読み %s（%s） 回避率 %s（%s）") % [
-			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_keep_check], _keep_text(),
-			CHECK_BBCODE[_mine_check], _mine_text(), CHECK_BBCODE[_lead_check], _lead_text(),
-			CHECK_BBCODE[_dodge_check], _dodge_text()]
+			+ "性能 %s 距離 %s 地雷 %s 先読み %s（%s） 回避率 %s（%s） 味方を撃たない %s（%s）") % [
+			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_keep_check], CHECK_BBCODE[_mine_check],
+			CHECK_BBCODE[_lead_check], _lead_text(), CHECK_BBCODE[_dodge_check], _dodge_text(),
+			CHECK_BBCODE[_ally_check], _ally_text()]
 
 
 func _physics_process(delta: float) -> void:
@@ -203,6 +228,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_time += delta
 	_move_lead_target()
+	if _time >= ALLY_SECONDS and is_instance_valid(_ally):
+		_ally.queue_free()
+		_ally = null
 	_max_live_bullets = maxi(_max_live_bullets, _far_probe.get("_live_bullets") as int)
 	if is_instance_valid(_far_bullet) and not _far_bullet.is_queued_for_deletion():
 		var moved: float = _far_bullet.position.distance_to(_far_bullet_last)
@@ -251,8 +279,9 @@ func _start_check() -> void:
 	_world.add_child(_black)
 
 
-## 画面の外に、動かない黒を2台置く。1台は動く的を撃たせて先読みを測り、
-## もう1台は遠くの的を撃たせて、同時弾数と弾の速さを測る。どちらも、くじは 100% にする。
+## 画面の外に、動かない黒を3台置く。1台は動く的を撃たせて先読みを測り、
+## もう1台は遠くの的を撃たせて、同時弾数と弾の速さを測る。3台目は、的の後ろに味方を置いて、
+## 味方がいる間は撃たないことを確かめる。どれも、くじは 100% にする。
 func _start_probes() -> void:
 	var stats: TankStats = BLACK_STATS.duplicate() as TankStats
 	stats.aim_fire_rate = 1.0
@@ -278,6 +307,25 @@ func _start_probes() -> void:
 	_far_probe.target = far_target
 	far_holder.child_entered_tree.connect(_on_far_child_entered)
 	far_holder.add_child(_far_probe)
+
+
+	# 味方を撃たないかを測る組。的の後ろに味方を置く。
+	var ally_holder: Node2D = Node2D.new()
+	_probe_root.add_child(ally_holder)
+	var ally_target: DummyTarget = _make_dummy()
+	ally_target.position = ALLY_ORIGIN + ALLY_TARGET_OFFSET
+	ally_holder.add_child(ally_target)
+	var ally_node: Node = TANK_SCENE.instantiate()
+	ally_node.set_script(DummyAlly)
+	_ally = ally_node as DummyAlly
+	_ally.stats = BLACK_STATS
+	_ally.position = ally_target.position + ALLY_OFFSET_FROM_TARGET
+	ally_holder.add_child(_ally)
+	var ally_probe: EnemyAce = _make_ace(StillAce, stats)
+	ally_probe.position = ALLY_ORIGIN
+	ally_probe.target = ally_target
+	ally_holder.child_entered_tree.connect(_on_ally_child_entered)
+	ally_holder.add_child(ally_probe)
 
 
 ## 戦車の見た目と当たり判定はそのまま使い、スクリプトだけ差しかえて、黒を作る。
@@ -323,6 +371,16 @@ func _on_lead_child_entered(node: Node) -> void:
 			* signf(angle_difference(now_angle, lead_angle))
 	if absf(angle_difference(bullet.direction.angle(), lead_angle)) <= deg_to_rad(LEAD_TOLERANCE_DEG):
 		_lead_ok_shots += 1
+
+
+## 味方を撃たないかを測る黒が撃った。味方がいる間の弾と、どかしたあとの弾を分けて数える。
+func _on_ally_child_entered(node: Node) -> void:
+	if not (node is Bullet) or not _checking:
+		return
+	if is_instance_valid(_ally):
+		_ally_shots_blocked += 1
+	else:
+		_ally_shots_free += 1
 
 
 func _on_far_child_entered(node: Node) -> void:
@@ -398,6 +456,10 @@ func _lead_text() -> String:
 			_lead_ok_shots, _lead_shots, _lead_angle_total / float(maxi(_lead_shots, 1))]
 
 
+func _ally_text() -> String:
+	return "味方がいる間 %d 発・どかしたあと %d 発" % [_ally_shots_blocked, _ally_shots_free]
+
+
 func _dodge_text() -> String:
 	var total: int = DODGE_PROBES * maxi(_dodge_round, 1)
 	return "%d/%d = %.0f%%・データ %.0f%%" % [_dodge_survived, total,
@@ -415,10 +477,12 @@ func _finish_checks() -> void:
 			and BLACK_STATS.max_mines == EXPECTED_MAX_MINES) else Check.NG
 	_lead_check = Check.OK if (_lead_shots > 0 and _lead_angle_total > 0.0
 			and float(_lead_ok_shots) >= float(_lead_shots) * LEAD_MIN_RATIO) else Check.NG
-	print("黒の確認: 性能 %s（%s） / 距離 %s（%s） / 地雷 %s（%s） / 先読み %s（%s） / 回避率 %s（%s）" % [
+	_ally_check = Check.OK if _ally_shots_blocked == 0 and _ally_shots_free > 0 else Check.NG
+	print(("黒の確認: 性能 %s（%s） / 距離 %s（%s） / 地雷 %s（%s） / 先読み %s（%s） / 回避率 %s（%s）"
+			+ " / 味方を撃たない %s（%s）") % [
 			CHECK_PLAIN[_spec_check], _spec_text(), CHECK_PLAIN[_keep_check], _keep_text(),
 			CHECK_PLAIN[_mine_check], _mine_text(), CHECK_PLAIN[_lead_check], _lead_text(),
-			CHECK_PLAIN[_dodge_check], _dodge_text()])
+			CHECK_PLAIN[_dodge_check], _dodge_text(), CHECK_PLAIN[_ally_check], _ally_text()])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_start_play(19)
