@@ -4,8 +4,8 @@ extends Node2D
 ## ・性能: 自機の 1.5 倍で動く・同時に3発まで・弾は 10.6 マス/秒
 ## ・距離: 画面の黒（弾が当たっても壊れない）が、的に近づきすぎず、8マスくらいの距離を保って回る
 ## ・地雷: 画面の黒が地雷を置く（同時に2個まで）
-## ・先読み: 画面の外で、動く的に対して、的のいまの場所ではなく、動く先（7割）を狙って撃つ
-## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（70%）でよける
+## ・先読み: 画面の外で、動く的に対して、的のいまの場所ではなく、動く先（6割）を狙って撃つ
+## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（60%）でよける
 ## ・味方を撃たない: 画面の外で、的の後ろ（弾の通り道のすぐ横）に味方がいる間は撃たず、いなくなると撃つ
 ## 調べ終わったら、19面を本物の自機で遊べるようにする。
 
@@ -56,17 +56,17 @@ const LEAD_TARGET_OFFSET: Vector2 = Vector2(256.0, 0.0)
 const LEAD_TARGET_RANGE: float = 300.0
 ## 的が折り返してからこの秒数の間に撃った弾は数えない（砲台を向け直している途中のため）。
 const LEAD_SETTLE_SECONDS: float = 1.0
-## 撃った向きと、「7割先読みした場所」への向きの差が、この角度（度）以内なら合っているとみなす
+## 撃った向きと、「6割先読みした場所」への向きの差が、この角度（度）以内なら合っているとみなす
 ## （撃つときの砲台の向きの許し幅が 5 度あるため）。
 const LEAD_TOLERANCE_DEG: float = 6.0
 ## 数えた弾のうち、この割合以上が合っていれば OK。
 const LEAD_MIN_RATIO: float = 0.8
-## 回避率: 1回に並べる黒の数、くり返す回数、1回の長さ（秒）、合格の範囲（データの率 70% のまわり）。
+## 回避率: 1回に並べる黒の数、くり返す回数、1回の長さ（秒）、合格の範囲（データの率 60% のまわり）。
 const DODGE_PROBES: int = 20
 const DODGE_ROUNDS: int = 3
 const DODGE_ROUND_SECONDS: float = 2.6
-const DODGE_MIN_RATIO: float = 0.5
-const DODGE_MAX_RATIO: float = 0.9
+const DODGE_MIN_RATIO: float = 0.4
+const DODGE_MAX_RATIO: float = 0.8
 const DODGE_ORIGIN: Vector2 = Vector2(600.0, 5000.0)
 const DODGE_SPACING: float = 90.0
 const DODGE_BULLET_OFFSET: Vector2 = Vector2(-260.0, 0.0)
@@ -357,7 +357,7 @@ func _move_lead_target() -> void:
 			bullet.queue_free()
 
 
-## 先読みを測る黒が撃った。撃った向きが、「7割先読みした場所」への向きと合っているかを見る。
+## 先読みを測る黒が撃った。撃った向きが、「6割先読みした場所」への向きと合っているかを見る。
 func _on_lead_child_entered(node: Node) -> void:
 	var bullet: Bullet = node as Bullet
 	if bullet == null or not _checking or _time - _lead_turn_time < LEAD_SETTLE_SECONDS:
