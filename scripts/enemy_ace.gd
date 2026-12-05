@@ -181,7 +181,7 @@ func _track_target(delta: float) -> void:
 
 ## 地雷の爆風が届きそうな所では、地雷を置かない（地雷にはさまれて動けなくなるのを防ぐ）。
 func _can_place_mine_here() -> bool:
-	return super() and not MineAvoid.is_in_zone(MineAvoid.get_mines(self, target), global_position)
+	return super() and not MineAvoid.is_in_zone(_get_avoid_mines(), global_position)
 
 
 ## 道を探すのは近づいている間だけ。次に保つ距離まで来たら、回る向きを選び直す。
@@ -199,7 +199,7 @@ func _hold_distance_step(delta: float) -> bool:
 		return false
 	_flip_age += delta
 	var direction: Vector2 = Vector2.ZERO
-	var mines: Array[Mine] = MineAvoid.get_mines(self, target)
+	var mines: Array[Mine] = _get_avoid_mines()
 	if MineAvoid.is_in_zone(mines, global_position):
 		direction = _mine_avoid.update(self, mines, _patrol_direction, target.global_position,
 				stats.approach_distance_tiles * float(Constants.TILE_SIZE), delta)
@@ -248,6 +248,13 @@ func _get_orbit_step_direction() -> Vector2:
 	return direction
 
 
+## よける地雷（自機が置いたもの以外）。自機がもういないときは、すべての地雷をよける
+## （自機が撃破されたあとも、巡回しながら地雷は置くので、いなくなった自機を見ないようにする）。
+func _get_avoid_mines() -> Array[Mine]:
+	var player_id: int = target.get_instance_id() if is_instance_valid(target) else 0
+	return MineAvoid.get_mines(self, player_id)
+
+
 ## direction へ進めないか。壁・穴・ほかの戦車があるとき、進む先の道の上に地雷があるとき、
 ## 進む先が敵の地雷の爆風の届きそうな所のとき（回っているうちに、前に置いた地雷のそばへ
 ## 戻ってきて、爆発に巻きこまれるのを防ぐ）。
@@ -255,7 +262,7 @@ func _is_orbit_blocked(direction: Vector2) -> bool:
 	var step: Vector2 = direction * float(Constants.TILE_SIZE) * ORBIT_PROBE_TILES
 	if test_move(global_transform, step) or _own_mine_distance(direction) < MINE_AVOID_DISTANCE:
 		return true
-	return MineAvoid.is_in_zone(MineAvoid.get_mines(self, target), global_position + step)
+	return MineAvoid.is_in_zone(_get_avoid_mines(), global_position + step)
 
 
 ## 回る向き（自機への向きと直角）に、距離のずれを直す分（自機へ寄る・離れる）を足した向き。

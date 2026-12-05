@@ -26,13 +26,12 @@ var _direction: Vector2 = Vector2.ZERO
 var _hold: float = 0.0
 
 
-## target（自機）が置いたもの以外の地雷。
-static func get_mines(tank: Tank, target: Tank) -> Array[Mine]:
+## 自機が置いたもの以外の地雷。player_id は自機の instance id（自機がもういなければ 0）。
+static func get_mines(tank: Tank, player_id: int) -> Array[Mine]:
 	var mines: Array[Mine] = []
 	for node: Node in tank.get_tree().get_nodes_in_group(Mine.GROUP):
 		var mine: Mine = node as Mine
-		if mine != null and not mine.is_queued_for_deletion() \
-				and mine.placer_id != target.get_instance_id():
+		if mine != null and not mine.is_queued_for_deletion() and mine.placer_id != player_id:
 			mines.append(mine)
 	return mines
 
