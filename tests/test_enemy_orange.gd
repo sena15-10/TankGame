@@ -1,7 +1,7 @@
 extends Node2D
 ## 橙（ショットガン）の確認用。[1] 21面・[2] 22面・[3] 23面、R キーで同じ面をやり直す。
 ## 始まると、まず 20 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 自機の 0.78 倍で動く・同時に6発（3発×2回ぶん）まで・弾は 7.2 マス/秒・撃つ間隔は 1.0 秒・
+## ・性能: 自機の 0.9 倍で動く・同時に6発（3発×2回ぶん）まで・弾は 7.2 マス/秒・撃つ間隔は 1.0 秒・
 ##   ねらい撃ち率 70%・砲台は毎秒 180 度
 ## ・扇形: 画面の外で1回撃たせると、同じ瞬間に3発が、正面と左右15度の向きへ出る。
 ##   3発はたがいにぶつかって消えたりせず、壁に当たると跳ね返らずに消える
@@ -10,7 +10,7 @@ extends Node2D
 ## ・ねらい: 真ん中の弾が的のほうへ向いていて、的に当たる
 ## ・動き: 画面の橙（弾が当たっても壊れない）が、的へ 4 マスくらいまで近づき、
 ##   それより近くにはほとんどいない
-## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（30%）でよける
+## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（40%）でよける
 ## ・味方: 画面の外で、右の弾の通り道に味方がいる間は撃たず、味方がいなくなったら撃つ
 ## 上の帯には OK・NG だけを出す。くわしい数字は、調べ終わったときに「出力」に1行で出す。
 ## 調べ終わったら、21面を本物の自機で遊べるようにする。
@@ -47,7 +47,7 @@ const ORANGE_CELLS: Array[Vector2i] = [Vector2i(23, 2), Vector2i(2, 15)]
 const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 21, KEY_2: 22, KEY_3: 23}
 const CHECK_SECONDS: float = 20.0
 ## 仕様書 6-1 の橙の性能（移動の倍率・同時弾数・弾の速さ）と、撃つ間隔（秒）。
-const EXPECTED_SPEED_RATIO: float = 0.78
+const EXPECTED_SPEED_RATIO: float = 0.9
 const SPEED_TOLERANCE: float = 0.02
 const EXPECTED_MAX_BULLETS: int = 6
 ## 1回に同時に撃つ弾の数。
@@ -100,12 +100,12 @@ const ALLY_TARGET_OFFSET: Vector2 = Vector2(256.0, 0.0)
 const ALLY_SIDE_OFFSET: Vector2 = Vector2(150.0, 40.0)
 const ALLY_WALL_OFFSET: Vector2 = Vector2(700.0, 0.0)
 const ALLY_REMOVE_SECONDS: float = 8.0
-## 回避率: 1回に並べる橙の数、くり返す回数、1回の長さ（秒）、合格の範囲（データの率 30% のまわり）。
+## 回避率: 1回に並べる橙の数、くり返す回数、1回の長さ（秒）、合格の範囲（データの率 40% のまわり）。
 const DODGE_PROBES: int = 20
 const DODGE_ROUNDS: int = 3
 const DODGE_ROUND_SECONDS: float = 2.6
-const DODGE_MIN_RATIO: float = 0.13
-const DODGE_MAX_RATIO: float = 0.5
+const DODGE_MIN_RATIO: float = 0.2
+const DODGE_MAX_RATIO: float = 0.6
 const DODGE_ORIGIN: Vector2 = Vector2(600.0, 6000.0)
 const DODGE_SPACING: float = 90.0
 const DODGE_BULLET_OFFSET: Vector2 = Vector2(-260.0, 0.0)

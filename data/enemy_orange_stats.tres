@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1")
-move_speed = 74.88
+move_speed = 86.4
 turret_turn_speed_deg = 180.0
 max_bullets = 6
 fire_interval = 1.0
@@ -19,7 +19,7 @@ approach_distance_tiles = 4.0
 watch_turn_speed_deg = 60.0
 watch_sweep_deg = 60.0
 aim_fire_rate = 0.7
-dodge_rate = 0.3
+dodge_rate = 0.4
 move_diagonally = true
 fan_shots = 3
 fan_angle_deg = 15.0
