@@ -1,0 +1,93 @@
+class_name EnemyGhost
+extends EnemyMineLayer
+## 白の敵（ゴースト）。プレイが始まって stats.ghost_hide_delay 秒たつと姿が消え、キャタピラの跡だけが
+## 床に残る。弾を撃った瞬間に姿が出て、stats.ghost_reveal_seconds 秒たつとまた消える。
+## 姿が見えない間も当たり判定は残るので、弾も地雷の爆風も当たる。
+## ・動き方は茶と同じ「前進・後退のくじ」（数値は data/enemy_white_stats.tres）
+## ・地雷の使い方は黄の EnemyMineLayer と同じ
+## ・前進している間（攻め）は高いエンジン音、後退している間（守り）は低いエンジン音を鳴らす
+##   （見えなくても、いまの状態が音で分かるように）
+
+## 姿が消えるときに、この秒数をかけて薄くする（出るときは、撃った瞬間にすぐ出る）。
+const FADE_SECONDS: float = 0.3
+
+## 姿が見えている残りの秒数。0 になったら消え始める。
+var _visible_left: float = 0.0
+var _engine_high: AudioStreamPlayer = null
+var _engine_low: AudioStreamPlayer = null
+
+
+func _ready() -> void:
+	super()
+	if stats == null:
+		return
+	_visible_left = stats.ghost_hide_delay
+	# ふつうの走行音のかわりに、高い・低いエンジン音を鳴らす（鳴らす・止めるは Tank の走行音と同じ）。
+	if _move_sfx != null:
+		_move_sfx.queue_free()
+	_engine_high = Sfx.create_loop_player(self, Sfx.WHITE_ENGINE_HIGH, stats.move_sound_volume_db)
+	_engine_low = Sfx.create_loop_player(self, Sfx.WHITE_ENGINE_LOW, stats.move_sound_volume_db)
+	_move_sfx = _engine_high
+
+
+func _physics_process(delta: float) -> void:
+	_update_engine_sound()
+	_update_visibility(delta)
+	super(delta)
+
+
+## 撃った瞬間に姿を出す（自機を撃つときも、地雷を撃つときも同じ）。
+func try_fire() -> bool:
+	var fired: bool = super()
+	if fired:
+		_visible_left = maxf(_visible_left, stats.ghost_reveal_seconds)
+		modulate.a = 1.0
+	return fired
+
+
+## 茶と同じくじに、1つだけ足す。「味方のところへ下がる」が出ても、その味方が自機のほうにいる間は、
+## 自機から離れるマスへ下がる（味方へ向かう途中で、自機のすぐ横を通りぬけてしまうため。
+## 後退は「守り」なので、自機から離れる動きだけにする）。
+func _update_move_decision(delta: float) -> void:
+	super(delta)
+	if not _is_retreating or not is_instance_valid(_retreat_ally) or not is_instance_valid(target):
+		return
+	var to_ally: Vector2 = _retreat_ally.global_position - global_position
+	if to_ally.dot(target.global_position - global_position) <= 0.0:
+		return
+	_retreat_ally = null
+	_retreat_cell = RetreatPlanner.find_away_cell(self, target, nav, _get_blocked_cells())
+	_invalidate_path()
+
+
+## いま姿が完全に消えているか（確認用の表示に使う）。
+func is_hidden() -> bool:
+	return is_zero_approx(modulate.a)
+
+
+## いま低いエンジン音（守り）のほうを使っているか（確認用の表示に使う）。
+func is_engine_low() -> bool:
+	return _move_sfx == _engine_low
+
+
+## 見えている時間を数え、0 になったら FADE_SECONDS かけて消す。
+func _update_visibility(delta: float) -> void:
+	if stats.ghost_hide_delay <= 0.0:
+		return
+	_visible_left = maxf(_visible_left - delta, 0.0)
+	if _visible_left > 0.0:
+		modulate.a = 1.0
+	else:
+		modulate.a = move_toward(modulate.a, 0.0, delta / FADE_SECONDS)
+
+
+## 前進（攻め）か後退（守り）かに合わせて、鳴らすエンジン音を切りかえる。
+func _update_engine_sound() -> void:
+	var wanted: AudioStreamPlayer = _engine_low if _is_retreating else _engine_high
+	if wanted == _move_sfx:
+		return
+	var was_playing: bool = _move_sfx.playing
+	_move_sfx.stop()
+	_move_sfx = wanted
+	if was_playing:
+		_move_sfx.play()

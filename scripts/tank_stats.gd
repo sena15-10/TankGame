@@ -77,3 +77,9 @@ extends Resource
 ## 先読み射撃（黒）の強さ（0〜1）。自機がいまの向き・速さのまま動いたときに弾が届く場所へ向かって、
 ## いまの場所からどれだけ進んだ所を狙うか。1 なら届く場所そのもの、0.7 なら7割進んだ所、0 なら先読みしない。
 @export_range(0.0, 1.0) var aim_lead_ratio: float = 0.0
+## 透明化（白）。プレイが始まってからこの秒数がたつと、姿が消える。0 なら消えない。
+@export var ghost_hide_delay: float = 0.0
+## 透明化する敵が、弾を撃ったあとに姿が見えている秒数（白は 0.5）。
+@export var ghost_reveal_seconds: float = 0.5
+## キャタピラの跡を、ほかの戦車より濃い色で残すか（白。姿が見えない間の手がかりにする）。
+@export var dark_tracks: bool = false

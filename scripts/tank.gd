@@ -236,5 +236,5 @@ func _emit_track_marks() -> void:
 	while dist >= FloorDecals.TRACK_STEP_DISTANCE:
 		_last_track_pos = _last_track_pos.move_toward(position, FloorDecals.TRACK_STEP_DISTANCE)
 		if decals != null:
-			decals.add_track_step(_last_track_pos, _body.rotation)
+			decals.add_track_step(_last_track_pos, _body.rotation, stats.dark_tracks)
 		dist = position.distance_to(_last_track_pos)

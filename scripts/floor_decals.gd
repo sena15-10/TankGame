@@ -6,6 +6,8 @@ extends Node2D
 const NODE_NAME: String = "FloorDecals"
 ## 半透明の茶色（#8F6A43）。
 const TRACK_COLOR: Color = Color(0.561, 0.416, 0.263, 0.50)
+## 濃い跡の色（白の敵。姿が見えない間も、通った所がはっきり分かるように）。
+const DARK_TRACK_COLOR: Color = Color(0.22, 0.15, 0.09, 0.85)
 ## 左右のキャタピラ列の中心までの距離（px）。
 const TRACK_HALF_SEPARATION: float = 11.5
 ## 1コマぶんの横幅（px）と進行方向の厚み（px）。
@@ -23,6 +25,7 @@ const KILL_MARK_RADIUS: float = 9.5
 const KILL_MARK_WIDTH: float = 2.4
 
 var _track_points: PackedVector2Array = PackedVector2Array()
+var _dark_track_points: PackedVector2Array = PackedVector2Array()
 var _kill_points: PackedVector2Array = PackedVector2Array()
 var _kill_shadow_points: PackedVector2Array = PackedVector2Array()
 
@@ -48,22 +51,28 @@ static func get_or_create(parent: Node) -> FloorDecals:
 	return decals
 
 
-## 左右2列のキャタピラ跡を1ステップ分追加する。
-func add_track_step(center: Vector2, body_angle: float) -> void:
-	if _track_points.size() >= MAX_TRACK_VERTICES:
+## 左右2列のキャタピラ跡を1ステップ分追加する。dark が true なら、濃い色の跡にする。
+func add_track_step(center: Vector2, body_angle: float, dark: bool = false) -> void:
+	var points: PackedVector2Array = _dark_track_points if dark else _track_points
+	if points.size() >= MAX_TRACK_VERTICES:
 		# 上限に達したら古い跡から少しずつ押し出す。
-		_track_points = _track_points.slice(400)
+		points = points.slice(400)
 	var forward: Vector2 = Vector2.from_angle(body_angle)
 	var side: Vector2 = Vector2(-forward.y, forward.x)
 	var half_w: Vector2 = side * (TRACK_DASH_WIDTH * 0.5)
 
 	var left_center: Vector2 = center - side * TRACK_HALF_SEPARATION
-	_track_points.append(left_center - half_w)
-	_track_points.append(left_center + half_w)
+	points.append(left_center - half_w)
+	points.append(left_center + half_w)
 
 	var right_center: Vector2 = center + side * TRACK_HALF_SEPARATION
-	_track_points.append(right_center - half_w)
-	_track_points.append(right_center + half_w)
+	points.append(right_center - half_w)
+	points.append(right_center + half_w)
+	# PackedVector2Array は代入でコピーされるので、足したあとの配列を戻す。
+	if dark:
+		_dark_track_points = points
+	else:
+		_track_points = points
 	queue_redraw()
 
 
@@ -91,6 +100,8 @@ func add_kill_mark(center: Vector2) -> void:
 func _draw() -> void:
 	if _track_points.size() >= 2:
 		draw_multiline(_track_points, TRACK_COLOR, TRACK_DASH_THICKNESS)
+	if _dark_track_points.size() >= 2:
+		draw_multiline(_dark_track_points, DARK_TRACK_COLOR, TRACK_DASH_THICKNESS)
 	if _kill_shadow_points.size() >= 2:
 		draw_multiline(_kill_shadow_points, KILL_MARK_SHADOW_COLOR, KILL_MARK_WIDTH + 1.0)
 	if _kill_points.size() >= 2:
