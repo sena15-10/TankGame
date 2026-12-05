@@ -66,3 +66,13 @@ extends Resource
 ## 道をたどるとき、斜めにも進むか（茶）。true なら、道の先のマスまでまっすぐ行けるときは、
 ## マスの中心を1つずつ通らずに、そこへ斜めに向かう。false なら上下左右だけに進む。
 @export var move_diagonally: bool = false
+## リズム撃ち（赤）の1周で撃つ弾の数。1拍（fire_interval 秒）ごとに1発ずつ撃つ。0 ならリズム撃ちをしない。
+@export var rhythm_shots: int = 0
+## リズム撃ちで、撃ち終わってから休む拍の数（赤は 4拍撃って 1拍休む）。
+@export var rhythm_rest_beats: int = 1
+## リズム撃ちの敵が、休みに入るたびに引く動きのくじで「自機へ近づく」が出る確率（0〜1。赤は 0.5）。
+@export_range(0.0, 1.0) var rhythm_advance_chance: float = 0.5
+## 「近づく」が外れたときに「少し下がる」が出る確率（0〜1。赤は 0.5）。それも外れたら、その場に止まる。
+@export_range(0.0, 1.0) var rhythm_back_chance: float = 0.5
+## 「少し下がる」で下がる距離（マス）。これだけ動いたら、その場に止まる。
+@export var rhythm_back_tiles: float = 2.0

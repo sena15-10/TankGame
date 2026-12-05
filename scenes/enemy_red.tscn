@@ -1,0 +1,15 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/tank.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/enemy_berserker.gd" id="2"]
+[ext_resource type="Resource" path="res://data/enemy_red_stats.tres" id="3"]
+
+[node name="EnemyRed" instance=ExtResource("1")]
+script = ExtResource("2")
+stats = ExtResource("3")
+
+[node name="Body" parent="." index="1"]
+scale = Vector2(1.2, 1.2)
+
+[node name="Turret" parent="." index="2"]
+scale = Vector2(1.2, 1.2)
