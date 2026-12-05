@@ -12,6 +12,8 @@ extends Node2D
 ## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（80%）でよける
 ## ・味方: 画面の外で、的のすぐ後ろに味方がいるとき、まっすぐは撃たず、その場で別の線
 ##   （上の壁で跳ね返す線）を選んで的に当てる
+## ・地雷: 画面の白が、置いてから時間のたった敵の地雷の爆風が届く所に、ほとんどいない。
+##   画面の外で、自分のすぐ前に地雷がある間は撃たず、地雷が無くなったら撃つ
 ## 上の帯には OK・NG だけを出す。くわしい数字は、調べ終わったときに「出力」に1行で出す。
 ## 調べ終わったら、20面を本物の自機で遊べるようにする。
 
@@ -45,6 +47,7 @@ const WHITE_STATS: TankStats = preload("res://data/enemy_white_stats.tres")
 const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
 const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
 const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
+const MINE_SCENE: PackedScene = preload("res://scenes/mine.tscn")
 const WHITE_CELLS: Array[Vector2i] = [
 	Vector2i(23, 2), Vector2i(23, 15), Vector2i(2, 2), Vector2i(2, 15),
 ]
@@ -108,6 +111,17 @@ const ALLY_WALL_OFFSET: Vector2 = Vector2(128.0, -176.0)
 const ALLY_WALL_SIZE: Vector2 = Vector2(640.0, 32.0)
 ## 的への向きとの差がこの角度（度）以内の弾は、「まっすぐ撃った弾」と数える。
 const ALLY_DIRECT_TOLERANCE_DEG: float = 5.0
+## 地雷の確認（動き）: 置いてからこの秒数より古い敵の地雷だけを数える（置いた直後は、置いた本人が
+## まだ爆風の中にいるため）。爆風が届く所は、爆風の半径に戦車の体の半分を足した距離。
+const MINE_OLD_SECONDS: float = 1.5
+const MINE_REACH: float = Mine.BLAST_RADIUS + Constants.TILE_SIZE * 0.5
+## 古い地雷の爆風が届く所にいた時間の割合が、これ以下なら OK。
+const MINE_NEAR_MAX_RATIO: float = 0.02
+## 地雷の確認（撃ち方）: 白・的・地雷を置く場所（画面の外）。地雷は白と的の間で、爆発しても白には
+## 届かないが、「巻きこまれそう」とみなす距離（2.5 マス）の中に置く。
+const MINE_ORIGIN: Vector2 = Vector2(400.0, 9000.0)
+const MINE_TARGET_OFFSET: Vector2 = Vector2(256.0, 0.0)
+const MINE_OFFSET: Vector2 = Vector2(72.0, 0.0)
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
@@ -216,6 +230,11 @@ var _ally_dummy: DummyAlly = null
 var _ally_direct_shots: int = 0
 var _ally_other_shots: int = 0
 var _ally_check: Check = Check.WAITING
+var _mine_near_time: float = 0.0
+var _probe_mine: Mine = null
+var _mine_shots_during: int = 0
+var _mine_shots_after: int = 0
+var _mine_check: Check = Check.WAITING
 
 
 func _ready() -> void:
@@ -247,10 +266,10 @@ func _process(_delta: float) -> void:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 20面 ・ [R] やり直し\n"
-			+ "性能 %s ・ 透明化 %s ・ 攻め守り %s ・ 濃い跡 %s ・ 回避率 %s ・ 味方 %s") % [
+			+ "性能 %s ・ 透明化 %s ・ 攻め守り %s ・ 濃い跡 %s ・ 回避率 %s ・ 味方 %s ・ 地雷 %s") % [
 			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_ghost_check],
 			CHECK_BBCODE[_move_check], CHECK_BBCODE[_track_check],
-			CHECK_BBCODE[_dodge_check], CHECK_BBCODE[_ally_check]]
+			CHECK_BBCODE[_dodge_check], CHECK_BBCODE[_ally_check], CHECK_BBCODE[_mine_check]]
 
 
 func _physics_process(delta: float) -> void:
@@ -283,6 +302,8 @@ func _physics_process(delta: float) -> void:
 			_engine_ok_time += delta
 		if white.is_hidden():
 			_hidden_time += delta
+		if _is_near_old_mine(white.global_position):
+			_mine_near_time += delta
 	if _time >= CHECK_SECONDS:
 		_finish_checks()
 
@@ -339,6 +360,7 @@ func _start_probes() -> void:
 	far_holder.child_entered_tree.connect(_on_far_child_entered)
 	far_holder.add_child(_far_probe)
 	_start_ally_probe(stats)
+	_start_mine_probe(stats)
 
 
 ## 味方の確認の場面を作る。動かない白（くじは 100%）の右に的、的のすぐ後ろに味方、上に壁を置く。
@@ -541,6 +563,53 @@ func _dodge_text() -> String:
 			float(_dodge_survived) * 100.0 / float(total), WHITE_STATS.dodge_rate * 100.0]
 
 
+## 地雷の確認（撃ち方）の場面を作る。動かない白（くじは 100%）の右に的を置き、その間の、
+## 白のすぐ前に地雷を置く。的へ撃つと、弾が地雷に当たって爆発する。
+func _start_mine_probe(stats: TankStats) -> void:
+	var holder: Node2D = Node2D.new()
+	_probe_root.add_child(holder)
+	var mine_target: DummyTarget = _make_dummy()
+	mine_target.position = MINE_ORIGIN + MINE_TARGET_OFFSET
+	holder.add_child(mine_target)
+	var probe: EnemyGhost = _make_ghost(StillGhost, stats)
+	probe.position = MINE_ORIGIN
+	probe.target = mine_target
+	holder.add_child(probe)
+	# 地雷は、白をツリーに入れてから作る（「敵が置いた地雷」かどうかを、置いた戦車の当たり判定で決めるため）。
+	_probe_mine = MINE_SCENE.instantiate() as Mine
+	_probe_mine.position = MINE_ORIGIN + MINE_OFFSET
+	_probe_mine.setup(probe)
+	holder.add_child(_probe_mine)
+	holder.child_entered_tree.connect(_on_mine_child_entered)
+
+
+## 地雷の確認の白が撃った。地雷がまだある間に撃った弾か、無くなってから撃った弾かを数える。
+func _on_mine_child_entered(node: Node) -> void:
+	if not (node is Bullet):
+		return
+	if is_instance_valid(_probe_mine) and not _probe_mine.is_queued_for_deletion():
+		_mine_shots_during += 1
+	else:
+		_mine_shots_after += 1
+
+
+## point が、置いてから MINE_OLD_SECONDS より古い敵の地雷の、爆風が届く所か。
+func _is_near_old_mine(point: Vector2) -> bool:
+	for node: Node in get_tree().get_nodes_in_group(Mine.GROUP):
+		var mine: Mine = node as Mine
+		if mine == null or mine.is_queued_for_deletion() or not mine.placed_by_enemy:
+			continue
+		if ((mine.get("_elapsed") as float) >= MINE_OLD_SECONDS
+				and mine.global_position.distance_to(point) < MINE_REACH):
+			return true
+	return false
+
+
+func _mine_text() -> String:
+	return "古い地雷の爆風が届く所にいた時間 %.1f%%・地雷ごしに撃った %d 発・地雷が消えてから撃った %d 発" % [
+			_mine_near_time * 100.0 / maxf(_move_time, 0.001), _mine_shots_during, _mine_shots_after]
+
+
 func _ally_text() -> String:
 	return "まっすぐ撃った %d 発・別の線で撃った %d 発・的に当たった %d 回・味方に当たった %d 回" % [
 			_ally_direct_shots, _ally_other_shots, _ally_target.hits, _ally_dummy.hits]
@@ -567,11 +636,14 @@ func _finish_checks() -> void:
 	_track_check = Check.OK if counts.x > 0 and counts.y == 0 else Check.NG
 	_ally_check = Check.OK if (_ally_direct_shots == 0 and _ally_other_shots > 0
 			and _ally_target.hits > 0 and _ally_dummy.hits == 0) else Check.NG
+	_mine_check = Check.OK if (_mine_near_time <= _move_time * MINE_NEAR_MAX_RATIO
+			and _mine_shots_during == 0 and _mine_shots_after > 0) else Check.NG
 	print(("白の確認: 性能 %s（%s） / 透明化 %s（%s） / 攻め守り %s（%s） / 濃い跡 %s（%s）"
-			+ " / 回避率 %s（%s） / 味方 %s（%s）") % [
+			+ " / 回避率 %s（%s） / 味方 %s（%s） / 地雷 %s（%s）") % [
 			CHECK_PLAIN[_spec_check], _spec_text(), CHECK_PLAIN[_ghost_check], _ghost_text(),
 			CHECK_PLAIN[_move_check], _move_text(), CHECK_PLAIN[_track_check], _track_text(),
-			CHECK_PLAIN[_dodge_check], _dodge_text(), CHECK_PLAIN[_ally_check], _ally_text()])
+			CHECK_PLAIN[_dodge_check], _dodge_text(), CHECK_PLAIN[_ally_check], _ally_text(),
+			CHECK_PLAIN[_mine_check], _mine_text()])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_whites.clear()

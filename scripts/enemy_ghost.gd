@@ -10,9 +10,16 @@ extends EnemyMineLayer
 ##   （見えなくても、いまの状態が音で分かるように）
 ## ・味方に当たりそうな線では撃たない。当たる線を探すときに、弾の通り道のそばに味方がいる線を
 ##   はじめから外し、ほかの線（壁で跳ね返す線など）を選ぶ（調べ方は FireLineGuard）
+## ・敵の地雷（自分のも、ほかの敵のも）の爆風が届きそうな所には入らず、入っていたら先に離れる
+##   （離れる向きの選び方は MineAvoid。黒と同じ）。その中では次の地雷を置かない。
+##   撃つと自分か味方が爆発に巻きこまれる地雷が弾の通り道にある線も、選ばない
 
 ## 姿が消えるときに、この秒数をかけて薄くする（出るときは、撃ち切った瞬間にすぐ出る）。
 const FADE_SECONDS: float = 0.3
+## 道を探すとき、敵の地雷のまわりで通らないことにする距離（px）。爆風が届きそうな所
+## （MINE_AVOID_DISTANCE）のすぐ外を道が通ると、斜めに進むときに中へ入ってしまい、「離れる」と
+## 「道へ戻る」をくり返すので、マスの 3/4 ぶんの余裕を足す。
+const MINE_PATH_DISTANCE: float = MINE_AVOID_DISTANCE + Constants.TILE_SIZE * 0.75
 
 ## 姿が見えている残りの秒数。0 になったら消え始める。
 var _visible_left: float = 0.0
@@ -20,6 +27,8 @@ var _engine_high: AudioStreamPlayer = null
 var _engine_low: AudioStreamPlayer = null
 ## 撃つ直前の確かめで、自機には当たるのに、味方がそばにいるために使えなかった線があったか。
 var _guard_blocked: bool = false
+## 地雷の爆風が届きそうな所から離れる向きを決める。
+var _mine_avoid: MineAvoid = MineAvoid.new()
 
 
 func _ready() -> void:
@@ -82,10 +91,63 @@ func _trace_ricochet_path(
 	# 通り道は、弾がじっさいに跳ね返る回数ぶんを調べる。
 	var path: PackedVector2Array = FireLineGuard.get_bullet_path(
 			self, _tracer, space, angle_rad, muzzle_distance, stats.max_bounces)
-	if FireLineGuard.is_ally_near_path(self, target, path):
+	if (FireLineGuard.is_ally_near_path(self, target, path)
+			or FireLineGuard.is_risky_mine_near_path(self, target, path, MINE_AVOID_DISTANCE)):
 		_guard_blocked = true
 		return -1.0
 	return distance
+
+
+## 敵の地雷の爆風が届きそうな所にいる間は、道をたどるのも巡回もやめて、先に地雷から離れる
+## （地雷を置いた直後も、ここで爆風の外へ出る）。
+func _patrol_step(delta: float) -> void:
+	var mines: Array[Mine] = _get_avoid_mines()
+	# 赤い壁を壊す地雷を置いたところは、黄と同じ動きで、爆風の外まで下がってから撃つ。
+	if (stats.move_speed <= 0.0 or is_instance_valid(_breach_mine)
+			or not MineAvoid.is_in_zone(mines, global_position)):
+		_mine_avoid.stop()
+		super(delta)
+		return
+	# 前進・後退のくじの時間は、離れている間も進める。
+	_update_move_decision(delta)
+	var target_position: Vector2 = global_position
+	if is_instance_valid(target):
+		target_position = target.global_position
+	var direction: Vector2 = _mine_avoid.update(self, mines, _patrol_direction, target_position,
+			stats.approach_distance_tiles * float(Constants.TILE_SIZE), delta)
+	# マスの中心から外れて動くので、あとで巡回に戻るときは、まず中心へ戻らせる。
+	_off_grid = true
+	if not direction.is_zero_approx():
+		_patrol_direction = direction
+	# 逃げ場が無いとき（向きが ZERO）は、動くと地雷へ近づくだけなので、その場で待つ。
+	move_tank(direction, delta)
+	_invalidate_path()
+
+
+## 地雷の爆風が届きそうな所では、次の地雷を置かない（地雷にはさまれて動けなくなるのを防ぐ）。
+func _can_place_mine_here() -> bool:
+	return super() and not MineAvoid.is_in_zone(_get_avoid_mines(), global_position)
+
+
+## 道探しでは、敵の地雷のまわりを、ふつうより広く（MINE_PATH_DISTANCE）通らないことにする。
+func _get_blocked_cells() -> Array[Vector2i]:
+	var blocked: Array[Vector2i] = super()
+	var reach: int = ceili(MINE_PATH_DISTANCE / float(Constants.TILE_SIZE))
+	for mine: Mine in _get_avoid_mines():
+		var mine_cell: Vector2i = NavGrid.position_to_cell(mine.global_position)
+		for dx: int in range(-reach, reach + 1):
+			for dy: int in range(-reach, reach + 1):
+				var cell: Vector2i = mine_cell + Vector2i(dx, dy)
+				var distance: float = StageData.cell_to_position(cell).distance_to(mine.global_position)
+				if distance <= MINE_PATH_DISTANCE and not blocked.has(cell):
+					blocked.append(cell)
+	return blocked
+
+
+## よける地雷（自機が置いたもの以外）。自機がもういないときは、すべての地雷をよける。
+func _get_avoid_mines() -> Array[Mine]:
+	var player_id: int = target.get_instance_id() if is_instance_valid(target) else 0
+	return MineAvoid.get_mines(self, player_id)
 
 
 func _confirm_shot() -> bool:

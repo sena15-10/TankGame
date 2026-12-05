@@ -1,6 +1,7 @@
 class_name FireLineGuard
 extends RefCounted
-## 撃つ前に、弾の通り道のそばに味方がいないかを調べる（白の EnemyGhost が使う）。
+## 撃つ前に、弾の通り道のそばに、味方や、爆発すると巻きこまれる地雷がないかを調べる
+## （白の EnemyGhost が使う）。
 ## 通り道は、戦車の中心から砲口を通り、壁で跳ね返りながら、最後に壁に当たって消える所までの折れ線。
 ## 自機に当たって止まる所より先も数える（自機がよけると、弾はその先まで飛ぶため）。
 
@@ -49,6 +50,28 @@ static func is_ally_near_path(tank: Tank, target: Tank, path: PackedVector2Array
 			continue
 		if _distance_to_path(ally.global_position, path) < limit:
 			return true
+	return false
+
+
+## path のそばに地雷があり、撃つとその爆風に、tank（撃つ本人）か味方が巻きこまれそうか
+## （置いたばかりの自分の地雷ごしに撃って、自分が爆発に巻きこまれるのを防ぐ）。
+## 地雷から danger（px）以内に戦車がいれば「巻きこまれそう」とみなす。target（自機）は数えない
+## （自機だけが巻きこまれる地雷は、撃ってよい）。だれが置いた地雷でも調べる。
+static func is_risky_mine_near_path(
+		tank: Tank, target: Tank, path: PackedVector2Array, danger: float) -> bool:
+	var limit: float = Mine.RADIUS + Bullet.RADIUS + MARGIN
+	for node: Node in tank.get_tree().get_nodes_in_group(Mine.GROUP):
+		var mine: Mine = node as Mine
+		if mine == null or mine.is_queued_for_deletion():
+			continue
+		if _distance_to_path(mine.global_position, path) >= limit:
+			continue
+		for other_node: Node in tank.get_tree().get_nodes_in_group(Tank.GROUP):
+			var other: Tank = other_node as Tank
+			if other == null or other == target or other.is_queued_for_deletion():
+				continue
+			if other.global_position.distance_to(mine.global_position) < danger:
+				return true
 	return false
 
 
