@@ -17,6 +17,7 @@ extends Resource
 ## 射撃の間隔（秒）。
 @export var fire_interval: float = 1.0
 ## 弾の速さ（px/秒）。通常弾は 4.8 マス/秒 × 32 = 約154、高速弾は 11.0 マス/秒 × 32 = 352。
+## 自機の弾だけは少し速い 5.3 マス/秒 × 32 = 169.6（data/player_stats.tres）。
 @export var bullet_speed: float = 154.0
 ## 車体と砲台の色。白っぽい画像に modulate で掛ける。
 @export var body_color: Color = Color.WHITE
