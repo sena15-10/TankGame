@@ -8,7 +8,6 @@ extends Tank
 const COLORS: Dictionary[String, Color] = {
 	"orange": Color(0.95, 0.55, 0.15),
 	"white": Color(0.95, 0.95, 0.95),
-	"black": Color(0.15, 0.15, 0.15),
 	"cyan": Color(0.30, 0.80, 0.90),
 	"graybrown": Color(0.56, 0.48, 0.40),
 }
