@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/title.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_screen.tscn" id="2"]
 
 [node name="Title" type="Control"]
 layout_mode = 3
@@ -75,12 +76,11 @@ disabled = true
 text = "ステージメイク（準備中）"
 
 [node name="SettingsButton" type="Button" parent="Menu"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-focus_mode = 0
 theme_override_font_sizes/font_size = 22
-disabled = true
-text = "設定（準備中）"
+text = "設定"
 
 [node name="HintLabel" type="Label" parent="."]
 layout_mode = 1
@@ -97,3 +97,5 @@ theme_override_font_sizes/font_size = 16
 text = "クリック または Enter で選ぶ"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="SettingsScreen" parent="." instance=ExtResource("2")]

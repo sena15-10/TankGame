@@ -54,6 +54,8 @@ func _ready() -> void:
 	_pause_menu.title_selected.connect(_on_title_selected)
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = Bgm.VOLUME_DB
+	# 設定画面の「BGM」の音量が効くよう、BGM の通り道（BGM バス）に流す。
+	_bgm_player.bus = GameSettings.BUS_BGM
 	# 曲が最後まで流れたら、頭からもう一度流す（stop() で止めたときは finished は出ない）。
 	_bgm_player.finished.connect(_bgm_player.play)
 	add_child(_bgm_player)
