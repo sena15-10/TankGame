@@ -1,0 +1,116 @@
+extends Node
+## タイトル画面の確認用。タイトル画面を出し、次のことを自動で調べて OK / NG を出す:
+## ・ボタンが「はじめから」「つづきから」「ステージメイク」「設定」の順に4つある
+## ・「はじめから」だけが押せて、ほかの3つは灰色（押せない）
+## ・最初から「はじめから」が選ばれている（Enter ですぐ始められる）
+## ・「はじめから」を押すと start_selected が出る
+## 確認用なので、「はじめから」を押してもゲームには移らない。自分でクリックや Enter も試せる。
+
+enum Check { WAITING, OK, NG }
+
+const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
+## 上から順に並んでいるはずのボタンのノード名と、文字の書き出し。
+const EXPECTED_BUTTONS: Array[String] = [
+	"StartButton", "ContinueButton", "StageMakeButton", "SettingsButton",
+]
+const EXPECTED_TEXTS: Array[String] = ["はじめから", "つづきから", "ステージメイク", "設定"]
+const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
+const PANEL_HEIGHT: float = 44.0
+const TEXT_MARGIN: float = 8.0
+const FONT_SIZE: int = 13
+const CHECK_BBCODE: Array[String] = [
+	"[color=yellow]確認中[/color]", "[color=lime]OK[/color]", "[color=red]NG[/color]",
+]
+
+var _title: Title = null
+var _label: RichTextLabel = null
+var _order_check: Check = Check.WAITING
+var _enabled_check: Check = Check.WAITING
+var _focus_check: Check = Check.WAITING
+var _signal_check: Check = Check.WAITING
+## 自分でクリック / Enter した回数（自動の確認で押した1回は数えない）。
+var _manual_presses: int = 0
+var _auto_pressing: bool = false
+
+
+func _ready() -> void:
+	_title = TITLE_SCENE.instantiate() as Title
+	# 確認用シーンに残って結果を見られるよう、ゲームへは移らない設定にする。
+	_title.game_scene_path = ""
+	add_child(_title)
+	_title.start_selected.connect(_on_start_selected)
+	_make_hud()
+	_check_buttons()
+	# grab_focus() が効くのを待ってから、選ばれているボタンを調べる。
+	await get_tree().process_frame
+	_check_focus()
+	_check_signal()
+
+
+func _process(_delta: float) -> void:
+	_label.text = ("タイトル画面の確認   クリック / Enter で「はじめから」（%d 回押された）\n"
+			+ "ボタンの並び %s   押せる・押せない %s   最初の選択 %s   はじめからの合図 %s") % [
+			_manual_presses, CHECK_BBCODE[_order_check], CHECK_BBCODE[_enabled_check],
+			CHECK_BBCODE[_focus_check], CHECK_BBCODE[_signal_check]]
+
+
+func _make_hud() -> void:
+	# タイトル画面より手前に結果を出す。
+	var hud: CanvasLayer = CanvasLayer.new()
+	add_child(hud)
+	var panel: ColorRect = ColorRect.new()
+	panel.color = PANEL_COLOR
+	panel.size = Vector2(float(Constants.STAGE_COLS * Constants.TILE_SIZE), PANEL_HEIGHT)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(panel)
+	_label = RichTextLabel.new()
+	_label.bbcode_enabled = true
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.position = Vector2(TEXT_MARGIN, 2.0)
+	_label.size = panel.size - Vector2(TEXT_MARGIN * 2.0, 2.0)
+	_label.add_theme_font_size_override("normal_font_size", FONT_SIZE)
+	hud.add_child(_label)
+
+
+func _check_buttons() -> void:
+	var menu: Node = _title.get_node("Menu")
+	var buttons: Array[Button] = []
+	for child: Node in menu.get_children():
+		var button: Button = child as Button
+		if button != null:
+			buttons.append(button)
+	_order_check = Check.OK if buttons.size() == EXPECTED_BUTTONS.size() else Check.NG
+	_enabled_check = _order_check
+	for i: int in mini(buttons.size(), EXPECTED_BUTTONS.size()):
+		var button: Button = buttons[i]
+		if button.name != EXPECTED_BUTTONS[i] or not button.text.begins_with(EXPECTED_TEXTS[i]):
+			_order_check = Check.NG
+		# 1番目（はじめから）だけが押せる。
+		var should_be_disabled: bool = i > 0
+		if button.disabled != should_be_disabled:
+			_enabled_check = Check.NG
+		# 押せないボタンに Enter や矢印キーの選択が止まらないこと。
+		if should_be_disabled and button.focus_mode != Control.FOCUS_NONE:
+			_enabled_check = Check.NG
+
+
+func _check_focus() -> void:
+	var start_button: Button = _title.get_node("Menu/StartButton") as Button
+	_focus_check = Check.OK if start_button.has_focus() else Check.NG
+
+
+func _check_signal() -> void:
+	var start_button: Button = _title.get_node("Menu/StartButton") as Button
+	_auto_pressing = true
+	start_button.pressed.emit()
+	_auto_pressing = false
+	# _on_start_selected で OK になっていなければ、合図が出なかった。
+	if _signal_check == Check.WAITING:
+		_signal_check = Check.NG
+
+
+func _on_start_selected() -> void:
+	if _auto_pressing:
+		_signal_check = Check.OK
+	else:
+		_manual_presses += 1

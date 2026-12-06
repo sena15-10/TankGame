@@ -6,7 +6,7 @@ extends Node2D
 ## ・5 面クリアで +1（5 面目の「CLEAR」の下にだけ「残機 +1」が出る）
 ## ・ゲームオーバー（残機が 0 になると、「MISS」のあと「GAME OVER」になる）
 ## 調べ終わると、1 面からふつうの速さで遊べる。
-## [K] いまの面の敵を全部倒す ・ [M] 自機を撃破する ・ GAME OVER の後は [R] で 1 面から
+## [K] いまの面の敵を全部倒す ・ [M] 自機を撃破する ・ GAME OVER の後はリザルトの「やり直す」で 1 面から
 
 enum Check { WAITING, OK, NG }
 
@@ -80,7 +80,7 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
-	var guide: String = ("[K] 敵を全部倒す ・ [M] 自機を撃破 ・ GAME OVER の後は [R]" if _auto_done
+	var guide: String = ("[K] 敵を全部倒す ・ [M] 自機を撃破 ・ GAME OVER の後はリザルトの「やり直す」" if _auto_done
 			else "自動で確認中（%d 倍の早送り）" % int(AUTO_TIME_SCALE))
 	_label.text = ("残機の確認  %s\n数え方 %s（%s）  ミス表示 %s（%s）  5面クリアで+1 %s（%s）"
 			+ "  ゲームオーバー %s（%s）") % [

@@ -6,7 +6,7 @@ extends Node2D
 ## ・位置（敵の色アイコンの列の下で、列と重ならず、画面の左右の中央）
 ## ・消える・やり直し（プレイが始まると消え、ミスして 4面をやり直すと、また出る）
 ## 調べ終わると、1 面からふつうの速さで遊べる。
-## [K] いまの面の敵を全部倒す（3 回で 4面の開始表示） ・ [M] 自機を撃破する ・ GAME OVER の後は [R]
+## [K] いまの面の敵を全部倒す（3 回で 4面の開始表示） ・ [M] 自機を撃破する ・ GAME OVER の後はリザルトの「やり直す」
 
 enum Check { WAITING, OK, NG }
 
@@ -82,7 +82,7 @@ func _exit_tree() -> void:
 
 
 func _process(_delta: float) -> void:
-	var guide: String = ("[K] 敵を全部倒す ・ [M] 自機を撃破 ・ GAME OVER の後は [R]" if _auto_done
+	var guide: String = ("[K] 敵を全部倒す ・ [M] 自機を撃破 ・ GAME OVER の後はリザルトの「やり直す」" if _auto_done
 			else "自動で確認中（%d 倍の早送り）" % int(AUTO_TIME_SCALE))
 	_label.text = ("ヒントの確認  %s\n表 %s（%s）  表示 %s（%s）  位置 %s（%s）"
 			+ "  消える・やり直し %s（%s）") % [

@@ -1,13 +1,14 @@
 extends Node2D
-## ゲーム全体の流れ: 開始表示 → プレイ → クリア / ミス → 次の面 / やり直し / 終了。
+## ゲーム全体の流れ: 開始表示 → プレイ → クリア / ミス → 次の面 / やり直し / 終了 → リザルト。
 
 enum Phase {
 	INTRO,  ## 「STAGE n」と、敵の色アイコンと台数を表示中。誰も動けない。
 	PLAYING,
 	CLEARED,  ## 「CLEAR」を表示中。
 	MISSED,  ## 自機が撃破された直後。
-	GAME_OVER,
-	ALL_CLEAR,
+	GAME_OVER,  ## 「GAME OVER」を表示中。このあとリザルトを出す。
+	ALL_CLEAR,  ## 「ALL CLEAR」を表示中。このあとリザルトを出す。
+	RESULT,  ## リザルト画面を表示中。ボタンが押されるまで待つ。
 }
 
 const INTRO_SECONDS: float = 2.0
@@ -16,7 +17,9 @@ const PREPARE_SECONDS: float = 1.5
 const CLEAR_SECONDS: float = 2.0
 ## 自機が撃破されてから、やり直し（または GAME OVER）までの時間。爆発を見せるため。
 const MISS_SECONDS: float = 1.5
-const RESTART_HINT: String = "R キーで 1面からやり直す"
+## 「GAME OVER」「ALL CLEAR」を見せてから、リザルト画面を出すまでの時間。
+const RESULT_DELAY_SECONDS: float = 2.0
+const TITLE_SCENE_PATH: String = "res://scenes/ui/title.tscn"
 ## ミス表示（仕様書 4-3）。自機が撃破されてから、やり直し（または GAME OVER）までの間に出す。
 const MISS_TEXT: String = "MISS"
 ## 5 面クリアして残機が増えたときに、「CLEAR」の下に出す。
@@ -32,16 +35,20 @@ var _world: World = null
 ## BGM を鳴らすプレイヤーと、いまの面の曲（Bgm.pick で決める。曲なしの面は null）。
 var _bgm_player: AudioStreamPlayer = null
 var _stage_bgm: AudioStream = null
+var _stats: GameStats = GameStats.new()
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
 @onready var _hint_label: Label = $Hud/HintLabel
 @onready var _phase_timer: Timer = $PhaseTimer
 @onready var _stage_intro: StageIntro = $Hud/StageIntro
+@onready var _result_screen: ResultScreen = $Hud/ResultScreen
 
 
 func _ready() -> void:
 	_phase_timer.timeout.connect(_on_phase_timer_timeout)
+	_result_screen.retry_selected.connect(_start_new_game)
+	_result_screen.title_selected.connect(_on_title_selected)
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = Bgm.VOLUME_DB
 	# 曲が最後まで流れたら、頭からもう一度流す（stop() で止めたときは finished は出ない）。
@@ -56,22 +63,22 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key_event == null or not key_event.pressed or key_event.echo:
 		return
 	match key_event.physical_keycode:
-		KEY_R:
-			if _phase == Phase.GAME_OVER or _phase == Phase.ALL_CLEAR:
-				_start_new_game()
 		KEY_PAGEDOWN:
 			_debug_change_stage(1)
 		KEY_PAGEUP:
 			_debug_change_stage(-1)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _is_game_running():
+		_stats.add_time(delta, _phase == Phase.PLAYING)
 	# 置ける地雷の数は置く・爆発するたびに変わるので、表示を毎フレーム更新する。
 	_update_status()
 
 
 func _start_new_game() -> void:
 	_lives.reset()
+	_stats.reset()
 	_start_stage(1)
 
 
@@ -89,6 +96,10 @@ func _debug_change_stage(step: int) -> void:
 ## 面を最初から作り直し、開始表示を出す。
 func _start_stage(stage_number: int) -> void:
 	_stage_number = stage_number
+	_stats.reached_stage = stage_number
+	# 確認用の面の切り替え（PageUp / PageDown）で ALL CLEAR から戻ったときに、見出しが残らないようにする。
+	_stats.cleared_all = false
+	_result_screen.hide()
 	# 開始のジングルと重ならないよう、開始表示の間は BGM を止めておく。
 	_stop_bgm()
 	if _world != null:
@@ -98,9 +109,8 @@ func _start_stage(stage_number: int) -> void:
 
 	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number))
 	if data == null:
-		_phase = Phase.GAME_OVER
 		_stage_intro.hide()
-		_show_message("STAGE %d ERROR" % stage_number, RESTART_HINT)
+		_finish_game(Phase.GAME_OVER, "STAGE %d ERROR" % stage_number)
 		_update_status()
 		return
 
@@ -137,13 +147,16 @@ func _on_phase_timer_timeout() -> void:
 			_start_stage(_stage_number + 1)
 		Phase.MISSED:
 			if _lives.is_empty():
-				_phase = Phase.GAME_OVER
-				_show_message("GAME OVER", RESTART_HINT)
+				_finish_game(Phase.GAME_OVER, ResultScreen.HEADING_GAME_OVER)
 			else:
 				_start_stage(_stage_number)
+		Phase.GAME_OVER, Phase.ALL_CLEAR:
+			_show_result()
 
 
 func _on_enemy_destroyed(enemies_left: int) -> void:
+	if _is_game_running():
+		_stats.enemies_destroyed += 1
 	_update_status()
 	# ミスが先に決まっていたら、その後に敵が全滅してもクリアにしない。
 	if _phase != Phase.PLAYING or enemies_left > 0:
@@ -154,8 +167,8 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	Sfx.play(self, Sfx.STAGE_CLEAR, -3.0, 0.0)
 	if _stage_number >= _stage_count:
 		# 最後の面ではゲームが終わるので、残機は増やさない（増やしても使う面がない）。
-		_phase = Phase.ALL_CLEAR
-		_show_message("ALL CLEAR", RESTART_HINT)
+		_stats.cleared_all = true
+		_finish_game(Phase.ALL_CLEAR, ResultScreen.HEADING_ALL_CLEAR)
 	else:
 		# 5 面クリアするごとに残機が 1 増える（仕様書 4-2）。増えたことは「CLEAR」の下に出して知らせる。
 		var got_bonus_life: bool = _lives.add_clear()
@@ -169,6 +182,7 @@ func _on_player_destroyed() -> void:
 	if _phase != Phase.PLAYING:
 		return
 	_lives.lose_one()
+	_stats.misses += 1
 	_phase = Phase.MISSED
 	# ミス表示。このあと、残機があれば同じ面をやり直し、無ければ GAME OVER になる。
 	_show_message(MISS_TEXT, "")
@@ -176,6 +190,32 @@ func _on_player_destroyed() -> void:
 	_stop_bgm()
 	Sfx.play(self, Sfx.PLAYER_MISS, -3.0, 0.0)
 	_phase_timer.start(MISS_SECONDS)
+
+
+## ゲームが終わる（GAME OVER / ALL CLEAR）前か。終わったあとの時間や、
+## GAME OVER 表示の間に敵どうしで倒れた分は、記録に入れないために使う。
+func _is_game_running() -> bool:
+	return _phase != Phase.GAME_OVER and _phase != Phase.ALL_CLEAR and _phase != Phase.RESULT
+
+
+## ゲームを終える。message を少し見せてから、リザルト画面を出す。
+func _finish_game(end_phase: Phase, message: String) -> void:
+	_phase = end_phase
+	_show_message(message, "")
+	_phase_timer.start(RESULT_DELAY_SECONDS)
+
+
+func _show_result() -> void:
+	_phase = Phase.RESULT
+	_show_message("", "")
+	# ボタンをクリックしたときに、後ろの自機が弾を撃ったり動いたりしないよう、面を止める。
+	if _world != null:
+		_world.process_mode = Node.PROCESS_MODE_DISABLED
+	_result_screen.show_result(_stats)
+
+
+func _on_title_selected() -> void:
+	get_tree().change_scene_to_file(TITLE_SCENE_PATH)
 
 
 ## いまの面の曲を頭から流す。曲が決まっていない面では何も流さない。
