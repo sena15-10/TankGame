@@ -33,6 +33,8 @@ static func play(host: Node, stream: AudioStream,
 	var player: AudioStreamPlayer = AudioStreamPlayer.new()
 	player.stream = stream
 	player.volume_db = volume_db
+	# 設定画面の「効果音」の音量が効くよう、効果音の通り道（SFX バス）に流す。
+	player.bus = GameSettings.BUS_SFX
 	if pitch_jitter > 0.0:
 		player.pitch_scale = randf_range(1.0 - pitch_jitter, 1.0 + pitch_jitter)
 	player.finished.connect(player.queue_free)
@@ -53,5 +55,6 @@ static func create_loop_player(host: Node, stream: AudioStream,
 	else:
 		player.stream = stream
 	player.volume_db = volume_db
+	player.bus = GameSettings.BUS_SFX
 	host.add_child(player)
 	return player
