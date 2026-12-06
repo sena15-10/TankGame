@@ -4,6 +4,7 @@ extends Node2D
 ## ・性能: 自機の 1.5 倍で動く・同時に3発まで・弾は 10.6 マス/秒
 ## ・距離: 画面の黒（弾が当たっても壊れない）が、的に近づきすぎず、8マスくらいの距離を保って回る
 ## ・地雷: 画面の黒が地雷を置く（同時に2個まで）
+## ・後退: 画面の黒（2台）が、ときどき（くじ 25%）的から離れるほうへ下がり、下がる間も撃つ
 ## ・先読み: 画面の外で、動く的に対して、的のいまの場所ではなく、動く先（6割）を狙って撃つ
 ## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（60%）でよける
 ## ・味方を撃たない: 画面の外で、的の後ろ（弾の通り道のすぐ横）に味方がいる間は撃たず、いなくなると撃つ
@@ -11,7 +12,7 @@ extends Node2D
 
 enum Check { WAITING, OK, NG }
 
-## 柱がいくつかある広い地形。的（P）はまん中、黒は右から出発する。
+## 柱がいくつかある広い地形。的（P）はまん中、黒は右上と左下から出発する。
 const STAGE_LINES: PackedStringArray = [
 	"##########################",
 	"#........................#",
@@ -37,6 +38,8 @@ const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
 const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
 const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const BLACK_CELL: Vector2i = Vector2i(23, 2)
+## 後退のくじを引く回数を増やすために置く、2台目の黒の場所（距離・速さ・地雷は1台目だけで測る）。
+const SECOND_BLACK_CELL: Vector2i = Vector2i(2, 15)
 const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 19, KEY_2: 20}
 const CHECK_SECONDS: float = 30.0
 ## 仕様書の値: 黒は自機の 1.5 倍の速さ、同時に3発、高速弾 10.6 マス/秒（青より少し遅い）、地雷2個。
@@ -51,6 +54,8 @@ const EXPECTED_MAX_MINES: int = 2
 const KEEP_MIN_TILES: float = 6.0
 const KEEP_MAX_TILES: float = 10.5
 const KEEP_MIN_RATIO: float = 0.9
+## 後退: 下がり始めてから、的との距離がこのマス数以上増えたら「下がった」とみなす（茶と同じ）。
+const RETREAT_MIN_GAIN_TILES: float = 1.0
 ## 先読み: 動く的は、黒からこの距離（px）の所を、自機と同じ速さで、この幅（px）を上下に往復する。
 const LEAD_TARGET_OFFSET: Vector2 = Vector2(256.0, 0.0)
 const LEAD_TARGET_RANGE: float = 300.0
@@ -87,7 +92,7 @@ const FAR_TARGET_OFFSET: Vector2 = Vector2(900.0, 0.0)
 ## 外れた弾が消えないままだと、同時弾数がいっぱいになって次を撃てなくなるため）。
 const LEAD_BULLET_LIMIT: float = 500.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
-const PANEL_HEIGHT: float = 44.0
+const PANEL_HEIGHT: float = 62.0
 const TEXT_MARGIN: float = 8.0
 const FONT_SIZE: int = 13
 const CHECK_BBCODE: Array[String] = [
@@ -151,6 +156,16 @@ var _checking: bool = false
 var _time: float = 0.0
 var _dummy: DummyTarget = null
 var _black: EnemyAce = null
+## 画面の黒2台（後退を見る）。先頭は _black。
+var _screen_blacks: Array[EnemyAce] = []
+## 後退の記録: 下がっていたフレーム数、黒を見たフレーム数、下がり始めたときの的との距離（マス）、
+## 下がって増えた距離のいちばん大きいもの（マス）、下がっている間に撃った弾の数。
+var _retreat_frames: int = 0
+var _watch_frames: int = 0
+var _retreat_start_tiles: Array[float] = []
+var _retreat_max_gain: float = 0.0
+var _retreat_shots: int = 0
+var _last_live_bullets: Array[int] = []
 var _max_speed: float = 0.0
 var _min_tiles: float = INF
 var _keep_frames: int = 0
@@ -182,6 +197,7 @@ var _mine_check: Check = Check.WAITING
 var _lead_check: Check = Check.WAITING
 var _dodge_check: Check = Check.WAITING
 var _ally_check: Check = Check.WAITING
+var _retreat_check: Check = Check.WAITING
 
 
 func _ready() -> void:
@@ -199,6 +215,7 @@ func _ready() -> void:
 	hud.add_child(_label)
 	_probe_root = Node2D.new()
 	add_child(_probe_root)
+	get_tree().node_added.connect(_on_node_added)
 	_start_probes()
 	_start_dodge_round()
 	_start_check()
@@ -213,10 +230,10 @@ func _process(_delta: float) -> void:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 19面 ・ [2] 20面 ・ [R] やり直し\n"
-			+ "性能 %s 距離 %s 地雷 %s 先読み %s（%s） 回避率 %s（%s） 味方を撃たない %s（%s）") % [
+			+ "性能 %s 距離 %s 地雷 %s 先読み %s（%s） 回避率 %s（%s） 味方を撃たない %s（%s） 後退 %s（%s）") % [
 			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_keep_check], CHECK_BBCODE[_mine_check],
 			CHECK_BBCODE[_lead_check], _lead_text(), CHECK_BBCODE[_dodge_check], _dodge_text(),
-			CHECK_BBCODE[_ally_check], _ally_text()]
+			CHECK_BBCODE[_ally_check], _ally_text(), CHECK_BBCODE[_retreat_check], _retreat_text()]
 
 
 func _physics_process(delta: float) -> void:
@@ -241,15 +258,16 @@ func _physics_process(delta: float) -> void:
 			/ float(Constants.TILE_SIZE)
 	_max_speed = maxf(_max_speed, _black.velocity.length())
 	_min_tiles = minf(_min_tiles, tiles)
-	if _keep_frames > 0 or tiles <= BLACK_STATS.approach_distance_tiles:
+	# 距離を保つのは、的の近くで近づくのをやめている間だけ数える（下がっている間と、下がったあと
+	# また近づいてくる間は、離れていてよい）。
+	if not _black.is_retreating() and _black.get("_holding_distance") as bool:
 		_keep_frames += 1
 		if tiles >= KEEP_MIN_TILES and tiles <= KEEP_MAX_TILES:
 			_keep_ok_frames += 1
-	var mines: int = 0
-	for child: Node in _world.get_children():
-		if child is Mine and not child.is_queued_for_deletion():
-			mines += 1
-	_max_mines = maxi(_max_mines, mines)
+	# 地雷は、1台目の黒が置いて、まだ爆発していない数を数える（2台目の地雷は数えない）。
+	_max_mines = maxi(_max_mines, _black.get("_live_mines") as int)
+	for index: int in _screen_blacks.size():
+		_watch_retreat(index)
 	if _time >= CHECK_SECONDS:
 		_finish_checks()
 
@@ -272,11 +290,16 @@ func _start_check() -> void:
 	_dummy.position = _world.player.position
 	_world.player.queue_free()
 	_world.add_child(_dummy)
-	_black = _make_ace(SafeAce, BLACK_STATS)
-	_black.position = StageData.cell_to_position(BLACK_CELL)
-	_black.target = _dummy
-	_black.nav = _world.nav
-	_world.add_child(_black)
+	for cell: Vector2i in [BLACK_CELL, SECOND_BLACK_CELL]:
+		var black: EnemyAce = _make_ace(SafeAce, BLACK_STATS)
+		black.position = StageData.cell_to_position(cell)
+		black.target = _dummy
+		black.nav = _world.nav
+		_world.add_child(black)
+		_screen_blacks.append(black)
+		_retreat_start_tiles.append(-1.0)
+		_last_live_bullets.append(0)
+	_black = _screen_blacks[0]
 
 
 ## 画面の外に、動かない黒を3台置く。1台は動く的を撃たせて先読みを測り、
@@ -390,6 +413,15 @@ func _on_far_child_entered(node: Node) -> void:
 		_far_bullet_last = bullet.position
 
 
+## 画面の外に置く戦車は、戦車のグループ（Tank.GROUP）から外す。画面の黒が後退のくじで
+## 下がる先の味方を選ぶとき、道の無い画面の外の戦車を選ばないようにする（本物の面と同じ条件にする）。
+## 画面の外の測定は、当たり判定で味方を見つけるので、グループから外しても変わらない。
+## グループには Tank._ready で入るので、_ready が終わってから外す。
+func _on_node_added(node: Node) -> void:
+	if node is Tank and _probe_root.is_ancestor_of(node):
+		node.ready.connect(node.remove_from_group.bind(Tank.GROUP), CONNECT_ONE_SHOT)
+
+
 func _start_play(stage_number: int) -> void:
 	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number))
 	if data == null:
@@ -447,6 +479,33 @@ func _keep_text() -> String:
 			float(_keep_ok_frames) * 100.0 / float(maxi(_keep_frames, 1))]
 
 
+## 画面の黒が下がっているかを見て、下がり始めてから的との距離がどれだけ増えたかと、
+## 下がっている間に撃った弾の数を記録する。
+func _watch_retreat(index: int) -> void:
+	var black: EnemyAce = _screen_blacks[index]
+	var tiles: float = black.global_position.distance_to(_dummy.global_position) \
+			/ float(Constants.TILE_SIZE)
+	var live: int = black.get("_live_bullets") as int
+	_watch_frames += 1
+	if black.is_retreating():
+		_retreat_frames += 1
+		if _retreat_start_tiles[index] < 0.0:
+			_retreat_start_tiles[index] = tiles
+		_retreat_max_gain = maxf(_retreat_max_gain, tiles - _retreat_start_tiles[index])
+		# 飛んでいる弾が増えたら、撃ったところ。
+		if live > _last_live_bullets[index]:
+			_retreat_shots += live - _last_live_bullets[index]
+	else:
+		_retreat_start_tiles[index] = -1.0
+	_last_live_bullets[index] = live
+
+
+func _retreat_text() -> String:
+	return "後退の時間 %.0f%%・下がった距離 %.1f マス・下がる間に %d 発" % [
+			float(_retreat_frames) * 100.0 / float(maxi(_watch_frames, 1)), _retreat_max_gain,
+			_retreat_shots]
+
+
 func _mine_text() -> String:
 	return "同時に最大 %d 個" % _max_mines
 
@@ -478,11 +537,15 @@ func _finish_checks() -> void:
 	_lead_check = Check.OK if (_lead_shots > 0 and _lead_angle_total > 0.0
 			and float(_lead_ok_shots) >= float(_lead_shots) * LEAD_MIN_RATIO) else Check.NG
 	_ally_check = Check.OK if _ally_shots_blocked == 0 and _ally_shots_free > 0 else Check.NG
+	# 後退: ときどき的から離れるほうへ下がり、下がる間も撃つ。
+	_retreat_check = Check.OK if (_retreat_max_gain >= RETREAT_MIN_GAIN_TILES
+			and _retreat_shots > 0) else Check.NG
 	print(("黒の確認: 性能 %s（%s） / 距離 %s（%s） / 地雷 %s（%s） / 先読み %s（%s） / 回避率 %s（%s）"
-			+ " / 味方を撃たない %s（%s）") % [
+			+ " / 味方を撃たない %s（%s） / 後退 %s（%s）") % [
 			CHECK_PLAIN[_spec_check], _spec_text(), CHECK_PLAIN[_keep_check], _keep_text(),
 			CHECK_PLAIN[_mine_check], _mine_text(), CHECK_PLAIN[_lead_check], _lead_text(),
-			CHECK_PLAIN[_dodge_check], _dodge_text(), CHECK_PLAIN[_ally_check], _ally_text()])
+			CHECK_PLAIN[_dodge_check], _dodge_text(), CHECK_PLAIN[_ally_check], _ally_text(),
+			CHECK_PLAIN[_retreat_check], _retreat_text()])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_start_play(19)
