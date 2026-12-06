@@ -18,6 +18,9 @@ const EXPECTED_TEXTS: Array[String] = ["はじめから", "つづきから", "�
 const EXPECTED_DISABLED: Array[bool] = [false, true, true, false]
 ## 本物の設定を書きかえないよう、確認用のファイルを使う（読むだけで、書くことはない）。
 const TEST_SETTINGS_PATH: String = "user://test_title_settings.cfg"
+## セーブも、本物の記録の有る無しで結果が変わらないよう、作らないファイルを読ませる（「つづきから」は灰色）。
+## セーブがあるときの「つづきから」は test_save で調べる。
+const TEST_SAVE_PATH: String = "user://test_title_save.cfg"
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
@@ -42,6 +45,7 @@ func _ready() -> void:
 	# 確認用シーンに残って結果を見られるよう、ゲームへは移らない設定にする。
 	_title.game_scene_path = ""
 	_title.settings_path = TEST_SETTINGS_PATH
+	_title.save_path = TEST_SAVE_PATH
 	add_child(_title)
 	_title.start_selected.connect(_on_start_selected)
 	_make_hud()

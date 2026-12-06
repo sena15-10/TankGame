@@ -1,3 +1,4 @@
+class_name Game
 extends Node2D
 ## ゲーム全体の流れ: 開始表示 → プレイ → クリア / ミス → 次の面 / やり直し / 終了 → リザルト。
 
@@ -9,6 +10,13 @@ enum Phase {
 	GAME_OVER,  ## 「GAME OVER」を表示中。このあとリザルトを出す。
 	ALL_CLEAR,  ## 「ALL CLEAR」を表示中。このあとリザルトを出す。
 	RESULT,  ## リザルト画面を表示中。ボタンが押されるまで待つ。
+}
+
+## ゲームの始め方。リザルトの「やり直す」でも、同じ始め方をくり返す。
+enum StartMode {
+	TRIAL,  ## タイトルを通らずに動かした（確認用シーンや、F6 で main.tscn だけを動かしたとき）。1 面から。セーブしない。
+	NEW_GAME,  ## タイトルの「はじめから」。1 面から。
+	CONTINUE,  ## タイトルの「つづきから」。セーブしてある、いちばん先の面から。
 }
 
 const INTRO_SECONDS: float = 2.0
@@ -24,6 +32,14 @@ const TITLE_SCENE_PATH: String = "res://scenes/ui/title.tscn"
 const MISS_TEXT: String = "MISS"
 ## 5 面クリアして残機が増えたときに、「CLEAR」の下に出す。
 const BONUS_LIFE_TEXT: String = "残機 +1"
+
+## タイトル画面が、本編のシーンに切り替える前にここへ始め方を入れる。シーンを切り替えると
+## 新しいシーンの変数を前もって書けないので、シーンをまたいで残るクラスの変数（static）で渡す。
+static var next_start_mode: StartMode = StartMode.TRIAL
+
+## セーブのファイル。確認用シーンでは、本物の記録を書きかえないよう別のファイルにする。
+var save_path: String = SaveData.DEFAULT_PATH
+var _start_mode: StartMode = StartMode.TRIAL
 
 var _phase: Phase = Phase.INTRO
 var _stage_number: int = 1
@@ -47,6 +63,9 @@ var _stats: GameStats = GameStats.new()
 
 
 func _ready() -> void:
+	# 受け取った始め方は使い切る（次にタイトルを通らずに本編を作ったとき、前の始め方が残らないように）。
+	_start_mode = next_start_mode
+	next_start_mode = StartMode.TRIAL
 	_phase_timer.timeout.connect(_on_phase_timer_timeout)
 	_result_screen.retry_selected.connect(_start_new_game)
 	_result_screen.title_selected.connect(_on_title_selected)
@@ -83,10 +102,32 @@ func _process(delta: float) -> void:
 	_update_status()
 
 
+## ゲームを始める（リザルトの「やり直す」も、ここから同じ始め方で始め直す）。残機は 3 から。
 func _start_new_game() -> void:
 	_lives.reset()
 	_stats.reset()
-	_start_stage(1)
+	_start_stage(_first_stage())
+
+
+## このゲームを始める面。「つづきから」なら、セーブしてあるいちばん先の面
+## （「やり直す」のときも読み直すので、このゲームで先に進んでいれば、その面から）。
+func _first_stage() -> int:
+	if _start_mode != StartMode.CONTINUE:
+		return SaveData.FIRST_STAGE
+	var save: SaveData = SaveData.new(save_path)
+	save.read()
+	return save.continue_stage(_stage_count)
+
+
+## 面 stage にたどり着いたことをセーブする。タイトルを通らずに動かしたとき（確認用シーンなど）は、
+## 確かめるたびに本物の記録が進んでしまわないよう、書かない。
+func _save_progress(stage: int) -> void:
+	if _start_mode == StartMode.TRIAL:
+		return
+	var save: SaveData = SaveData.new(save_path)
+	save.read()
+	if save.record_reached(stage) != OK:
+		push_warning("セーブできなかった: " + save_path)
 
 
 ## 確認用: エディタから実行したときだけ、前後の面へ切り替える（最後の面の次は1面に戻る）。
@@ -179,6 +220,8 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	else:
 		# 5 面クリアするごとに残機が 1 増える（仕様書 4-2）。増えたことは「CLEAR」の下に出して知らせる。
 		var got_bonus_life: bool = _lives.add_clear()
+		# 次の面から「つづきから」で始められるよう、クリアしたその場でセーブする（仕様書 F-18）。
+		_save_progress(_stage_number + 1)
 		_phase = Phase.CLEARED
 		_show_message("CLEAR", BONUS_LIFE_TEXT if got_bonus_life else "")
 		_phase_timer.start(CLEAR_SECONDS)
