@@ -9,6 +9,7 @@ extends Node2D
 ## ・回避率: 画面の外で、まっすぐ飛んでくる弾を、データの率（80%）でよける
 ## ・味方: 画面の外で、的との間に味方がいる間は撃たず、味方がいなくなったら撃つ。
 ##   壁で跳ね返す線があるときは、味方がいても、その線で撃って的に当てる（味方には当てない）
+## ・予測: 画面の外で、動く的に対して、的のいまの場所ではなく、動く先（3割）を狙って撃つ
 ## 上の帯には OK・NG だけを出す。くわしい数字は、調べ終わったときに「出力」に1行で出す。
 ## 調べ終わったら、同じ地形で、灰＋茶2台と本物の自機で遊べるようにする
 ## （灰＋茶が出る面は 25 面からで、まだ無いため）。
@@ -93,6 +94,25 @@ const DODGE_ORIGIN: Vector2 = Vector2(600.0, 6000.0)
 const DODGE_SPACING: float = 90.0
 const DODGE_BULLET_OFFSET: Vector2 = Vector2(-260.0, 0.0)
 const DODGE_BULLET_SPREAD: float = 10.0
+## 予測: 動く的は、灰＋茶からこの距離（px）の所を、自機と同じ速さで、この幅（px）を上下に往復する。
+## ほかの確認の壁で跳ね返す線ができないように、右へ遠く離して置く。
+const LEAD_ORIGIN: Vector2 = Vector2(6000.0, 3000.0)
+const LEAD_TARGET_OFFSET: Vector2 = Vector2(256.0, 0.0)
+const LEAD_TARGET_RANGE: float = 300.0
+## 的が向きを変えてからこの秒数の間に撃った弾は数えない（向きを変えた直後は予測が合わないため）。
+const LEAD_SETTLE_SECONDS: float = 1.0
+## 仕様書 6-2 の予測の強さ（動く先の3割）。撃った向きと、予測した場所への向きの差が、
+## この角度（度）以内なら合っているとみなす。敵は、砲台が狙いから Enemy.FIRE_ANGLE_TOLERANCE_DEG
+## 度以内に入ったら撃つので、その幅に 1 度の余裕を足す（黒の確認と同じ 6 度）。
+## 予測していないと、弾は的のいまの場所のほう（予測した場所より後ろ）へ飛ぶので、
+## 「平均して的のいまの場所より先を撃っている」ことも合わせて調べる。
+const EXPECTED_LEAD_RATIO: float = 0.3
+const LEAD_TOLERANCE_DEG: float = Enemy.FIRE_ANGLE_TOLERANCE_DEG + 1.0
+## 合っている弾が、撃った弾のこの割合以上なら OK。
+const LEAD_MIN_RATIO: float = 0.8
+## 予測を測る灰＋茶の弾は、この距離（px）より遠くへ行ったら消す（壁が無いので、消さないと
+## 弾が残り続けて、同時に出せる数の上限で撃てなくなる）。
+const LEAD_BULLET_LIMIT: float = 500.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
@@ -109,11 +129,17 @@ class Dummy:
 
 	var hits: int = 0
 	var layer: int = Constants.LAYER_PLAYER
+	## この速さで動く（灰＋茶が予測に使う velocity も入る）。
+	var move_velocity: Vector2 = Vector2.ZERO
 
 	func _ready() -> void:
 		super()
 		collision_layer = layer
 		collision_mask = 0
+
+	func _physics_process(delta: float) -> void:
+		velocity = move_velocity
+		position += move_velocity * delta
 
 	func take_hit() -> void:
 		hits += 1
@@ -167,6 +193,15 @@ var _ally_shots_after: int = 0
 var _bank_ally: Dummy = null
 var _bank_target: Dummy = null
 var _bank_shots: int = 0
+## 予測を測る灰＋茶と、動く的。
+var _lead_probe: EnemyGrayBrown = null
+var _lead_target: Dummy = null
+var _lead_holder: Node2D = null
+var _lead_turn_time: float = 0.0
+var _lead_shots: int = 0
+var _lead_ok_shots: int = 0
+var _lead_angle_total: float = 0.0
+var _lead_check: Check = Check.WAITING
 var _dodge_round: int = 0
 var _dodge_time: float = 0.0
 var _dodge_probes: Array[Enemy] = []
@@ -207,9 +242,9 @@ func _process(_delta: float) -> void:
 		head = "灰＋茶2台と対戦  自機 %s  残りの敵 %d" % [
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [R] やり直し\n"
-			+ "性能 %s ・ ねらい %s ・ 動き %s ・ 回避率 %s ・ 味方 %s") % [
+			+ "性能 %s ・ ねらい %s ・ 動き %s ・ 回避率 %s ・ 味方 %s ・ 予測 %s") % [
 			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_aim_check], CHECK_BBCODE[_move_check],
-			CHECK_BBCODE[_dodge_check], CHECK_BBCODE[_ally_check]]
+			CHECK_BBCODE[_dodge_check], CHECK_BBCODE[_ally_check], CHECK_BBCODE[_lead_check]]
 
 
 func _physics_process(delta: float) -> void:
@@ -227,6 +262,7 @@ func _physics_process(delta: float) -> void:
 	_rapid_probe.update_fire_cooldown(delta)
 	_rapid_probe.try_fire()
 	_max_live_bullets = maxi(_max_live_bullets, _shot_probe.get("_live_bullets") as int)
+	_move_lead_target()
 	for enemy: EnemyGrayBrown in _enemies:
 		_max_speed = maxf(_max_speed, enemy.velocity.length())
 		var tiles: float = (enemy.global_position.distance_to(_dummy.global_position)
@@ -270,6 +306,7 @@ func _start_check() -> void:
 ## 2台目は遠い的を狙う（弾が長く残るので、同時に5発まで・ねらいを測れる）。
 ## 3台目は、的との間に味方がいて、ほかの線が無い（味方がいる間は撃てない）。
 ## 4台目は、的との間に味方がいるが、上の壁で跳ね返す線がある（その線で撃てる）。
+## 5台目は、上下に往復する的を撃つ（動く先を予測して撃つかを測る）。
 func _start_probes() -> void:
 	var stats: TankStats = ENEMY_STATS.duplicate() as TankStats
 	stats.move_speed = 0.0
@@ -289,6 +326,39 @@ func _start_probes() -> void:
 	bank_holder.add_child(_make_wall(BANK_ORIGIN + BANK_WALL_OFFSET, BANK_WALL_SIZE))
 	_bank_ally = _add_ally(bank_holder, BANK_ORIGIN + ALLY_OFFSET)
 	_bank_target = _add_shooter(bank_holder, stats, BANK_ORIGIN, ALLY_TARGET_OFFSET).target as Dummy
+
+	_lead_holder = _add_holder(_on_lead_child_entered)
+	_lead_probe = _add_shooter(_lead_holder, stats, LEAD_ORIGIN, LEAD_TARGET_OFFSET)
+	_lead_target = _lead_probe.target as Dummy
+	_lead_target.move_velocity = Vector2(0.0, PLAYER_STATS.move_speed)
+
+
+## 予測を測る的を、上下に往復させる。遠くへ行った弾は消す。
+func _move_lead_target() -> void:
+	var offset: float = _lead_target.position.y - LEAD_ORIGIN.y
+	if absf(offset) > LEAD_TARGET_RANGE and signf(offset) == signf(_lead_target.move_velocity.y):
+		_lead_target.move_velocity = -_lead_target.move_velocity
+		_lead_turn_time = _time
+	for child: Node in _lead_holder.get_children():
+		var bullet: Bullet = child as Bullet
+		if bullet != null and bullet.position.distance_to(LEAD_ORIGIN) > LEAD_BULLET_LIMIT:
+			bullet.queue_free()
+
+
+## 予測を測る灰＋茶が撃った。撃った向きが、「3割予測した場所」への向きと合っているかを見る。
+func _on_lead_child_entered(node: Node) -> void:
+	var bullet: Bullet = node as Bullet
+	if bullet == null or not _checking or _time - _lead_turn_time < LEAD_SETTLE_SECONDS:
+		return
+	var origin: Vector2 = _lead_probe.global_position
+	var now_angle: float = (_lead_target.global_position - origin).angle()
+	var lead_angle: float = (_lead_probe.get_lead_point() - origin).angle()
+	_lead_shots += 1
+	# 的のいまの場所より、どれだけ先（動く向きの側）を撃ったか（度）。
+	_lead_angle_total += rad_to_deg(angle_difference(now_angle, bullet.direction.angle())) \
+			* signf(angle_difference(now_angle, lead_angle))
+	if absf(angle_difference(bullet.direction.angle(), lead_angle)) <= deg_to_rad(LEAD_TOLERANCE_DEG):
+		_lead_ok_shots += 1
 
 
 ## すぐ前の的へ撃ち続ける灰＋茶が撃った。前の1発からの間隔を測る。
@@ -466,6 +536,9 @@ func _finish_checks() -> void:
 			and _min_tiles <= APPROACH_MAX_TILES) else Check.NG
 	_ally_check = Check.OK if (_ally_shots_during == 0 and _ally_shots_after > 0 and _ally_hits == 0
 			and _bank_shots > 0 and _bank_ally.hits == 0 and _bank_target.hits > 0) else Check.NG
+	_lead_check = Check.OK if (is_equal_approx(ENEMY_STATS.aim_lead_ratio, EXPECTED_LEAD_RATIO)
+			and _lead_shots > 0 and _lead_angle_total > 0.0
+			and float(_lead_ok_shots) >= float(_lead_shots) * LEAD_MIN_RATIO) else Check.NG
 	var dodge_total: int = DODGE_PROBES * maxi(_dodge_round, 1)
 	print(("灰＋茶の確認: 性能 %s（自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒・跳ね返り %d 回・"
 			+ "撃つ間隔 %.2f 秒・ねらい撃ち率 %.0f%%・砲台 %.0f 度/秒・地雷 %d 個・車体2色 %s）"
@@ -473,7 +546,8 @@ func _finish_checks() -> void:
 			+ " / 動き %s（的まで最短 %.1f マス・%.1f マスより近い時間 %.1f%%）"
 			+ " / 回避率 %s（%d/%d = %.0f%%・データ %.0f%%）"
 			+ " / 味方 %s（線が無いとき: 味方がいる間 %d 発・消したあと %d 発・味方に当たった %d 回。"
-			+ "跳ね返す線があるとき: 撃った %d 発・味方に当たった %d 回・的に当たった %d 回）") % [
+			+ "跳ね返す線があるとき: 撃った %d 発・味方に当たった %d 回・的に当たった %d 回）"
+			+ " / 予測 %s（データ %.0f%%・合っている弾 %d/%d・的のいまの場所より平均 %.1f 度先）") % [
 			CHECK_PLAIN[_spec_check], _max_speed / PLAYER_STATS.move_speed, _max_live_bullets,
 			_bullet_tiles, _bullet_bounces, _rapid_min_gap, ENEMY_STATS.aim_fire_rate * 100.0,
 			ENEMY_STATS.turret_turn_speed_deg, ENEMY_STATS.max_mines, "○" if two_tone else "×",
@@ -483,7 +557,9 @@ func _finish_checks() -> void:
 			CHECK_PLAIN[_dodge_check], _dodge_survived, dodge_total,
 			float(_dodge_survived) * 100.0 / float(dodge_total), ENEMY_STATS.dodge_rate * 100.0,
 			CHECK_PLAIN[_ally_check], _ally_shots_during, _ally_shots_after, _ally_hits,
-			_bank_shots, _bank_ally.hits, _bank_target.hits])
+			_bank_shots, _bank_ally.hits, _bank_target.hits,
+			CHECK_PLAIN[_lead_check], ENEMY_STATS.aim_lead_ratio * 100.0, _lead_ok_shots, _lead_shots,
+			_lead_angle_total / float(maxi(_lead_shots, 1))])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_enemies.clear()
