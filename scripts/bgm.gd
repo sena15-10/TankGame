@@ -9,7 +9,7 @@ extends RefCounted
 const VOLUME_DB: float = -6.0
 ## 灰と茶の面（敵が灰と茶だけの面）の曲。
 const STAGE_BGM: AudioStream = preload("res://assets/bgm/stage_bgm.wav")
-## 敵の色を、仕様書 6-1 の初登場の順（1面の灰 → 25面の灰＋茶）に並べたもの。後ろほど新しい。
+## 敵の色を、仕様書 6-1 の初登場の順（1面の灰 → 30面の灰＋茶）に並べたもの。後ろほど新しい。
 const TYPE_ORDER: Array[String] = [
 	"gray", "brown", "blue", "yellow", "lime", "purple",
 	"red", "black", "white", "orange", "cyan", "graybrown",

@@ -1,5 +1,5 @@
 extends Node2D
-## 橙（ショットガン）の確認用。[1] 21面・[2] 22面・[3] 23面、R キーで同じ面をやり直す。
+## 橙（ショットガン）の確認用。[1] 21面・[2] 22面・[3] 24面、R キーで同じ面をやり直す。
 ## 始まると、まず 20 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
 ## ・性能: 自機の 0.9 倍で動く・同時に6発（3発×2回ぶん）まで・弾は 7.2 マス/秒・撃つ間隔は 1.0 秒・
 ##   ねらい撃ち率 70%・砲台は毎秒 180 度
@@ -45,7 +45,7 @@ const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
 const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
 const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const ORANGE_CELLS: Array[Vector2i] = [Vector2i(23, 2), Vector2i(2, 15)]
-const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 21, KEY_2: 22, KEY_3: 23}
+const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 21, KEY_2: 22, KEY_3: 24}
 const CHECK_SECONDS: float = 20.0
 ## 仕様書 6-1 の橙の性能（移動の倍率・同時弾数・弾の速さ）と、撃つ間隔（秒）。
 const EXPECTED_SPEED_RATIO: float = 0.9
@@ -255,7 +255,7 @@ func _process(_delta: float) -> void:
 	if not _checking:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
-	_label.text = ("%s ・ [1] 21面 [2] 22面 [3] 23面 ・ [R] やり直し\n"
+	_label.text = ("%s ・ [1] 21面 [2] 22面 [3] 24面 ・ [R] やり直し\n"
 			+ "性能 %s ・ 扇形 %s ・ 2回まで %s ・ ねらい %s ・ 動き %s ・ 回避率 %s ・ 味方 %s") % [
 			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_fan_check],
 			CHECK_BBCODE[_wait_check], CHECK_BBCODE[_aim_check], CHECK_BBCODE[_move_check],

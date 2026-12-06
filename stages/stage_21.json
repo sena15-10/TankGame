@@ -22,29 +22,24 @@
  "enemies": {
   "normal": [
    {
-    "type": "orange",
+    "type": "blue",
+    "x": 13,
+    "y": 11
+   },
+   {
+    "type": "blue",
     "x": 13,
     "y": 7
    },
    {
     "type": "orange",
-    "x": 13,
-    "y": 13
-   },
-   {
-    "type": "gray",
-    "x": 20,
-    "y": 2
-   },
-   {
-    "type": "brown",
-    "x": 21,
-    "y": 7
-   },
-   {
-    "type": "brown",
     "x": 21,
     "y": 14
+   },
+   {
+    "type": "orange",
+    "x": 8,
+    "y": 2
    }
   ]
  }

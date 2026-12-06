@@ -7,6 +7,7 @@ extends Node2D
 ## ・くじ: データの率（50%）だと、外れたぶんだけ1周が長くなる（平均 3.0 秒）
 ## ・距離: 画面の赤（弾が当たっても壊れない）が、的に詰め寄らず、6マスくらいの距離を保つ
 ## ・止まる: ふだんは動きながら撃ち、1周を始めるときのくじ（20%）に当たった1周だけ止まって撃つ
+## ・後退: 画面の赤が、ときどき（くじ 25%）的から離れるほうへ下がり、下がる間も撃つ
 ## 調べ終わったら、15面を本物の自機で遊べるようにする。
 
 enum Check { WAITING, OK, NG }
@@ -59,6 +60,8 @@ const BURST_GAP: float = 0.75
 const KEEP_MIN_TILES: float = 3.5
 const KEEP_MAX_TILES: float = 8.5
 const KEEP_MIN_RATIO: float = 0.9
+## 後退: 下がり始めてから、的との距離がこのマス数以上増えたら「下がった」とみなす（茶と同じ）。
+const RETREAT_MIN_GAIN_TILES: float = 1.0
 ## 止まる: 1周を止まって撃った割合がこの範囲なら OK（データは 20%）。
 const STOP_MIN_RATIO: float = 0.08
 const STOP_MAX_RATIO: float = 0.32
@@ -76,7 +79,7 @@ const RHYTHM_PROBES: int = 1
 const LOTTERY_PROBES: int = 12
 const FAR_PROBES: int = 1
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
-const PANEL_HEIGHT: float = 44.0
+const PANEL_HEIGHT: float = 62.0
 const TEXT_MARGIN: float = 8.0
 const FONT_SIZE: int = 13
 const CHECK_BBCODE: Array[String] = [
@@ -128,6 +131,13 @@ var _last_shots: Array[int] = []
 ## 的の近くに着いたあとの記録: 見たフレーム数と、距離が範囲に入っていたフレーム数。
 var _keep_frames: Array[int] = []
 var _keep_ok_frames: Array[int] = []
+## 後退の記録: 下がっていたフレーム数、赤を見たフレーム数、下がり始めたときの的との距離（マス）、
+## 下がって増えた距離のいちばん大きいもの（マス）、下がっている間に撃った弾の数。
+var _retreat_frames: int = 0
+var _watch_frames: int = 0
+var _retreat_start_tiles: Array[float] = []
+var _retreat_max_gain: float = 0.0
+var _retreat_shots: int = 0
 ## 画面の赤が、止まって撃つ1周の間に動いたフレーム数と、その1周のフレーム数。
 var _standing_frames: int = 0
 var _standing_moved_frames: int = 0
@@ -148,6 +158,7 @@ var _rhythm_check: Check = Check.WAITING
 var _lottery_check: Check = Check.WAITING
 var _keep_check: Check = Check.WAITING
 var _stop_check: Check = Check.WAITING
+var _retreat_check: Check = Check.WAITING
 var _rhythm_text: String = "-"
 var _lottery_text: String = "-"
 
@@ -167,6 +178,7 @@ func _ready() -> void:
 	hud.add_child(_label)
 	_probe_root = Node2D.new()
 	add_child(_probe_root)
+	get_tree().node_added.connect(_on_node_added)
 	_start_probes()
 	_start_check()
 
@@ -180,10 +192,10 @@ func _process(_delta: float) -> void:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 15面 ・ [2] 16面 ・ [3] 18面 ・ [R] やり直し\n"
-			+ "性能 %s リズム %s（%s） くじ %s（%s） 距離 %s（%s） 止まる %s（%s）") % [
+			+ "性能 %s リズム %s（%s） くじ %s（%s） 距離 %s（%s） 止まる %s（%s） 後退 %s（%s）") % [
 			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_rhythm_check], _rhythm_text,
 			CHECK_BBCODE[_lottery_check], _lottery_text, CHECK_BBCODE[_keep_check], _keep_text(),
-			CHECK_BBCODE[_stop_check], _stop_text()]
+			CHECK_BBCODE[_stop_check], _stop_text(), CHECK_BBCODE[_retreat_check], _retreat_text()]
 
 
 func _physics_process(delta: float) -> void:
@@ -209,7 +221,10 @@ func _physics_process(delta: float) -> void:
 		var moved: bool = red.global_position.distance_to(_last_positions[index]) > MOVE_LIMIT
 		_max_speed = maxf(_max_speed, red.velocity.length())
 		_min_tiles[index] = minf(_min_tiles[index], tiles)
-		if _keep_frames[index] > 0 or tiles <= RED_STATS.approach_distance_tiles:
+		_watch_retreat(red, index, tiles)
+		# 距離を保つのは、的の近くで近づくのをやめている間だけ数える（下がっている間と、下がったあと
+		# また近づいてくる間は、離れていてよい）。
+		if not red.is_retreating() and red.get("_holding_distance") as bool:
 			_keep_frames[index] += 1
 			if tiles >= KEEP_MIN_TILES and tiles <= KEEP_MAX_TILES:
 				_keep_ok_frames[index] += 1
@@ -220,6 +235,8 @@ func _physics_process(delta: float) -> void:
 		# 残りの弾数が減ったら、1発撃ったところ。
 		var shots: int = red.get_shots_left()
 		if shots < _last_shots[index]:
+			if red.is_retreating():
+				_retreat_shots += 1
 			if moved:
 				_moving_shots += 1
 			else:
@@ -263,6 +280,7 @@ func _start_check() -> void:
 		_last_shots.append(0)
 		_keep_frames.append(0)
 		_keep_ok_frames.append(0)
+		_retreat_start_tiles.append(-1.0)
 
 
 ## 画面の外に、動かない赤と的の組を並べて、撃った時刻を記録する。
@@ -309,6 +327,15 @@ func _on_probe_child_entered(node: Node, index: int) -> void:
 		_shot_times[index].append(_time)
 
 
+## 画面の外に置く戦車は、戦車のグループ（Tank.GROUP）から外す。画面の赤が後退のくじで
+## 下がる先の味方を選ぶとき、道の無い画面の外の戦車を選ばないようにする（本物の面と同じ条件にする）。
+## 画面の外の測定は、当たり判定で味方を見つけるので、グループから外しても変わらない。
+## グループには Tank._ready で入るので、_ready が終わってから外す。
+func _on_node_added(node: Node) -> void:
+	if node is Tank and _probe_root.is_ancestor_of(node):
+		node.ready.connect(node.remove_from_group.bind(Tank.GROUP), CONNECT_ONE_SHOT)
+
+
 func _start_play(stage_number: int) -> void:
 	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number))
 	if data == null:
@@ -337,6 +364,24 @@ func _keep_text() -> String:
 		parts.append("%.1f マス・%.0f%%" % [_min_tiles[index] if _min_tiles[index] < INF else 0.0,
 				float(_keep_ok_frames[index]) * 100.0 / float(maxi(_keep_frames[index], 1))])
 	return "最短と範囲内 " + " / ".join(parts)
+
+
+## 画面の赤が下がっているかを見て、下がり始めてから的との距離がどれだけ増えたかを記録する。
+func _watch_retreat(red: EnemyBerserker, index: int, tiles: float) -> void:
+	_watch_frames += 1
+	if not red.is_retreating():
+		_retreat_start_tiles[index] = -1.0
+		return
+	_retreat_frames += 1
+	if _retreat_start_tiles[index] < 0.0:
+		_retreat_start_tiles[index] = tiles
+	_retreat_max_gain = maxf(_retreat_max_gain, tiles - _retreat_start_tiles[index])
+
+
+func _retreat_text() -> String:
+	return "後退の時間 %.0f%%・下がった距離 %.1f マス・下がる間に %d 発" % [
+			float(_retreat_frames) * 100.0 / float(maxi(_watch_frames, 1)), _retreat_max_gain,
+			_retreat_shots]
 
 
 func _stop_text() -> String:
@@ -417,10 +462,13 @@ func _finish_checks() -> void:
 	var stop_ratio: float = float(_probe_stops) / float(maxi(_probe_bursts, 1))
 	_stop_check = Check.OK if (stop_ratio >= STOP_MIN_RATIO and stop_ratio <= STOP_MAX_RATIO
 			and _standing_moved_frames == 0 and _moving_shots > _standing_shots) else Check.NG
-	print("赤の確認: 性能 %s（%s） / リズム %s（%s） / くじ %s（%s） / 距離 %s（%s） / 止まる %s（%s）" % [
+	# 後退: ときどき的から離れるほうへ下がり、下がる間も撃つ。
+	_retreat_check = Check.OK if (_retreat_max_gain >= RETREAT_MIN_GAIN_TILES
+			and _retreat_shots > 0) else Check.NG
+	print("赤の確認: 性能 %s（%s） / リズム %s（%s） / くじ %s（%s） / 距離 %s（%s） / 止まる %s（%s） / 後退 %s（%s）" % [
 			CHECK_PLAIN[_spec_check], _spec_text(), CHECK_PLAIN[_rhythm_check], _rhythm_text,
 			CHECK_PLAIN[_lottery_check], _lottery_text, CHECK_PLAIN[_keep_check], _keep_text(),
-			CHECK_PLAIN[_stop_check], _stop_text()])
+			CHECK_PLAIN[_stop_check], _stop_text(), CHECK_PLAIN[_retreat_check], _retreat_text()])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_probes.clear()
