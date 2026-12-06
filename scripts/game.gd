@@ -11,7 +11,6 @@ enum Phase {
 	RESULT,  ## リザルト画面を表示中。ボタンが押されるまで待つ。
 }
 
-const START_LIVES: int = 3
 const INTRO_SECONDS: float = 2.0
 ## じゅんびタイム（秒）。開始表示が終わってからこの時間は、敵は弾を撃たない（仕様書 4-2）。
 const PREPARE_SECONDS: float = 1.5
@@ -21,12 +20,17 @@ const MISS_SECONDS: float = 1.5
 ## 「GAME OVER」「ALL CLEAR」を見せてから、リザルト画面を出すまでの時間。
 const RESULT_DELAY_SECONDS: float = 2.0
 const TITLE_SCENE_PATH: String = "res://scenes/ui/title.tscn"
+## ミス表示（仕様書 4-3）。自機が撃破されてから、やり直し（または GAME OVER）までの間に出す。
+const MISS_TEXT: String = "MISS"
+## 5 面クリアして残機が増えたときに、「CLEAR」の下に出す。
+const BONUS_LIFE_TEXT: String = "残機 +1"
 
 var _phase: Phase = Phase.INTRO
 var _stage_number: int = 1
 ## 面の数。stages/ にあるステージファイルを数えて決める。
 var _stage_count: int = 0
-var _lives: int = START_LIVES
+## 残機。数え方（3 から始まり、5 面クリアごとに +1、最大 9）は scripts/lives.gd にまとめてある。
+var _lives: Lives = Lives.new()
 var _world: World = null
 ## BGM を鳴らすプレイヤーと、いまの面の曲（Bgm.pick で決める。曲なしの面は null）。
 var _bgm_player: AudioStreamPlayer = null
@@ -73,7 +77,7 @@ func _process(delta: float) -> void:
 
 
 func _start_new_game() -> void:
-	_lives = START_LIVES
+	_lives.reset()
 	_stats.reset()
 	_start_stage(1)
 
@@ -84,8 +88,8 @@ func _debug_change_stage(step: int) -> void:
 		return
 	_phase_timer.stop()
 	# GAME OVER の後でも続けて確かめられるよう、残機が無ければ最初の数に戻す。
-	if _lives <= 0:
-		_lives = START_LIVES
+	if _lives.is_empty():
+		_lives.reset()
 	_start_stage(wrapi(_stage_number + step, 1, _stage_count + 1))
 
 
@@ -122,7 +126,8 @@ func _start_stage(stage_number: int) -> void:
 
 	_phase = Phase.INTRO
 	_show_message("STAGE %d" % stage_number, "")
-	_stage_intro.show_enemies(data)
+	# その面で初めて役に立つ知識があれば、開始表示に出す（仕様書 4-2。例: 4面の同士討ち）。
+	_stage_intro.show_enemies(data, StageHints.get_hint(stage_number))
 	_update_status()
 	Sfx.play(self, Sfx.STAGE_START, -3.0, 0.0)
 	_phase_timer.start(INTRO_SECONDS)
@@ -141,7 +146,7 @@ func _on_phase_timer_timeout() -> void:
 		Phase.CLEARED:
 			_start_stage(_stage_number + 1)
 		Phase.MISSED:
-			if _lives <= 0:
+			if _lives.is_empty():
 				_finish_game(Phase.GAME_OVER, ResultScreen.HEADING_GAME_OVER)
 			else:
 				_start_stage(_stage_number)
@@ -161,20 +166,26 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	_stop_bgm()
 	Sfx.play(self, Sfx.STAGE_CLEAR, -3.0, 0.0)
 	if _stage_number >= _stage_count:
+		# 最後の面ではゲームが終わるので、残機は増やさない（増やしても使う面がない）。
 		_stats.cleared_all = true
 		_finish_game(Phase.ALL_CLEAR, ResultScreen.HEADING_ALL_CLEAR)
 	else:
+		# 5 面クリアするごとに残機が 1 増える（仕様書 4-2）。増えたことは「CLEAR」の下に出して知らせる。
+		var got_bonus_life: bool = _lives.add_clear()
 		_phase = Phase.CLEARED
-		_show_message("CLEAR", "")
+		_show_message("CLEAR", BONUS_LIFE_TEXT if got_bonus_life else "")
 		_phase_timer.start(CLEAR_SECONDS)
+	_update_status()
 
 
 func _on_player_destroyed() -> void:
 	if _phase != Phase.PLAYING:
 		return
-	_lives -= 1
+	_lives.lose_one()
 	_stats.misses += 1
 	_phase = Phase.MISSED
+	# ミス表示。このあと、残機があれば同じ面をやり直し、無ければ GAME OVER になる。
+	_show_message(MISS_TEXT, "")
 	_update_status()
 	_stop_bgm()
 	Sfx.play(self, Sfx.PLAYER_MISS, -3.0, 0.0)
@@ -231,4 +242,4 @@ func _update_status() -> void:
 	if _world != null and is_instance_valid(_world.player):
 		mines_available = _world.player.get_mines_available()
 	_status_label.text = "STAGE %d    残機 %d    敵 %d    地雷 %d" % [
-			_stage_number, _lives, enemies_left, mines_available]
+			_stage_number, _lives.count, enemies_left, mines_available]

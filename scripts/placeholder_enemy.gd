@@ -5,9 +5,8 @@ extends Tank
 ## （仮の敵しかいない面でも、全滅させてクリアできるようにするため）。
 
 ## 種類ごとの四角の色。本物の敵を作ったら、World.ENEMY_SCENES に足してここから外す。
-const COLORS: Dictionary[String, Color] = {
-	"graybrown": Color(0.56, 0.48, 0.40),
-}
+## いまは12色すべて本物の敵がいるので空（知らない種類の名前は FALLBACK_COLOR の四角になる）。
+const COLORS: Dictionary[String, Color] = {}
 ## 色が決まっていない種類に使う、目立つ色。
 const FALLBACK_COLOR: Color = Color.MAGENTA
 ## 四角の1辺（px）。戦車の当たり判定（直径30px）より少し小さくする。

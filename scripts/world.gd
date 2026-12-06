@@ -25,6 +25,7 @@ const ENEMY_SCENES: Dictionary[String, PackedScene] = {
 	"white": preload("res://scenes/enemy_white.tscn"),
 	"orange": preload("res://scenes/enemy_orange.tscn"),
 	"cyan": preload("res://scenes/enemy_cyan.tscn"),
+	"graybrown": preload("res://scenes/enemy_graybrown.tscn"),
 }
 
 var player: Player = null
@@ -87,6 +88,18 @@ static func get_enemy_color(type: String) -> Color:
 		enemy.free()
 		return color
 	return PlaceholderEnemy.COLORS.get(type, PlaceholderEnemy.FALLBACK_COLOR)
+
+
+## 敵の種類の2色目（開始表示のアイコンに使う）。車体を2色に塗り分けた敵（灰＋茶）は後ろ半分の色、
+## 1色の敵は get_enemy_color と同じ色。
+static func get_enemy_rear_color(type: String) -> Color:
+	if not ENEMY_SCENES.has(type):
+		return get_enemy_color(type)
+	var enemy: Enemy = ENEMY_SCENES[type].instantiate() as Enemy
+	var two_tone: EnemyGrayBrown = enemy as EnemyGrayBrown
+	var color: Color = two_tone.rear_color if two_tone != null else enemy.stats.body_color
+	enemy.free()
+	return color
 
 
 ## じゅんびタイム: いまいる敵すべてに、seconds 秒のあいだ弾を撃たせない。

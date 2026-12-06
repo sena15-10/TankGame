@@ -12,6 +12,12 @@ const FONT_SIZE: int = 24
 const FONT_OUTLINE_SIZE: int = 6
 const TEXT_COLOR: Color = Color(1.0, 1.0, 1.0)
 const TEXT_OUTLINE_COLOR: Color = Color(0.0, 0.0, 0.0)
+## ヒント（scripts/stage_hints.gd）を、アイコンの列からどれだけ下に置くか（px）。
+const HINT_GAP: float = 24.0
+const HINT_FONT_SIZE: int = 24
+## ふつうの文字（白）と見分けがつくよう、ヒントは黄色にする。
+const HINT_COLOR: Color = Color(1.0, 0.9, 0.3)
+const HINT_NODE_NAME: String = "StageHint"
 
 
 ## 色アイコン1つ。戦車を上から見た形（車体・砲台・砲身）を図形で描く。
@@ -24,9 +30,12 @@ class TankIcon:
 	const DARK_COLOR: Color = Color(0.08, 0.08, 0.08)
 
 	var color: Color = Color.WHITE
+	## 車体の後ろ半分の色。2色に塗り分けた敵（灰＋茶）だけ color とちがう。
+	var rear_color: Color = Color.WHITE
 
-	func _init(icon_color: Color) -> void:
+	func _init(icon_color: Color, icon_rear_color: Color) -> void:
 		color = icon_color
+		rear_color = icon_rear_color
 		custom_minimum_size = ICON_SIZE
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -35,6 +44,8 @@ class TankIcon:
 		var body: Rect2 = Rect2(center - size * 0.36, size * 0.72)
 		draw_rect(body.grow(EDGE_WIDTH), EDGE_COLOR)
 		draw_rect(body, color)
+		# 砲身は右向きなので、左半分が車体の後ろ。
+		draw_rect(Rect2(body.position, Vector2(body.size.x * 0.5, body.size.y)), rear_color)
 		# 砲身は右向き。砲台の丸は車体より少し暗くして、形が分かるようにする。
 		var barrel_end: Vector2 = center + Vector2(size.x * 0.5, 0.0)
 		draw_line(center, barrel_end, EDGE_COLOR, size.y * 0.16 + EDGE_WIDTH * 2.0)
@@ -45,6 +56,7 @@ class TankIcon:
 
 
 var _row: HBoxContainer = null
+var _hint: Label = null
 
 
 func _ready() -> void:
@@ -53,10 +65,19 @@ func _ready() -> void:
 	_row.add_theme_constant_override("separation", ITEM_SEPARATION)
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_row)
+	_hint = Label.new()
+	_hint.name = HINT_NODE_NAME
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.add_theme_font_size_override("font_size", HINT_FONT_SIZE)
+	_hint.add_theme_color_override("font_color", HINT_COLOR)
+	_hint.add_theme_color_override("font_outline_color", TEXT_OUTLINE_COLOR)
+	_hint.add_theme_constant_override("outline_size", FONT_OUTLINE_SIZE)
+	add_child(_hint)
 
 
-## data の敵の色アイコンと台数を並べて表示する。
-func show_enemies(data: StageData) -> void:
+## data の敵の色アイコンと台数を並べて表示する。hint があれば、その下にヒントを出す。
+func show_enemies(data: StageData, hint: String = "") -> void:
 	for child: Node in _row.get_children():
 		_row.remove_child(child)
 		child.queue_free()
@@ -65,7 +86,7 @@ func show_enemies(data: StageData) -> void:
 		var item: HBoxContainer = HBoxContainer.new()
 		item.add_theme_constant_override("separation", ICON_TEXT_SEPARATION)
 		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		item.add_child(TankIcon.new(World.get_enemy_color(type)))
+		item.add_child(TankIcon.new(World.get_enemy_color(type), World.get_enemy_rear_color(type)))
 		var label: Label = Label.new()
 		label.text = "%s×%d" % [Constants.ENEMY_LABELS.get(type, type), counts[type]]
 		label.add_theme_font_size_override("font_size", FONT_SIZE)
@@ -79,6 +100,13 @@ func show_enemies(data: StageData) -> void:
 	_row.reset_size()
 	var screen: Vector2 = get_viewport_rect().size
 	_row.position = (screen - _row.get_combined_minimum_size()) * 0.5 + Vector2(0.0, ROW_OFFSET_Y)
+	# ヒントは列の下に、画面の左右の中央にそろえて出す。ヒントのない面では隠す。
+	_hint.text = hint
+	_hint.visible = not hint.is_empty()
+	_hint.reset_size()
+	var hint_size: Vector2 = _hint.get_combined_minimum_size()
+	_hint.position = Vector2((screen.x - hint_size.x) * 0.5,
+			_row.position.y + _row.get_combined_minimum_size().y + HINT_GAP)
 	show()
 
 
