@@ -76,10 +76,12 @@ func _process(delta: float) -> void:
 	_update_status()
 
 
+## 新しくゲームを始める。ふだんは1面から。タイトルの「面をえらぶ（テスト用）」で選んだときは、
+## その面から始める（リザルトの「やり直す」も、同じ面から）。面が無い番号なら、近いほうの端の面にする。
 func _start_new_game() -> void:
 	_lives.reset()
 	_stats.reset()
-	_start_stage(1)
+	_start_stage(clampi(GameStart.stage_number, 1, maxi(_stage_count, 1)))
 
 
 ## 確認用: エディタから実行したときだけ、前後の面へ切り替える（最後の面の次は1面に戻る）。
