@@ -2,14 +2,14 @@ extends Node2D
 ## ステージ開始表示と、じゅんびタイムの確認用。
 ## [1] で1面、[2] で21面を、開始表示（2秒）から始める。R キーで同じ面をやり直す。
 ## 始まってすぐ、次のことを自動で調べて OK / NG を出す:
-## ・開始表示の中身（1面は 灰×1、21面は 橙×2・灰×1・茶×2）
+## ・開始表示の中身（1面は 灰×1、21面は 青×2・橙×2）
 ## ・じゅんびタイム（撃てる相手が目の前にいても、敵は 1.5 秒たつまで撃たない）
 
 enum Check { WAITING, OK, NG }
 
 const EXPECTED_TEXTS: Dictionary[int, String] = {
 	1: "灰×1",
-	21: "橙×2・灰×1・茶×2",
+	21: "青×2・橙×2",
 }
 const GRAY_SCENE: PackedScene = preload("res://scenes/enemy_gray.tscn")
 const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
