@@ -1,7 +1,7 @@
 extends Node2D
 ## 灰＋茶（パトロール・トーチカ）の確認用。R キーでやり直す。
 ## 始まると、まず 20 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 自機の 1.3 倍で動く・同時に4発まで・弾は 5.0 マス/秒で1回跳ね返る・撃つ間隔は 1.0 秒・
+## ・性能: 自機の 1.0 倍で動く・同時に5発まで・弾は 5.0 マス/秒で1回跳ね返る・撃つ間隔は 0.3 秒・
 ##   ねらい撃ち率 100%・砲台は毎秒 180 度・車体は前が灰、後ろが茶の2色
 ## ・ねらい: 画面の外で、撃った弾が的のほうへ向いていて、的に当たる
 ## ・動き: 画面の灰＋茶（弾が当たっても壊れない）が、的へ 4 マスくらいまで近づき、
@@ -45,13 +45,13 @@ const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const ENEMY_CELLS: Array[Vector2i] = [Vector2i(23, 2), Vector2i(2, 15)]
 const CHECK_SECONDS: float = 20.0
 ## 仕様書 6-1 の灰＋茶の性能（移動の倍率・同時弾数・弾の速さ・跳ね返る回数）と、撃つ間隔（秒）。
-const EXPECTED_SPEED_RATIO: float = 1.3
+const EXPECTED_SPEED_RATIO: float = 1.0
 const SPEED_TOLERANCE: float = 0.02
-const EXPECTED_MAX_BULLETS: int = 4
+const EXPECTED_MAX_BULLETS: int = 5
 const EXPECTED_BULLET_TILES: float = 5.0
 const BULLET_TOLERANCE_TILES: float = 0.05
 const EXPECTED_BOUNCES: int = 1
-const EXPECTED_FIRE_INTERVAL: float = 1.0
+const EXPECTED_FIRE_INTERVAL: float = 0.3
 const FIRE_INTERVAL_TOLERANCE: float = 0.04
 ## 仕様書 7章の灰＋茶のねらい撃ち率と、砲台を自機へ向ける速さ（度/秒）。
 const EXPECTED_AIM_FIRE_RATE: float = 1.0
@@ -265,9 +265,9 @@ func _start_check() -> void:
 
 
 ## 画面の外に、動かない灰＋茶を4台置く。
-## 1台目は考えさせず、すぐ前の的へ撃てるかぎり撃たせる（撃つ間隔 1.0 秒を測る。自分で狙わせると、
+## 1台目は考えさせず、すぐ前の的へ撃てるかぎり撃たせる（撃つ間隔 0.3 秒を測る。自分で狙わせると、
 ## くじを待つ時間や砲台を向け直す時間が入って測れないため）。
-## 2台目は遠い的を狙う（弾が長く残るので、同時に4発まで・ねらいを測れる）。
+## 2台目は遠い的を狙う（弾が長く残るので、同時に5発まで・ねらいを測れる）。
 ## 3台目は、的との間に味方がいて、ほかの線が無い（味方がいる間は撃てない）。
 ## 4台目は、的との間に味方がいるが、上の壁で跳ね返す線がある（その線で撃てる）。
 func _start_probes() -> void:
