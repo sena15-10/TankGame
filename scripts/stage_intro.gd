@@ -12,6 +12,12 @@ const FONT_SIZE: int = 24
 const FONT_OUTLINE_SIZE: int = 6
 const TEXT_COLOR: Color = Color(1.0, 1.0, 1.0)
 const TEXT_OUTLINE_COLOR: Color = Color(0.0, 0.0, 0.0)
+## ヒント（scripts/stage_hints.gd）を、アイコンの列からどれだけ下に置くか（px）。
+const HINT_GAP: float = 24.0
+const HINT_FONT_SIZE: int = 24
+## ふつうの文字（白）と見分けがつくよう、ヒントは黄色にする。
+const HINT_COLOR: Color = Color(1.0, 0.9, 0.3)
+const HINT_NODE_NAME: String = "StageHint"
 
 
 ## 色アイコン1つ。戦車を上から見た形（車体・砲台・砲身）を図形で描く。
@@ -50,6 +56,7 @@ class TankIcon:
 
 
 var _row: HBoxContainer = null
+var _hint: Label = null
 
 
 func _ready() -> void:
@@ -58,10 +65,19 @@ func _ready() -> void:
 	_row.add_theme_constant_override("separation", ITEM_SEPARATION)
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_row)
+	_hint = Label.new()
+	_hint.name = HINT_NODE_NAME
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint.add_theme_font_size_override("font_size", HINT_FONT_SIZE)
+	_hint.add_theme_color_override("font_color", HINT_COLOR)
+	_hint.add_theme_color_override("font_outline_color", TEXT_OUTLINE_COLOR)
+	_hint.add_theme_constant_override("outline_size", FONT_OUTLINE_SIZE)
+	add_child(_hint)
 
 
-## data の敵の色アイコンと台数を並べて表示する。
-func show_enemies(data: StageData) -> void:
+## data の敵の色アイコンと台数を並べて表示する。hint があれば、その下にヒントを出す。
+func show_enemies(data: StageData, hint: String = "") -> void:
 	for child: Node in _row.get_children():
 		_row.remove_child(child)
 		child.queue_free()
@@ -84,6 +100,13 @@ func show_enemies(data: StageData) -> void:
 	_row.reset_size()
 	var screen: Vector2 = get_viewport_rect().size
 	_row.position = (screen - _row.get_combined_minimum_size()) * 0.5 + Vector2(0.0, ROW_OFFSET_Y)
+	# ヒントは列の下に、画面の左右の中央にそろえて出す。ヒントのない面では隠す。
+	_hint.text = hint
+	_hint.visible = not hint.is_empty()
+	_hint.reset_size()
+	var hint_size: Vector2 = _hint.get_combined_minimum_size()
+	_hint.position = Vector2((screen.x - hint_size.x) * 0.5,
+			_row.position.y + _row.get_combined_minimum_size().y + HINT_GAP)
 	show()
 
 

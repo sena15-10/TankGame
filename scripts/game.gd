@@ -116,7 +116,8 @@ func _start_stage(stage_number: int) -> void:
 
 	_phase = Phase.INTRO
 	_show_message("STAGE %d" % stage_number, "")
-	_stage_intro.show_enemies(data)
+	# その面で初めて役に立つ知識があれば、開始表示に出す（仕様書 4-2。例: 4面の同士討ち）。
+	_stage_intro.show_enemies(data, StageHints.get_hint(stage_number))
 	_update_status()
 	Sfx.play(self, Sfx.STAGE_START, -3.0, 0.0)
 	_phase_timer.start(INTRO_SECONDS)
