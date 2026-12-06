@@ -1,10 +1,26 @@
 class_name GameStart
 extends RefCounted
-## タイトル画面からゲームの画面（scenes/main.tscn）へ、「何面から始めるか」を渡す。
+## タイトル画面からゲームの画面（scenes/main.tscn）へ、「何面から始めるか」と「どう始めたか」を渡す。
 ## シーンを切り替えると、タイトルのノードは消えてしまうので、消えない static 変数に置いておく。
 ## ふだんの「はじめから」は 1面。エディタから動かしたときだけ出る「面をえらぶ（テスト用）」で変わる。
+## 「つづきから」のときは、何面から始めるかをゲームの画面がセーブから読む（stage_number は使わない）。
+
+## どう始めたか。リザルトの「やり直す」も、同じ始め方でやり直す。
+enum Mode {
+	TRIAL,  ## タイトルを通らずに動かした（確認用シーンや、F6 で main.tscn だけを動かしたとき）。
+	NEW_GAME,  ## タイトルの「はじめから」。
+	CONTINUE,  ## タイトルの「つづきから」。セーブしてある、いちばん先の面から始める。
+	STAGE_SELECT,  ## タイトルの「面をえらぶ（テスト用）」。
+}
 
 const FIRST_STAGE: int = 1
 
 ## 新しくゲームを始めるときの面。リザルトの「やり直す」も、この面からやり直す。
 static var stage_number: int = FIRST_STAGE
+static var mode: Mode = Mode.TRIAL
+
+
+## この始め方で遊んだとき、どこまで進んだかをセーブするか。「はじめから」と「つづきから」だけセーブする
+## （確認用シーンや面えらび（テスト用）で確かめるたびに、本物の記録が進んでしまわないように）。
+static func saves_progress() -> bool:
+	return mode == Mode.NEW_GAME or mode == Mode.CONTINUE

@@ -25,6 +25,9 @@ const MISS_TEXT: String = "MISS"
 ## 5 面クリアして残機が増えたときに、「CLEAR」の下に出す。
 const BONUS_LIFE_TEXT: String = "残機 +1"
 
+## セーブのファイル。確認用シーンでは、本物の記録を書きかえないよう別のファイルにする。
+var save_path: String = SaveData.DEFAULT_PATH
+
 var _phase: Phase = Phase.INTRO
 var _stage_number: int = 1
 ## 面の数。stages/ にあるステージファイルを数えて決める。
@@ -83,12 +86,32 @@ func _process(delta: float) -> void:
 	_update_status()
 
 
-## 新しくゲームを始める。ふだんは1面から。タイトルの「面をえらぶ（テスト用）」で選んだときは、
-## その面から始める（リザルトの「やり直す」も、同じ面から）。面が無い番号なら、近いほうの端の面にする。
+## 新しくゲームを始める（リザルトの「やり直す」も、ここから同じ始め方で始め直す）。残機は 3 から。
 func _start_new_game() -> void:
 	_lives.reset()
 	_stats.reset()
-	_start_stage(clampi(GameStart.stage_number, 1, maxi(_stage_count, 1)))
+	_start_stage(_first_stage())
+
+
+## このゲームを始める面。ふだんは、タイトルが GameStart に入れた面（「はじめから」は 1面、「面をえらぶ（テスト用）」は
+## 選んだ面。面が無い番号なら、近いほうの端の面）。「つづきから」は、セーブしてあるいちばん先の面
+## （「やり直す」のときも読み直すので、このゲームで先に進んでいれば、その面から）。
+func _first_stage() -> int:
+	if GameStart.mode == GameStart.Mode.CONTINUE:
+		var save: SaveData = SaveData.new(save_path)
+		save.read()
+		return save.continue_stage(_stage_count)
+	return clampi(GameStart.stage_number, GameStart.FIRST_STAGE, maxi(_stage_count, GameStart.FIRST_STAGE))
+
+
+## 面 stage にたどり着いたことをセーブする。セーブしない始め方（確認用シーンや面えらび）のときは書かない。
+func _save_progress(stage: int) -> void:
+	if not GameStart.saves_progress():
+		return
+	var save: SaveData = SaveData.new(save_path)
+	save.read()
+	if save.record_reached(stage) != OK:
+		push_warning("セーブできなかった: " + save_path)
 
 
 ## 確認用: エディタから実行したときだけ、前後の面へ切り替える（最後の面の次は1面に戻る）。
@@ -181,6 +204,8 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	else:
 		# 5 面クリアするごとに残機が 1 増える（仕様書 4-2）。増えたことは「CLEAR」の下に出して知らせる。
 		var got_bonus_life: bool = _lives.add_clear()
+		# 次の面から「つづきから」で始められるよう、クリアしたその場でセーブする（仕様書 F-18）。
+		_save_progress(_stage_number + 1)
 		_phase = Phase.CLEARED
 		_show_message("CLEAR", BONUS_LIFE_TEXT if got_bonus_life else "")
 		_phase_timer.start(CLEAR_SECONDS)
