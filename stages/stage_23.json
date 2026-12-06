@@ -22,33 +22,33 @@
  "enemies": {
   "normal": [
    {
-    "type": "orange",
+    "type": "red",
     "x": 23,
+    "y": 3
+   },
+   {
+    "type": "red",
+    "x": 23,
+    "y": 12
+   },
+   {
+    "type": "lime",
+    "x": 21,
     "y": 5
    },
    {
-    "type": "orange",
-    "x": 23,
-    "y": 11
-   },
-   {
-    "type": "cyan",
-    "x": 23,
-    "y": 14
-   },
-   {
-    "type": "purple",
-    "x": 22,
-    "y": 2
-   },
-   {
-    "type": "purple",
+    "type": "lime",
     "x": 21,
-    "y": 10
+    "y": 12
    },
    {
     "type": "yellow",
-    "x": 16,
+    "x": 19,
+    "y": 2
+   },
+   {
+    "type": "yellow",
+    "x": 19,
     "y": 14
    }
   ]

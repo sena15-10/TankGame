@@ -1,0 +1,41 @@
+{
+ "stage": 30,
+ "terrain": "T11",
+ "player_starts": [
+  [
+   4,
+   1
+  ],
+  [
+   2,
+   3
+  ],
+  [
+   2,
+   1
+  ],
+  [
+   4,
+   3
+  ]
+ ],
+ "enemies": {
+  "normal": [
+   {
+    "type": "graybrown",
+    "x": 21,
+    "y": 11
+   },
+   {
+    "type": "graybrown",
+    "x": 16,
+    "y": 15
+   },
+   {
+    "type": "graybrown",
+    "x": 21,
+    "y": 15
+   }
+  ]
+ }
+}

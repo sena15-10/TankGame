@@ -1,10 +1,10 @@
 extends Node2D
-## 水色（スナイパー亜種）の確認用。[1] 22面 ・ [2] 23面、R キーで同じ面をやり直す。
+## 水色（スナイパー亜種）の確認用。[1] 25面 ・ [2] 26面 ・ [3] 29面、R キーで同じ面をやり直す。
 ## 始まると、まず 20 秒かけて、専用の地形で自動で調べる（自機の位置には当たっても壊れない的を置く）:
 ## ・性能: 動かない・同時に3発まで・撃つ間隔は 1.0 秒より短くならない・地雷を置かない・ねらい撃ち率 85%・
 ##   弾は 11.0 マス/秒で、壁で2回跳ね返り、3回目の壁で消える
 ## ・壁の向こうの的に、2回跳ね返る弾を当てる（1回の跳ね返りでは届かない配置）
-## 調べ終わったら、22面を本物の自機で遊べるようにする。
+## 調べ終わったら、25面を本物の自機で遊べるようにする。
 
 enum Check { WAITING, OK, NG }
 
@@ -38,7 +38,7 @@ const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
 const CYAN_CELL: Vector2i = Vector2i(16, 10)
 ## 弾を測る通路の、弾を出すマス。ここから右へ撃つ。
 const BULLET_TEST_CELL: Vector2i = Vector2i(2, 16)
-const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 22, KEY_2: 23}
+const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 25, KEY_2: 26, KEY_3: 29}
 const CHECK_SECONDS: float = 20.0
 ## 仕様書の値: 高速反射弾は 11.0 マス/秒、跳ね返り2回、同時に3発、撃つ間隔 1.0 秒、ねらい撃ち率 85%。
 const EXPECTED_SPEED_TILES: float = 11.0
@@ -77,7 +77,7 @@ class DummyTarget:
 
 var _world: World = null
 var _label: RichTextLabel = null
-var _stage_number: int = 22
+var _stage_number: int = 25
 var _checking: bool = false
 var _time: float = 0.0
 var _dummy: DummyTarget = null
@@ -128,7 +128,7 @@ func _process(_delta: float) -> void:
 	if not _checking:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
-	_label.text = ("%s ・ [1] 22面 ・ [2] 23面 ・ [R] やり直し\n"
+	_label.text = ("%s ・ [1] 25面 ・ [2] 26面 ・ [3] 29面 ・ [R] やり直し\n"
 			+ "性能 %s（%s）   2回跳ね返して当てる %s（%s）") % [
 			head, CHECK_BBCODE[_spec_check], _spec_text(), CHECK_BBCODE[_hit_check], _hit_text()]
 
