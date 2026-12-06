@@ -93,6 +93,8 @@ func _debug_change_stage(step: int) -> void:
 func _start_stage(stage_number: int) -> void:
 	_stage_number = stage_number
 	_stats.reached_stage = stage_number
+	# 確認用の面の切り替え（PageUp / PageDown）で ALL CLEAR から戻ったときに、見出しが残らないようにする。
+	_stats.cleared_all = false
 	_result_screen.hide()
 	# 開始のジングルと重ならないよう、開始表示の間は BGM を止めておく。
 	_stop_bgm()
@@ -140,7 +142,7 @@ func _on_phase_timer_timeout() -> void:
 			_start_stage(_stage_number + 1)
 		Phase.MISSED:
 			if _lives <= 0:
-				_finish_game(Phase.GAME_OVER, "GAME OVER")
+				_finish_game(Phase.GAME_OVER, ResultScreen.HEADING_GAME_OVER)
 			else:
 				_start_stage(_stage_number)
 		Phase.GAME_OVER, Phase.ALL_CLEAR:
@@ -160,7 +162,7 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	Sfx.play(self, Sfx.STAGE_CLEAR, -3.0, 0.0)
 	if _stage_number >= _stage_count:
 		_stats.cleared_all = true
-		_finish_game(Phase.ALL_CLEAR, "ALL CLEAR")
+		_finish_game(Phase.ALL_CLEAR, ResultScreen.HEADING_ALL_CLEAR)
 	else:
 		_phase = Phase.CLEARED
 		_show_message("CLEAR", "")
