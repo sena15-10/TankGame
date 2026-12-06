@@ -43,12 +43,15 @@ var _stats: GameStats = GameStats.new()
 @onready var _phase_timer: Timer = $PhaseTimer
 @onready var _stage_intro: StageIntro = $Hud/StageIntro
 @onready var _result_screen: ResultScreen = $Hud/ResultScreen
+@onready var _pause_menu: PauseMenu = $Hud/PauseMenu
 
 
 func _ready() -> void:
 	_phase_timer.timeout.connect(_on_phase_timer_timeout)
 	_result_screen.retry_selected.connect(_start_new_game)
 	_result_screen.title_selected.connect(_on_title_selected)
+	_pause_menu.resume_selected.connect(_resume)
+	_pause_menu.title_selected.connect(_on_title_selected)
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = Bgm.VOLUME_DB
 	# 曲が最後まで流れたら、頭からもう一度流す（stop() で止めたときは finished は出ない）。
@@ -63,6 +66,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key_event == null or not key_event.pressed or key_event.echo:
 		return
 	match key_event.physical_keycode:
+		KEY_ESCAPE:
+			_pause()
 		KEY_PAGEDOWN:
 			_debug_change_stage(1)
 		KEY_PAGEUP:
@@ -214,7 +219,25 @@ func _show_result() -> void:
 	_result_screen.show_result(_stats)
 
 
+## 一時停止（仕様書 4-1）。面もタイマーも音もまとめて止まり、記録の時間も進まない
+## （止めている間は、このノードの _process も呼ばれないため）。
+## GAME OVER やリザルトの間は、止めても意味がないので止めない。
+func _pause() -> void:
+	if not _is_game_running():
+		return
+	get_viewport().set_input_as_handled()
+	get_tree().paused = true
+	_pause_menu.open()
+
+
+func _resume() -> void:
+	_pause_menu.close()
+	get_tree().paused = false
+
+
 func _on_title_selected() -> void:
+	# 一時停止の画面から来たときは、止めたままだとタイトル画面のボタンも効かないので、先に動かす。
+	get_tree().paused = false
 	get_tree().change_scene_to_file(TITLE_SCENE_PATH)
 
 
