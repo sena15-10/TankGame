@@ -178,6 +178,7 @@ func _ready() -> void:
 	hud.add_child(_label)
 	_probe_root = Node2D.new()
 	add_child(_probe_root)
+	get_tree().node_added.connect(_on_node_added)
 	_start_probes()
 	_start_check()
 
@@ -324,6 +325,15 @@ func _make_dummy() -> DummyTarget:
 func _on_probe_child_entered(node: Node, index: int) -> void:
 	if node is Bullet and _checking:
 		_shot_times[index].append(_time)
+
+
+## 画面の外に置く戦車は、戦車のグループ（Tank.GROUP）から外す。画面の赤が後退のくじで
+## 下がる先の味方を選ぶとき、道の無い画面の外の戦車を選ばないようにする（本物の面と同じ条件にする）。
+## 画面の外の測定は、当たり判定で味方を見つけるので、グループから外しても変わらない。
+## グループには Tank._ready で入るので、_ready が終わってから外す。
+func _on_node_added(node: Node) -> void:
+	if node is Tank and _probe_root.is_ancestor_of(node):
+		node.ready.connect(node.remove_from_group.bind(Tank.GROUP), CONNECT_ONE_SHOT)
 
 
 func _start_play(stage_number: int) -> void:
