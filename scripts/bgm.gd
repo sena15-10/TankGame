@@ -19,6 +19,8 @@ const TYPE_ORDER: Array[String] = [
 const TRACKS: Dictionary[String, AudioStream] = {
 	"gray": STAGE_BGM,
 	"brown": STAGE_BGM,
+	# 赤（バーサーカー）: ベース曲の 2・4 拍目のスネアを太くし、短い金管の和音を足した曲。
+	"red": preload("res://assets/bgm/bgm_red_berserker.wav"),
 }
 
 
