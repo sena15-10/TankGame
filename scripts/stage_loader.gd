@@ -12,8 +12,8 @@ const SYMBOL_FLOOR: String = "."
 const SYMBOL_PLAYER: String = "P"
 const STAGE_PATH_FORMAT: String = "res://stages/stage_%02d.json"
 const TERRAIN_PATH_FORMAT: String = "res://stages/terrains/%s.txt"
-## ステージファイルの enemies のうち、今読む配置（難易度の切り替えは後で作る）。
-const ENEMY_SET_KEY: String = "normal"
+## ステージファイルの enemies のうち、その難易度の配置が書いていない面で使う配置（ふつう。仕様書 8章）。
+const ENEMY_SET_KEY: String = Difficulty.KEY_NORMAL
 const MAX_PLAYERS: int = 4
 ## マスとして読めなかったときに返す値。
 const INVALID_CELL: Vector2i = Vector2i(-1, -1)
@@ -35,8 +35,8 @@ static func count_stages() -> int:
 	return count
 
 
-## ステージファイルを読み、地形・自機・敵がそろった StageData を返す。
-static func load_stage(path: String) -> StageData:
+## ステージファイルを読み、地形・自機・敵がそろった StageData を返す。敵は、難易度 difficulty の配置を読む。
+static func load_stage(path: String, difficulty: Difficulty.Level = Difficulty.Level.NORMAL) -> StageData:
 	var stage_json: Dictionary = _read_json(path)
 	if stage_json.is_empty():
 		return null
@@ -58,7 +58,7 @@ static func load_stage(path: String) -> StageData:
 	data.stage_number = roundi(stage_number)
 	if not _read_player_starts(stage_json.get("player_starts"), data, path):
 		return null
-	if not _read_enemies(stage_json.get("enemies"), data, path):
+	if not _read_enemies(stage_json.get("enemies"), difficulty, data, path):
 		return null
 	return data
 
@@ -161,12 +161,18 @@ static func _read_player_starts(value: Variant, data: StageData, path: String) -
 	return true
 
 
-## enemies の中の、ENEMY_SET_KEY の配置を読む。
-static func _read_enemies(value: Variant, data: StageData, path: String) -> bool:
+## enemies の中の、難易度 difficulty の配置を読む。その難易度の配置が書いていない面は、ふつうの配置
+## （ENEMY_SET_KEY）を使う（仕様書 8章。今のステージファイルには、ふつうの配置しか書いていないため）。
+static func _read_enemies(value: Variant, difficulty: Difficulty.Level, data: StageData,
+		path: String) -> bool:
 	var sets: Dictionary = value if value is Dictionary else {}
-	var entries_value: Variant = sets.get(ENEMY_SET_KEY)
+	var set_key: String = Difficulty.KEYS.get(difficulty, ENEMY_SET_KEY)
+	if not sets.has(set_key):
+		set_key = ENEMY_SET_KEY
+	var entries_value: Variant = sets.get(set_key)
 	if not (entries_value is Array):
-		push_error("%s: \"enemies\" の中に \"%s\"（敵の配置）がありません" % [path, ENEMY_SET_KEY])
+		push_error("%s: \"enemies\" の中に \"%s\"（敵の配置）が [ ] の並びで書いてありません" % [
+				path, set_key])
 		return false
 	var entries: Array = entries_value
 	for index: int in entries.size():
