@@ -3,13 +3,17 @@ extends RefCounted
 ## セーブ（仕様書 F-18）。面をクリアしてたどり着いた、いちばん先の面を user://save.cfg に書いておく。
 ## タイトル画面の「つづきから」で、その面から始められる（残機は 3 から）。
 ## 「はじめから」で遊び直しても記録は戻らない（いちばん先の面だけを覚えておく）。
+## その面にたどり着いたときの難易度もいっしょに書き、「つづきから」はその難易度で遊ぶ。
 
 const DEFAULT_PATH: String = "user://save.cfg"
 const SECTION: String = "progress"
 const KEY_REACHED_STAGE: String = "reached_stage"
+const KEY_DIFFICULTY: String = "difficulty"
 
 ## たどり着いたいちばん先の面。記録がないときは 1 面で、1 面をクリアすると 2 になる。
 var reached_stage: int = GameStart.FIRST_STAGE
+## reached_stage にたどり着いたときの難易度。記録がないときは、ふつう。
+var difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
 var _path: String = DEFAULT_PATH
 
 
@@ -18,10 +22,11 @@ func _init(path: String = DEFAULT_PATH) -> void:
 	_path = path
 
 
-## ファイルから読む。ファイルが無い・壊れているときは、記録なし（1 面）とみなす。
+## ファイルから読む。ファイルが無い・壊れているときは、記録なし（1 面・ふつう）とみなす。
 ## （「load」という名前にすると、組み込みの load() と同じ名前になってまぎらわしいので read にした）
 func read() -> void:
 	reached_stage = GameStart.FIRST_STAGE
+	difficulty = Difficulty.DEFAULT_LEVEL
 	var file: ConfigFile = ConfigFile.new()
 	if file.load(_path) != OK:
 		return
@@ -29,11 +34,16 @@ func read() -> void:
 	# 手で書きかえられて数でなくなっていたら記録なしにし、1 より小さい数は 1 にそろえる。
 	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
 		reached_stage = maxi(int(value), GameStart.FIRST_STAGE)
+	# 難易度は名前（easy など）で書いてある。どんな値も文字にしてから名前を探すので、難易度を書く前の
+	# セーブ（書いていない）や、手で書きかえられた知らない名前・文字でない値は、ふつうになる。
+	difficulty = Difficulty.from_key(str(file.get_value(SECTION, KEY_DIFFICULTY, Difficulty.KEY_NORMAL)))
 
 
 func write() -> Error:
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value(SECTION, KEY_REACHED_STAGE, reached_stage)
+	# 番号ではなく名前で書く（難易度の並びを変えても、前のセーブを読めるように）。
+	file.set_value(SECTION, KEY_DIFFICULTY, Difficulty.KEYS.get(difficulty, Difficulty.KEY_NORMAL))
 	return file.save(_path)
 
 
@@ -43,11 +53,14 @@ func can_continue() -> bool:
 	return reached_stage > GameStart.FIRST_STAGE
 
 
-## 面 stage にたどり着いたことを記録する。今までの記録より先のときだけ書く（先に read() しておくこと）。
-func record_reached(stage: int) -> Error:
+## 面 stage に難易度 level でたどり着いたことを記録する。今までの記録より先のときだけ書く
+## （先に read() しておくこと）。難易度も、いちばん先の面にたどり着いたときの難易度にする
+## （例: ふつうで 6 面まで進んだあと、むずかしいで 3 面まで遊んでも、記録は「6 面・ふつう」のまま）。
+func record_reached(stage: int, level: Difficulty.Level) -> Error:
 	if stage <= reached_stage:
 		return OK
 	reached_stage = stage
+	difficulty = level
 	return write()
 
 

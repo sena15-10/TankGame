@@ -92,8 +92,18 @@ func _process(delta: float) -> void:
 func _start_new_game() -> void:
 	_lives.reset()
 	_stats.reset()
-	_difficulty = GameStart.difficulty
+	_difficulty = _game_difficulty()
 	_start_stage(_first_stage())
+
+
+## このゲームの難易度。ふだんは、タイトルの難易度をえらぶ画面で選んだ難易度。「つづきから」は、
+## セーブしてある難易度（いちばん先の面にたどり着いたときの難易度）。
+func _game_difficulty() -> Difficulty.Level:
+	if GameStart.mode != GameStart.Mode.CONTINUE:
+		return GameStart.difficulty
+	var save: SaveData = SaveData.new(save_path)
+	save.read()
+	return save.difficulty
 
 
 ## このゲームを始める面。ふだんは、タイトルが GameStart に入れた面（「はじめから」は 1面、「面をえらぶ（テスト用）」は
@@ -107,13 +117,14 @@ func _first_stage() -> int:
 	return clampi(GameStart.stage_number, GameStart.FIRST_STAGE, maxi(_stage_count, GameStart.FIRST_STAGE))
 
 
-## 面 stage にたどり着いたことをセーブする。セーブしない始め方（確認用シーンや面えらび）のときは書かない。
+## 面 stage にたどり着いたことを、いまの難易度といっしょにセーブする。
+## セーブしない始め方（確認用シーンや面えらび）のときは書かない。
 func _save_progress(stage: int) -> void:
 	if not GameStart.saves_progress():
 		return
 	var save: SaveData = SaveData.new(save_path)
 	save.read()
-	if save.record_reached(stage) != OK:
+	if save.record_reached(stage, _difficulty) != OK:
 		push_warning("セーブできなかった: " + save_path)
 
 

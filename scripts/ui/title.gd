@@ -18,8 +18,8 @@ signal continue_selected
 ## 「面をえらぶ（テスト用）」で、面と難易度が選ばれた（GameStart に始め方を入れたあと）。
 signal stage_selected(stage_number: int)
 
-## セーブがあるときの「つづきから」の文字。%d に始める面が入る。
-const CONTINUE_TEXT_FORMAT: String = "つづきから（STAGE %d）"
+## セーブがあるときの「つづきから」の文字。%d に始める面、%s に難易度の名前（つづきから遊ぶ難易度）が入る。
+const CONTINUE_TEXT_FORMAT: String = "つづきから（STAGE %d・%s）"
 ## 面を選ぶボタンの大きさ（px）と文字の大きさ。30面なら 10 個ずつ 3 段に並ぶ。
 const STAGE_BUTTON_SIZE: Vector2 = Vector2(52.0, 40.0)
 const STAGE_BUTTON_FONT_SIZE: int = 18
@@ -74,7 +74,7 @@ func _on_start_button_pressed() -> void:
 
 
 func _on_continue_button_pressed() -> void:
-	# 何面から始めるかは、ゲームの画面がセーブを読んで決める（「やり直す」のときも読み直すため）。
+	# 何面から・どの難易度で始めるかは、ゲームの画面がセーブを読んで決める（「やり直す」のときも読み直すため）。
 	GameStart.mode = GameStart.Mode.CONTINUE
 	continue_selected.emit()
 	_change_to_game()
@@ -143,7 +143,7 @@ func _change_to_game() -> void:
 	get_tree().change_scene_to_file(game_scene_path)
 
 
-## セーブがあれば「つづきから」を押せるようにして、始める面を出す。無ければ灰色のままにする。
+## セーブがあれば「つづきから」を押せるようにして、始める面と難易度を出す。無ければ灰色のままにする。
 func _update_continue_button() -> void:
 	var save: SaveData = SaveData.new(save_path)
 	save.read()
@@ -152,7 +152,8 @@ func _update_continue_button() -> void:
 	# 押せないときは、Enter や矢印キーの選択が止まらないようにする。
 	_continue_button.focus_mode = Control.FOCUS_ALL if can_continue else Control.FOCUS_NONE
 	if can_continue:
-		_continue_button.text = CONTINUE_TEXT_FORMAT % save.continue_stage(StageLoader.count_stages())
+		_continue_button.text = CONTINUE_TEXT_FORMAT % [
+				save.continue_stage(StageLoader.count_stages()), Difficulty.LABELS[save.difficulty]]
 
 
 func _on_settings_button_pressed() -> void:
