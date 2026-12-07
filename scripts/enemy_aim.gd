@@ -26,13 +26,16 @@ const RICOCHET_REFINE_STEP_DEG: float = 0.25
 ## 測るのに使うので、ここにも名前を置く）。
 const RICOCHET_CAST_LENGTH: float = RicochetTracer.CAST_LENGTH
 
+## 難易度によるねらい撃ち率の倍率（仕様書 4-5。ふつうは 1.0）。World が敵を置くときに入れる。
+var aim_fire_rate_scale: float = 1.0
+
 var _ricochet_timer: float = 0.0
 var _has_ricochet_aim: bool = false
 var _ricochet_aim_angle: float = 0.0
 ## 自機へまっすぐ撃てる（弾の太さでも当たる）か。true の間は、反射の角度ではなく、
 ## いまの自機の位置から毎フレーム計算した角度で狙う（動きながらでも狙いが古くならない）。
 var _has_direct_aim: bool = false
-## ねらい撃ち率のくじに当たっていて、いま狙って撃ってよいか（stats.aim_fire_rate を見る）。
+## ねらい撃ち率のくじに当たっていて、いま狙って撃ってよいか（率は get_aim_fire_rate()）。
 ## 1発撃つか、当たる線がなくなると false に戻り、次はまたくじを引く。
 var _aim_approved: bool = false
 var _aim_error_rad: float = 0.0
@@ -75,6 +78,12 @@ func _update_ricochet_aim(delta: float) -> void:
 	_roll_aim_fire()
 
 
+## いまのねらい撃ち率（0〜1）。性能データの値は「ふつう」の値なので、難易度の倍率を掛け、
+## 1（100%）を超えた分は 1 にする（仕様書 4-5・7章。例: 灰 30% は、むずかしいで 45%）。
+func get_aim_fire_rate() -> float:
+	return clampf(stats.aim_fire_rate * aim_fire_rate_scale, 0.0, 1.0)
+
+
 ## ねらい撃ち率のくじ（0.25 秒ごとの判定のたびに1回）。当たる線があって撃てる場面でだけ引き、
 ## 当たったら狙い始める。外れたら、次の判定まで狙わない（撃てる場面でも撃たないことがある）。
 ## 撃てない間（弾が残っている・間隔の途中・じゅんびタイム）は引かない。引いておくと、
@@ -83,7 +92,7 @@ func _roll_aim_fire() -> void:
 	if not (_has_ricochet_aim or _has_direct_aim):
 		_aim_approved = false
 	elif not _aim_approved and can_fire():
-		_aim_approved = randf() < stats.aim_fire_rate
+		_aim_approved = randf() < get_aim_fire_rate()
 
 
 ## 自機へまっすぐ撃てるか（弾の太さの円でなぞって、途中に壁や味方がないか）を調べ直す。
