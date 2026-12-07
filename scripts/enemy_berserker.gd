@@ -7,7 +7,8 @@ extends Enemy
 ## （途中で当たる線がなくなった拍と、砲身の先が壁か味方にかかって撃てない拍は、撃たずに飛ばす）。
 ## 自機には詰め寄らず、stats.approach_distance_tiles マスくらいの距離を保って、そのまわりを
 ## でたらめに巡回しながら撃つ。1周を始めるときに stats.rhythm_stop_chance のくじに当たると、
-## その1周だけは止まって撃つ。
+## その1周だけは止まって撃つ。飛んでくる弾は、Enemy と同じく回避率（stats.dodge_rate）のくじでよけるが、
+## 止まって撃つ1周の間はよけない。
 
 ## 保つ距離（stats.approach_distance_tiles）の前後このマス数の間は、どの向きへも進んでよい。
 ## それより遠くへ出たら、自機から離れる向きには進まない。それより近ければ、自機へ向かう向きには
@@ -57,7 +58,8 @@ func _update_rhythm(delta: float) -> void:
 		_aim_approved = false
 		return
 	# 1周ぶんの弾を全部出せるときだけ始める（途中で同時弾数がいっぱいになると、リズムがくずれるため）。
-	if _rest_left > 0.0 or _hold_fire_left > 0.0 \
+	# よけている間も始めない（よける途中で止まって撃つ1周になると、よけ終わりを調べなくなって固まるため）。
+	if _rest_left > 0.0 or _hold_fire_left > 0.0 or _state == State.EVADE \
 			or _live_bullets + stats.rhythm_shots > stats.max_bullets:
 		return
 	if randf() < stats.aim_fire_rate:
@@ -118,6 +120,14 @@ func _count_rhythm_shot() -> void:
 		# 最後の弾の1拍に、休みの拍を足す。
 		_rest_left = stats.fire_interval * float(1 + stats.rhythm_rest_beats)
 		_is_standing = false
+
+
+## 止まって撃つ1周の間は、回避のくじも引かず、よけない（止まったら撃ち切るまで動かないので、
+## 止まって撃っている赤は狙い目になる）。それ以外は Enemy と同じ。
+func _update_dodge() -> void:
+	if _is_standing:
+		return
+	super()
 
 
 ## 止まって撃つ1周の間は、その場から動かない。それ以外は Enemy と同じ（遠ければ近づき、

@@ -10,6 +10,9 @@ extends Node2D
 ## ・後退: 画面の赤が、ときどき（くじ 25%）的から離れるほうへ下がり、下がる間も撃つ
 ## ・壁ぎわ: 画面の外で、砲身の先が壁にかかる場所で必ず止まって撃つ赤（動かない）が、撃てない拍を
 ##   飛ばして1周を終える（止まって撃つ1周が3秒より長く続かない。撃てるまで待つと、ずっと固まる）
+## ・回避率: 画面の外で、的のいない赤（撃たない・止まらない）が、まっすぐ飛んでくる弾を、データの率（60%）でよける
+## ・止まるとよけない: 画面の外で、必ず止まって撃つ赤（動かない）が、止まって撃っている間に真下から来た弾を
+##   よけない（くじも引かないので、全部に当たる）
 ## 調べ終わったら、15面を本物の自機で遊べるようにする。
 
 enum Check { WAITING, OK, NG }
@@ -39,6 +42,7 @@ const RED_SCENE: PackedScene = preload("res://scenes/enemy_red.tscn")
 const RED_STATS: TankStats = preload("res://data/enemy_red_stats.tres")
 const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
 const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
+const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const RED_CELLS: Array[Vector2i] = [Vector2i(15, 3), Vector2i(15, 8), Vector2i(15, 14)]
 const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 15, KEY_2: 16, KEY_3: 18}
 const CHECK_SECONDS: float = 30.0
@@ -93,8 +97,30 @@ const WALL_SIZE: Vector2 = Vector2(64.0, 64.0)
 ## （1周目のまま固まっているか、場面がくずれて当たる線が見つからない）。
 const WALL_STAND_MAX_SECONDS: float = 3.0
 const WALL_MIN_STANDS: int = 2
+## 回避率: 画面の外に、的のいない赤（撃たない・止まらない・巡回しない）を縦に並べ、1台に1発ずつ、
+## 左からまっすぐ当たる弾を撃ちこむ（黒の確認と同じやり方）。1回に並べる数、くり返す回数、1回の長さ（秒）、
+## 合格の範囲（データの率 60% のまわり）、並べる場所と間隔、弾を出す場所とばらつき（px）。
+const DODGE_PROBES: int = 20
+const DODGE_ROUNDS: int = 3
+const DODGE_ROUND_SECONDS: float = 2.6
+const DODGE_MIN_RATIO: float = 0.4
+const DODGE_MAX_RATIO: float = 0.8
+const DODGE_ORIGIN: Vector2 = Vector2(3400.0, 6000.0)
+const DODGE_SPACING: float = 90.0
+const DODGE_BULLET_OFFSET: Vector2 = Vector2(-260.0, 0.0)
+const DODGE_BULLET_SPREAD: float = 10.0
+## 止まるとよけない: 画面の外に、必ず止まって撃つ赤（動かない）と、その右の的の組を横に並べ、止まって撃つ
+## 1周が始まったら、真下から1発撃ちこむ（赤の弾は右へ飛ぶので、道は交わらない）。並べる数、場所と間隔、
+## 弾を出す場所（赤からのずれ。約 0.8 秒で届くので、4発撃ち終わる 1.5 秒より前に当たる）。
+const STAND_DODGE_PROBES: int = 10
+const STAND_DODGE_ORIGIN: Vector2 = Vector2(4400.0, 3000.0)
+const STAND_DODGE_SPACING: float = 300.0
+const STAND_DODGE_BULLET_OFFSET: Vector2 = Vector2(0.0, 120.0)
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 62.0
+## 確認中の帯の高さ。くわしい数字まで出すと6行近くになるので、そのぶん高くする（終わって面を遊ぶ間は
+## OK / NG だけを出し、PANEL_HEIGHT にもどして、面の上のほうを隠さない）。
+const CHECK_PANEL_HEIGHT: float = 120.0
 const TEXT_MARGIN: float = 8.0
 const FONT_SIZE: int = 13
 const CHECK_BBCODE: Array[String] = [
@@ -133,6 +159,7 @@ class SafeRed:
 
 
 var _world: World = null
+var _panel: ColorRect = null
 var _label: RichTextLabel = null
 var _stage_number: int = 15
 var _checking: bool = false
@@ -173,6 +200,16 @@ var _wall_red: EnemyBerserker = null
 var _wall_stand_time: float = 0.0
 var _wall_stand_max: float = 0.0
 var _wall_stands: int = 0
+## 回避率の記録: いまの回（何回目か）と、その回の経過時間（秒）、並べた赤、よけて残った数。
+var _dodge_round: int = 0
+var _dodge_time: float = 0.0
+var _dodge_probes: Array[EnemyBerserker] = []
+var _dodge_survived: int = 0
+## 止まるとよけないの記録: 並べた赤、弾を撃ちこんだか、撃ちこんだ数、当たってやられた数。
+var _stand_dodge_probes: Array[EnemyBerserker] = []
+var _stand_dodge_fired: Array[bool] = []
+var _stand_dodge_shots: int = 0
+var _stand_dodge_hits: int = 0
 var _spec_check: Check = Check.WAITING
 var _rhythm_check: Check = Check.WAITING
 var _lottery_check: Check = Check.WAITING
@@ -180,6 +217,8 @@ var _keep_check: Check = Check.WAITING
 var _stop_check: Check = Check.WAITING
 var _retreat_check: Check = Check.WAITING
 var _wall_check: Check = Check.WAITING
+var _dodge_check: Check = Check.WAITING
+var _stand_dodge_check: Check = Check.WAITING
 var _rhythm_text: String = "-"
 var _lottery_text: String = "-"
 
@@ -187,14 +226,14 @@ var _lottery_text: String = "-"
 func _ready() -> void:
 	var hud: CanvasLayer = CanvasLayer.new()
 	add_child(hud)
-	var panel: ColorRect = ColorRect.new()
-	panel.color = PANEL_COLOR
-	panel.size = Vector2(float(Constants.STAGE_COLS * Constants.TILE_SIZE), PANEL_HEIGHT)
-	hud.add_child(panel)
+	_panel = ColorRect.new()
+	_panel.color = PANEL_COLOR
+	_panel.size = Vector2(float(Constants.STAGE_COLS * Constants.TILE_SIZE), PANEL_HEIGHT)
+	hud.add_child(_panel)
 	_label = RichTextLabel.new()
 	_label.bbcode_enabled = true
 	_label.position = Vector2(TEXT_MARGIN, 2.0)
-	_label.size = panel.size - Vector2(TEXT_MARGIN * 2.0, 2.0)
+	_label.size = _panel.size - Vector2(TEXT_MARGIN * 2.0, 2.0)
 	_label.add_theme_font_size_override("normal_font_size", FONT_SIZE)
 	hud.add_child(_label)
 	_probe_root = Node2D.new()
@@ -202,6 +241,8 @@ func _ready() -> void:
 	get_tree().node_added.connect(_on_node_added)
 	_start_probes()
 	_start_wall_probe()
+	_start_dodge_round()
+	_start_stand_dodge_probes()
 	_start_check()
 
 
@@ -210,16 +251,36 @@ func _process(_delta: float) -> void:
 		return
 	var head: String = "自動確認中 %.0f / %.0f 秒（自機の位置は壊れない的。画面の赤も壊れない）" % [
 			_time, CHECK_SECONDS]
+	var results: String = _detail_text()
 	if not _checking:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
-	_label.text = ("%s ・ [1] 15面 ・ [2] 16面 ・ [3] 18面 ・ [R] やり直し\n"
-			+ "性能 %s リズム %s（%s） くじ %s（%s） 距離 %s（%s） 止まる %s（%s） 後退 %s（%s）"
-			+ " 壁ぎわ %s（%s）") % [
-			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_rhythm_check], _rhythm_text,
+		results = _summary_text()
+	# 確認中は、くわしい数字まで出すので帯を高くする。終わって面を遊ぶ間は、OK / NG だけを出して
+	# 帯を低くし、面の上のほうを隠さない（くわしい数字は、終わったときに「出力」へ出している）。
+	_panel.size.y = CHECK_PANEL_HEIGHT if _checking else PANEL_HEIGHT
+	_label.size.y = _panel.size.y - 2.0
+	_label.text = "%s ・ [1] 15面 ・ [2] 16面 ・ [3] 18面 ・ [R] やり直し\n%s" % [head, results]
+
+
+## 確認中に出す、くわしい数字つきの結果。
+func _detail_text() -> String:
+	return ("性能 %s リズム %s（%s） くじ %s（%s） 距離 %s（%s） 止まる %s（%s） 後退 %s（%s）"
+			+ " 壁ぎわ %s（%s） 回避率 %s（%s） 止まるとよけない %s（%s）") % [
+			CHECK_BBCODE[_spec_check], CHECK_BBCODE[_rhythm_check], _rhythm_text,
 			CHECK_BBCODE[_lottery_check], _lottery_text, CHECK_BBCODE[_keep_check], _keep_text(),
 			CHECK_BBCODE[_stop_check], _stop_text(), CHECK_BBCODE[_retreat_check], _retreat_text(),
-			CHECK_BBCODE[_wall_check], _wall_text()]
+			CHECK_BBCODE[_wall_check], _wall_text(), CHECK_BBCODE[_dodge_check], _dodge_text(),
+			CHECK_BBCODE[_stand_dodge_check], _stand_dodge_text()]
+
+
+## 確認が終わって面を遊ぶ間に出す、OK / NG だけの結果。
+func _summary_text() -> String:
+	return ("性能 %s リズム %s くじ %s 距離 %s 止まる %s 後退 %s 壁ぎわ %s 回避率 %s 止まるとよけない %s"
+			+ "（くわしい数字は「出力」に出している）") % [
+			CHECK_BBCODE[_spec_check], CHECK_BBCODE[_rhythm_check], CHECK_BBCODE[_lottery_check],
+			CHECK_BBCODE[_keep_check], CHECK_BBCODE[_stop_check], CHECK_BBCODE[_retreat_check],
+			CHECK_BBCODE[_wall_check], CHECK_BBCODE[_dodge_check], CHECK_BBCODE[_stand_dodge_check]]
 
 
 func _physics_process(delta: float) -> void:
@@ -239,6 +300,8 @@ func _physics_process(delta: float) -> void:
 				_probe_stops += 1
 		_probe_last_shots[index] = shots
 	_watch_wall_red(delta)
+	_watch_dodge(delta)
+	_watch_stand_dodge()
 	for index: int in _reds.size():
 		var red: EnemyBerserker = _reds[index]
 		var tiles: float = red.global_position.distance_to(_dummy.global_position) \
@@ -452,6 +515,100 @@ func _wall_text() -> String:
 	return "止まる1周 %d 回・最長 %.2f 秒" % [_wall_stands, _wall_stand_max]
 
 
+## 回避率を測る1回ぶん。的のいない赤を縦に並べ、1台に1発ずつ、左からまっすぐ当たる弾を撃ちこむ。
+## 的がいないので、撃たず、止まって撃つ1周にもならない（よけ方だけを測れる）。
+func _start_dodge_round() -> void:
+	_dodge_time = 0.0
+	_dodge_probes.clear()
+	for i: int in DODGE_PROBES:
+		var node: Node = TANK_SCENE.instantiate()
+		node.set_script(StillRed)
+		var probe: EnemyBerserker = node as EnemyBerserker
+		probe.stats = RED_STATS
+		probe.position = DODGE_ORIGIN + Vector2(0.0, DODGE_SPACING * float(i))
+		_probe_root.add_child(probe)
+		_dodge_probes.append(probe)
+		var bullet: Bullet = BULLET_SCENE.instantiate() as Bullet
+		bullet.setup(probe.position + DODGE_BULLET_OFFSET
+				+ Vector2(0.0, randf_range(-DODGE_BULLET_SPREAD, DODGE_BULLET_SPREAD)), Vector2.RIGHT)
+		_probe_root.add_child(bullet)
+
+
+## 回避率の1回の時間がたったら、よけて残った赤を数えて片づけ、次の回を始める。
+func _watch_dodge(delta: float) -> void:
+	if _dodge_round >= DODGE_ROUNDS:
+		return
+	_dodge_time += delta
+	if _dodge_time < DODGE_ROUND_SECONDS:
+		return
+	for probe: EnemyBerserker in _dodge_probes:
+		if is_instance_valid(probe) and not probe.is_queued_for_deletion():
+			_dodge_survived += 1
+			probe.queue_free()
+	_dodge_round += 1
+	if _dodge_round < DODGE_ROUNDS:
+		_start_dodge_round()
+	else:
+		_dodge_probes.clear()
+
+
+## 画面の外に、必ず止まって撃つ赤（動かない）と、その右の的の組を横に並べる。
+func _start_stand_dodge_probes() -> void:
+	for i: int in STAND_DODGE_PROBES:
+		var holder: Node2D = Node2D.new()
+		_probe_root.add_child(holder)
+		var origin: Vector2 = STAND_DODGE_ORIGIN + Vector2(STAND_DODGE_SPACING * float(i), 0.0)
+		var dummy: DummyTarget = _make_dummy()
+		dummy.position = origin + PROBE_TARGET_OFFSET
+		holder.add_child(dummy)
+		var node: Node = TANK_SCENE.instantiate()
+		node.set_script(StillRed)
+		var probe: EnemyBerserker = node as EnemyBerserker
+		var stats: TankStats = RED_STATS.duplicate() as TankStats
+		# 見張りで砲台が的から離れると、止まって撃ち始めるのが遅れるので、見張らせない。
+		stats.watch_turn_speed_deg = 0.0
+		stats.aim_fire_rate = 1.0
+		stats.rhythm_stop_chance = 1.0
+		probe.stats = stats
+		probe.position = origin
+		probe.target = dummy
+		holder.add_child(probe)
+		_stand_dodge_probes.append(probe)
+		_stand_dodge_fired.append(false)
+
+
+## 止まって撃つ1周を始めた赤に、真下から1発だけ撃ちこむ。撃ちこんだ赤のうち、やられた数も数える
+## （回避率 60% でも、止まって撃っている間はくじを引かずによけないので、全部に当たる）。
+func _watch_stand_dodge() -> void:
+	_stand_dodge_hits = 0
+	for index: int in _stand_dodge_probes.size():
+		if _stand_dodge_fired[index]:
+			# 弾が当たってやられた赤は、もう消えている（消えていく途中）。
+			if not is_instance_valid(_stand_dodge_probes[index]) \
+					or _stand_dodge_probes[index].is_queued_for_deletion():
+				_stand_dodge_hits += 1
+			continue
+		var probe: EnemyBerserker = _stand_dodge_probes[index]
+		# 止まる前にやられた赤には撃ちこめない（撃ちこんだ数が足りず NG になる）。
+		if not is_instance_valid(probe) or not probe.is_standing():
+			continue
+		_stand_dodge_fired[index] = true
+		_stand_dodge_shots += 1
+		var bullet: Bullet = BULLET_SCENE.instantiate() as Bullet
+		bullet.setup(probe.position + STAND_DODGE_BULLET_OFFSET, Vector2.UP)
+		_probe_root.add_child(bullet)
+
+
+func _dodge_text() -> String:
+	var total: int = DODGE_PROBES * maxi(_dodge_round, 1)
+	return "%d/%d = %.0f%%・データ %.0f%%" % [_dodge_survived, total,
+			float(_dodge_survived) * 100.0 / float(total), RED_STATS.dodge_rate * 100.0]
+
+
+func _stand_dodge_text() -> String:
+	return "撃ちこんだ %d 台・当たった %d 台" % [_stand_dodge_shots, _stand_dodge_hits]
+
+
 func _retreat_text() -> String:
 	return "後退の時間 %.0f%%・下がった距離 %.1f マス・下がる間に %d 発" % [
 			float(_retreat_frames) * 100.0 / float(maxi(_watch_frames, 1)), _retreat_max_gain,
@@ -542,13 +699,24 @@ func _finish_checks() -> void:
 	# 壁ぎわ: 砲身の先が壁にかかって撃てない拍を飛ばして、止まって撃つ1周を終えられる（固まらない）。
 	_wall_check = Check.OK if (_wall_stands >= WALL_MIN_STANDS
 			and _wall_stand_max <= WALL_STAND_MAX_SECONDS) else Check.NG
+	# 回避率: まっすぐ飛んでくる弾を、データの率くらいでよける。
+	var dodge_ratio: float = float(_dodge_survived) / float(DODGE_PROBES * DODGE_ROUNDS)
+	_dodge_check = Check.OK if (_dodge_round >= DODGE_ROUNDS and dodge_ratio >= DODGE_MIN_RATIO
+			and dodge_ratio <= DODGE_MAX_RATIO) else Check.NG
+	# 止まるとよけない: どの赤も止まって撃ち始め、そこへ撃ちこんだ弾を1台もよけない。
+	_stand_dodge_check = Check.OK if (_stand_dodge_shots == STAND_DODGE_PROBES
+			and _stand_dodge_hits == STAND_DODGE_PROBES) else Check.NG
 	print(("赤の確認: 性能 %s（%s） / リズム %s（%s） / くじ %s（%s） / 距離 %s（%s） / 止まる %s（%s）"
-			+ " / 後退 %s（%s） / 壁ぎわ %s（%s）") % [
+			+ " / 後退 %s（%s） / 壁ぎわ %s（%s） / 回避率 %s（%s） / 止まるとよけない %s（%s）") % [
 			CHECK_PLAIN[_spec_check], _spec_text(), CHECK_PLAIN[_rhythm_check], _rhythm_text,
 			CHECK_PLAIN[_lottery_check], _lottery_text, CHECK_PLAIN[_keep_check], _keep_text(),
 			CHECK_PLAIN[_stop_check], _stop_text(), CHECK_PLAIN[_retreat_check], _retreat_text(),
-			CHECK_PLAIN[_wall_check], _wall_text()])
+			CHECK_PLAIN[_wall_check], _wall_text(), CHECK_PLAIN[_dodge_check], _dodge_text(),
+			CHECK_PLAIN[_stand_dodge_check], _stand_dodge_text()])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_probes.clear()
+	_dodge_probes.clear()
+	_stand_dodge_probes.clear()
+	_stand_dodge_fired.clear()
 	_start_play(15)
