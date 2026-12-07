@@ -2,7 +2,8 @@ extends Node2D
 ## 効果音のくり返し（ループ）の確認用。白のエンジン音（高い・低い）と走行音を、ゲームと同じ作り方
 ## （Sfx.create_loop_player）でくり返し用にする。
 ## 始まってすぐ、次のことを自動で調べて OK / NG を出す:
-## ・くり返しの終わりが、元の WAV ファイルのサンプル数と同じ（音の最初から最後までをくり返す）
+## ・くり返しの終わりが、元の WAV ファイルの最後のサンプルの位置（サンプル数−1）。音の最初から最後までをくり返す。
+##   サンプル数にすると、データの外の1サンプルがくり返しのたびにまざり「プツッ」と鳴るため
 ## ・元の音（Sfx の定数）は書きかわっていない（1回だけ鳴らす所でも同じ音を使うため）
 ## 1・2・3 キーで、それぞれの音を鳴らす／止める。途中で切れずにくり返すかを、耳でも確かめる。
 
@@ -35,7 +36,7 @@ const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 var _label: RichTextLabel = null
 var _check: Check = Check.WAITING
 var _players: Array[AudioStreamPlayer] = []
-## 音ごとの「くり返しの終わり / ファイルのサンプル数」。
+## 音ごとの「くり返しの終わり / ファイルの最後のサンプルの位置」。
 var _details: PackedStringArray = PackedStringArray()
 
 
@@ -62,7 +63,7 @@ func _process(_delta: float) -> void:
 	var states: PackedStringArray = PackedStringArray()
 	for i: int in SOUNDS.size():
 		states.append("[%d] %s %s" % [i + 1, SOUND_NAMES[i], "鳴っている" if _players[i].playing else "止まっている"])
-	_label.text = ("効果音のくり返し %s（くり返しの終わり / ファイルのサンプル数: %s）\n%s\n"
+	_label.text = ("効果音のくり返し %s（くり返しの終わり / 最後のサンプルの位置: %s）\n%s\n"
 			+ "1・2・3 キーで鳴らす／止める") % [
 			CHECK_BBCODE[_check], "、".join(_details), "   ".join(states)]
 
@@ -86,13 +87,14 @@ func _check_loops() -> void:
 		var original: AudioStreamWAV = SOUNDS[i] as AudioStreamWAV
 		var looped: AudioStreamWAV = _players[i].stream as AudioStreamWAV
 		var file_frames: int = _wav_file_frames(SOUND_FILES[i])
+		var last_frame: int = file_frames - 1
 		if original == null or looped == null or looped == original:
 			all_ok = false
 			_details.append("%s 作れない" % SOUND_NAMES[i])
 			continue
-		_details.append("%s %d / %d" % [SOUND_NAMES[i], looped.loop_end, file_frames])
+		_details.append("%s %d / %d" % [SOUND_NAMES[i], looped.loop_end, last_frame])
 		if (file_frames <= 0 or looped.loop_mode != AudioStreamWAV.LOOP_FORWARD
-				or looped.loop_begin != 0 or looped.loop_end != file_frames
+				or looped.loop_begin != 0 or looped.loop_end != last_frame
 				or original.loop_mode != AudioStreamWAV.LOOP_DISABLED):
 			all_ok = false
 	_check = Check.OK if all_ok else Check.NG

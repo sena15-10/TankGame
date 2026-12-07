@@ -59,7 +59,10 @@ static func make_looping(stream: AudioStream) -> AudioStream:
 	var wav: AudioStreamWAV = source.duplicate() as AudioStreamWAV
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0
-	wav.loop_end = frame_count(wav)
+	# くり返しの終わりは、最後のサンプルの位置（サンプル数−1）にする。Godot は loop_end の位置の音まで鳴らしてから
+	# 頭の次のサンプルへ戻るので、サンプル数にすると、データの外の1サンプルがくり返しのたびにまざり「プツッ」と鳴る。
+	# −1 なら、2回目からは頭の1サンプルが飛ぶだけで、とびは聞こえないほど小さい（Godot 4.7.2 で録って確かめた）。
+	wav.loop_end = frame_count(wav) - 1
 	return wav
 
 
