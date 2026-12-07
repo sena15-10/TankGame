@@ -21,6 +21,8 @@ const TRACKS: Dictionary[String, AudioStream] = {
 	"brown": STAGE_BGM,
 	# 赤（バーサーカー）: ベース曲の 2・4 拍目のスネアを太くし、短い金管の和音を足した曲。
 	"red": preload("res://assets/bgm/bgm_red_berserker.wav"),
+	# 黒（エース）: ベースの 1・3 拍目に 1 オクターブ下の低音を重ね、4 小節ごとにチューバを鳴らした曲。
+	"black": preload("res://assets/bgm/bgm_black_ace.wav"),
 }
 
 
