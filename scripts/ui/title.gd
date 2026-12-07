@@ -7,13 +7,15 @@ extends Control
 ## エディタから動かしたときだけ、左下に「面をえらぶ（テスト用）」を出す。好きな面から遊んで確かめるための
 ## もので、書き出したゲームには出さない（仕様書のタイトル画面の4つの並びは変えない）。
 ## ゲームを起動すると最初に開く画面なので、保存しておいた音量もここで反映する。
-## どう始めるか（何面から・どのボタンで）は、ゲームの画面へ移る前に GameStart に入れて渡す。
+## 「はじめから」と「面をえらぶ（テスト用）」は、難易度をえらぶ画面（DifficultySelect）で難易度を選んでから始める
+## （仕様書 4-3 の 1。遊ぶ人数とモードは、まだ選ばない）。
+## どう始めるか（何面から・どのボタンで・どの難易度で）は、ゲームの画面へ移る前に GameStart に入れて渡す。
 
-## 「はじめから」が押された。
+## 「はじめから」のあと、難易度が選ばれた（GameStart に始め方を入れたあと）。
 signal start_selected
 ## 「つづきから」が押された。
 signal continue_selected
-## 「面をえらぶ（テスト用）」で、面が選ばれた。
+## 「面をえらぶ（テスト用）」で、面と難易度が選ばれた（GameStart に始め方を入れたあと）。
 signal stage_selected(stage_number: int)
 
 ## セーブがあるときの「つづきから」の文字。%d に始める面が入る。
@@ -22,13 +24,17 @@ const CONTINUE_TEXT_FORMAT: String = "つづきから（STAGE %d）"
 const STAGE_BUTTON_SIZE: Vector2 = Vector2(52.0, 40.0)
 const STAGE_BUTTON_FONT_SIZE: int = 18
 
-## ボタンを押して移るゲームのシーン。今は人数・モード・難易度を選ばず、1人・ふつうで遊ぶ。
+## ボタンを押して移るゲームのシーン。今は人数・モードを選ばず、1人で遊ぶ。
 ## 空にすると、シーンを切り替えずに合図（start_selected など）だけを出す（確認用シーンがタイトルに残るため）。
 @export_file("*.tscn") var game_scene_path: String = "res://scenes/main.tscn"
 ## 音量の設定のファイル。確認用シーンでは、本物の設定を書きかえないよう別のファイルにする。
 var settings_path: String = GameSettings.DEFAULT_PATH
 ## セーブのファイル。確認用シーンでは、本物の記録を使わないよう別のファイルにする。
 var save_path: String = SaveData.DEFAULT_PATH
+
+## 難易度をえらぶ画面で難易度を選んだあとの始め方と、始める面（開いたボタンで決まる）。
+var _pending_mode: GameStart.Mode = GameStart.Mode.NEW_GAME
+var _pending_stage: int = GameStart.FIRST_STAGE
 
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
@@ -39,6 +45,9 @@ var save_path: String = SaveData.DEFAULT_PATH
 @onready var _stage_select_panel: Control = %StageSelectPanel
 @onready var _stage_grid: GridContainer = %StageGrid
 @onready var _back_button: Button = %BackButton
+@onready var _difficulty_select: DifficultySelect = $DifficultySelect
+## 難易度をえらぶ画面を開いたボタン。画面を閉じたら、ここへ選択を戻す。
+@onready var _return_focus: Button = _start_button
 
 
 func _ready() -> void:
@@ -53,16 +62,15 @@ func _ready() -> void:
 	_stage_select_button.pressed.connect(_open_stage_select)
 	_back_button.pressed.connect(_close_stage_select)
 	_stage_select_panel.hide()
+	_difficulty_select.difficulty_selected.connect(_on_difficulty_selected)
+	_difficulty_select.cancelled.connect(_on_difficulty_select_cancelled)
 	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初から「はじめから」を選んでおく。
 	_start_button.grab_focus()
 
 
 func _on_start_button_pressed() -> void:
 	# テスト用の面えらびのあとに、タイトルへ戻ってきた場合も、「はじめから」は 1面から始める。
-	GameStart.stage_number = GameStart.FIRST_STAGE
-	GameStart.mode = GameStart.Mode.NEW_GAME
-	start_selected.emit()
-	_change_to_game()
+	_open_difficulty_select(GameStart.Mode.NEW_GAME, GameStart.FIRST_STAGE, _start_button)
 
 
 func _on_continue_button_pressed() -> void:
@@ -80,7 +88,7 @@ func _open_stage_select() -> void:
 			button.text = str(stage_number)
 			button.custom_minimum_size = STAGE_BUTTON_SIZE
 			button.add_theme_font_size_override("font_size", STAGE_BUTTON_FONT_SIZE)
-			button.pressed.connect(_on_stage_button_pressed.bind(stage_number))
+			button.pressed.connect(_on_stage_button_pressed.bind(stage_number, button))
 			_stage_grid.add_child(button)
 	_menu.hide()
 	_stage_select_button.hide()
@@ -98,11 +106,35 @@ func _close_stage_select() -> void:
 	_start_button.grab_focus()
 
 
-func _on_stage_button_pressed(stage_number: int) -> void:
-	GameStart.stage_number = stage_number
-	GameStart.mode = GameStart.Mode.STAGE_SELECT
-	stage_selected.emit(stage_number)
+func _on_stage_button_pressed(stage_number: int, button: Button) -> void:
+	_open_difficulty_select(GameStart.Mode.STAGE_SELECT, stage_number, button)
+
+
+## 難易度をえらぶ画面を出す。難易度を選んだら、mode の始め方で stage_number の面から始める。
+## opener は画面を開いたボタンで、閉じたらそこへ選択を戻す。
+func _open_difficulty_select(mode: GameStart.Mode, stage_number: int, opener: Button) -> void:
+	_pending_mode = mode
+	_pending_stage = stage_number
+	_return_focus = opener
+	# 前に選んだ難易度（まだ選んでいなければ、ふつう）を選んだ状態で開く。
+	_difficulty_select.open(GameStart.difficulty)
+
+
+func _on_difficulty_selected(level: Difficulty.Level) -> void:
+	GameStart.mode = _pending_mode
+	GameStart.stage_number = _pending_stage
+	GameStart.difficulty = level
+	# ゲームへ移らない確認用シーンでも続けて試せるよう、開いたボタンへ選択を戻しておく。
+	_return_focus.grab_focus()
+	if _pending_mode == GameStart.Mode.STAGE_SELECT:
+		stage_selected.emit(_pending_stage)
+	else:
+		start_selected.emit()
 	_change_to_game()
+
+
+func _on_difficulty_select_cancelled() -> void:
+	_return_focus.grab_focus()
 
 
 func _change_to_game() -> void:

@@ -24,6 +24,8 @@ const TITLE_SCENE_PATH: String = "res://scenes/ui/title.tscn"
 const MISS_TEXT: String = "MISS"
 ## 5 面クリアして残機が増えたときに、「CLEAR」の下に出す。
 const BONUS_LIFE_TEXT: String = "残機 +1"
+## 難易度ごとの、ねらい撃ち率の倍率（仕様書 4-5）。
+const DIFFICULTY_DATA: Difficulty = preload("res://data/difficulty.tres")
 
 ## セーブのファイル。確認用シーンでは、本物の記録を書きかえないよう別のファイルにする。
 var save_path: String = SaveData.DEFAULT_PATH
@@ -32,6 +34,8 @@ var _phase: Phase = Phase.INTRO
 var _stage_number: int = 1
 ## 面の数。stages/ にあるステージファイルを数えて決める。
 var _stage_count: int = 0
+## このゲームの難易度。新しく始めるときに決め、どの面も同じ難易度で遊ぶ。
+var _difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
 ## 残機。数え方（3 から始まり、5 面クリアごとに +1、最大 9）は scripts/lives.gd にまとめてある。
 var _lives: Lives = Lives.new()
 var _world: World = null
@@ -88,6 +92,7 @@ func _process(delta: float) -> void:
 func _start_new_game() -> void:
 	_lives.reset()
 	_stats.reset()
+	_difficulty = GameStart.difficulty
 	_start_stage(_first_stage())
 
 
@@ -137,7 +142,7 @@ func _start_stage(stage_number: int) -> void:
 		_world.queue_free()
 		_world = null
 
-	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number))
+	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number), _difficulty)
 	if data == null:
 		_stage_intro.hide()
 		_finish_game(Phase.GAME_OVER, "STAGE %d ERROR" % stage_number)
@@ -147,7 +152,7 @@ func _start_stage(stage_number: int) -> void:
 	_world = World.new()
 	_world.name = "World"
 	add_child(_world)
-	_world.build(data)
+	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty))
 	_world.player_destroyed.connect(_on_player_destroyed)
 	_world.enemy_destroyed.connect(_on_enemy_destroyed)
 	# 開始表示の間は、面の中身をまるごと止める。

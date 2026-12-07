@@ -1,6 +1,6 @@
 class_name GameStart
 extends RefCounted
-## タイトル画面からゲームの画面（scenes/main.tscn）へ、「何面から始めるか」と「どう始めたか」を渡す。
+## タイトル画面からゲームの画面（scenes/main.tscn）へ、「何面から始めるか」と「どう始めたか」と「難易度」を渡す。
 ## シーンを切り替えると、タイトルのノードは消えてしまうので、消えない static 変数に置いておく。
 ## ふだんの「はじめから」は 1面。エディタから動かしたときだけ出る「面をえらぶ（テスト用）」で変わる。
 ## 「つづきから」のときは、何面から始めるかをゲームの画面がセーブから読む（stage_number は使わない）。
@@ -18,6 +18,9 @@ const FIRST_STAGE: int = 1
 ## 新しくゲームを始めるときの面。リザルトの「やり直す」も、この面からやり直す。
 static var stage_number: int = FIRST_STAGE
 static var mode: Mode = Mode.TRIAL
+## 難易度をえらぶ画面で選んだ難易度。タイトルを通らずに動かしたときは、ふつう。
+## 次に難易度をえらぶ画面を開くときも、この難易度を選んだ状態で開く。
+static var difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
 
 
 ## この始め方で遊んだとき、どこまで進んだかをセーブするか。「はじめから」と「つづきから」だけセーブする

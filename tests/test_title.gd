@@ -3,8 +3,9 @@ extends Node
 ## ・ボタンが「はじめから」「つづきから」「ステージメイク」「設定」の順に4つある
 ## ・「はじめから」「設定」は押せて、「つづきから」（記録がないとき）と「ステージメイク」は灰色（押せない）
 ## ・最初から「はじめから」が選ばれている（Enter ですぐ始められる）
-## ・「はじめから」を押すと start_selected が出る
-## 確認用なので、「はじめから」を押してもゲームには移らない。自分でクリックや Enter も試せる。
+## ・「はじめから」を押すと難易度をえらぶ画面が出て、難易度を選ぶと start_selected が出る
+##   （難易度をえらぶ画面のくわしい確認は test_difficulty_select）
+## 確認用なので、難易度を選んでもゲームには移らない。自分でクリックや Enter も試せる。
 
 enum Check { WAITING, OK, NG }
 
@@ -16,6 +17,8 @@ const EXPECTED_BUTTONS: Array[String] = [
 const EXPECTED_TEXTS: Array[String] = ["はじめから", "つづきから", "ステージメイク", "設定"]
 ## 上から順に、押せない（灰色）はずか。
 const EXPECTED_DISABLED: Array[bool] = [false, true, true, false]
+## 「はじめから」のあとに選んでみる難易度のボタンの文字（仕様書 4-5）。
+const NORMAL_LABEL: String = "ふつう"
 ## 本物の設定を書きかえないよう、確認用のファイルを使う（読むだけで、書くことはない）。
 const TEST_SETTINGS_PATH: String = "user://test_title_settings.cfg"
 ## セーブも、本物の記録の有る無しで結果が変わらないよう、作らないファイルを読ませる（「つづきから」は灰色）。
@@ -35,7 +38,7 @@ var _order_check: Check = Check.WAITING
 var _enabled_check: Check = Check.WAITING
 var _focus_check: Check = Check.WAITING
 var _signal_check: Check = Check.WAITING
-## 自分でクリック / Enter した回数（自動の確認で押した1回は数えない）。
+## 自分でクリック / Enter して、難易度まで選んだ回数（自動の確認で選んだ1回は数えない）。
 var _manual_presses: int = 0
 var _auto_pressing: bool = false
 
@@ -57,7 +60,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_label.text = ("タイトル画面の確認   クリック / Enter で「はじめから」（%d 回押された）\n"
+	_label.text = ("タイトル画面の確認   クリック / Enter で「はじめから」→ 難易度（%d 回選ばれた）\n"
 			+ "ボタンの並び %s   押せる・押せない %s   最初の選択 %s   はじめからの合図 %s") % [
 			_manual_presses, CHECK_BBCODE[_order_check], CHECK_BBCODE[_enabled_check],
 			CHECK_BBCODE[_focus_check], CHECK_BBCODE[_signal_check]]
@@ -109,11 +112,17 @@ func _check_focus() -> void:
 
 func _check_signal() -> void:
 	var start_button: Button = _title.get_node("Menu/StartButton") as Button
+	var difficulty_select: Control = _title.get_node("DifficultySelect") as Control
 	_auto_pressing = true
 	start_button.pressed.emit()
+	# 難易度を選ぶ前に合図が出ていたら NG（「はじめから」は、難易度を選んでから始める）。
+	var opened_first: bool = difficulty_select.visible and _signal_check == Check.WAITING
+	for node: Node in difficulty_select.find_children("*", "Button", true, false):
+		if (node as Button).text == NORMAL_LABEL:
+			(node as Button).pressed.emit()
 	_auto_pressing = false
 	# _on_start_selected で OK になっていなければ、合図が出なかった。
-	if _signal_check == Check.WAITING:
+	if not opened_first or _signal_check == Check.WAITING:
 		_signal_check = Check.NG
 
 

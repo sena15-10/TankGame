@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/title.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_screen.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/ui/difficulty_select.tscn" id="3"]
 
 [node name="Title" type="Control"]
 layout_mode = 3
@@ -152,5 +153,7 @@ theme_override_font_sizes/font_size = 16
 text = "クリック または Enter で選ぶ"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="DifficultySelect" parent="." instance=ExtResource("3")]
 
 [node name="SettingsScreen" parent="." instance=ExtResource("2")]
