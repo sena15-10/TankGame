@@ -3,7 +3,8 @@ extends Node2D
 ## PageDown / PageUp で面を切り替えて、聞いて確かめられる（エディタから実行したときだけ）。
 ## 始まってすぐ、次のことを自動で調べて OK / NG を出す:
 ## ・曲の選び方: その面でいちばん新しい色の曲。その色の曲がまだなければ stage_bgm（無音の面はない）
-## ・本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が鳴る
+## ・本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が鳴る。
+##   曲は、最初から最後までをすき間なくくり返す設定になっている
 
 enum Check { WAITING, OK, NG }
 
@@ -86,13 +87,23 @@ func _color_stages_text() -> String:
 	return "なし" if _color_stages.is_empty() else "・".join(_color_stages)
 
 
-## 本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が鳴るかを見る。
+## 本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が、すき間なくくり返す設定で鳴るかを見る。
 func _check_play() -> void:
 	var player: AudioStreamPlayer = _main.get("_bgm_player") as AudioStreamPlayer
 	await get_tree().create_timer(INTRO_CHECK_SECONDS, true, true).timeout
 	var silent_in_intro: bool = player != null and not player.playing
 	await get_tree().create_timer(PLAY_CHECK_SECONDS - INTRO_CHECK_SECONDS, true, true).timeout
-	var playing: bool = player != null and player.playing and player.stream == Bgm.STAGE_BGM
+	var playing: bool = (player != null and player.playing
+			and _main.get("_stage_bgm") == Bgm.STAGE_BGM and _loops_whole(player.stream))
 	_play_check = Check.OK if silent_in_intro and playing else Check.NG
 	print("BGM の確認: 曲の選び方 %s（色の曲の面: %s） / 本編で鳴る %s" % [
 			CHECK_PLAIN[_pick_check], _color_stages_text(), CHECK_PLAIN[_play_check]])
+
+
+## 曲が、最初から最後までをすき間なくくり返す設定か（つなぎ目で途切れないように）。
+## 長さ（サンプル数）の数え方 Sfx.frame_count が正しいことは、tests/test_sfx_loop で
+## WAV ファイルの見出しとくらべて確かめてある。
+func _loops_whole(stream: AudioStream) -> bool:
+	var wav: AudioStreamWAV = stream as AudioStreamWAV
+	return (wav != null and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin == 0
+			and wav.loop_end == Sfx.frame_count(wav))
