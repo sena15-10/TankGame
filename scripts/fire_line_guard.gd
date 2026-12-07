@@ -2,6 +2,8 @@ class_name FireLineGuard
 extends RefCounted
 ## 撃つ前に、弾の通り道のそばに、味方や、爆発すると巻きこまれる地雷がないかを調べる
 ## （白の EnemyGhost と、橙の EnemyShotgun が使う）。
+## よけきれない味方がいるかどうか（is_helpless_ally_near_path）は、どの色の敵も撃つ直前に調べる
+## （EnemyAim.try_fire）。
 ## 通り道は、戦車の中心から砲口を通り、壁で跳ね返りながら、最後に壁に当たって消える所までの折れ線。
 ## 自機に当たって止まる所より先も数える（自機がよけると、弾はその先まで飛ぶため）。
 
@@ -53,6 +55,41 @@ static func is_ally_near_path(
 			return true
 		if _will_meet_bullet(ally, path, bullet_speed, limit):
 			return true
+	return false
+
+
+## path を飛ぶ弾（速さ bullet_speed）が、よけきれない味方に当たりそうか。path の先頭は撃つ本人の中心で、
+## 弾は muzzle_distance だけ先の砲口から飛び始める。tank（撃つ本人）と、敵でない戦車（自機）は数えない
+## （撃つ本人は、跳ね返ってきた自分の弾を自分でよける）。
+## 通り道のそばにいる味方に、その区間を飛んでくる弾をよけきれるかをたずね（Tank.can_dodge_bullet_line）、
+## よけきれない味方（動けない敵や、近すぎて間に合わない敵）が1台でもいれば true。
+## 動ける味方は自分でよけるので、そのそばを通る線でも撃ってよい。
+static func is_helpless_ally_near_path(
+		tank: Tank, path: PackedVector2Array, muzzle_distance: float, bullet_speed: float) -> bool:
+	var limit: float = TANK_HALF_SIZE + Bullet.RADIUS + MARGIN
+	for node: Node in tank.get_tree().get_nodes_in_group(Tank.GROUP):
+		var ally: Tank = node as Tank
+		if (ally == null or ally == tank or ally.is_queued_for_deletion()
+				or (ally.collision_layer & tank.collision_layer) == 0):
+			continue
+		for index: int in path.size() - 1:
+			var start: Vector2 = path[index]
+			var length: float = start.distance_to(path[index + 1])
+			if is_zero_approx(length):
+				continue
+			var dir: Vector2 = (path[index + 1] - start) / length
+			if index == 0:
+				# 弾は戦車の中心ではなく、砲口から飛び始める。
+				start += dir * muzzle_distance
+				length -= muzzle_distance
+			if length <= 0.0:
+				continue
+			var closest: Vector2 = Geometry2D.get_closest_point_to_segment(
+					ally.global_position, start, start + dir * length)
+			if closest.distance_to(ally.global_position) >= limit:
+				continue
+			if not ally.can_dodge_bullet_line(start, dir, length, bullet_speed):
+				return true
 	return false
 
 
