@@ -3,7 +3,8 @@ extends Node
 ## 始まるとすぐ、次のことを自動で調べて OK / NG を出す:
 ## ・データ: 書いた面を読み直せる。記録より前の面では書きかえない。無い・壊れたファイルは記録なし
 ## ・難易度: 面といっしょに難易度を名前（easy・normal・hard）で書き、読み直せる。記録より前の面では
-##   難易度も書きかえない。難易度を書く前のセーブや、知らない名前・文字でない値は、ふつう
+##   難易度も書きかえない。難易度を書く前のセーブや、知らない名前・文字でない値は、ふつう（知らない
+##   難易度の値を書くときも、ふつうの名前で書く）
 ## ・タイトル: 記録が無いと「つづきから」は灰色。あると押せて「つづきから（STAGE n・難易度）」と出て、
 ##   押すと GameStart に「つづきから」が入る
 ## 本物のセーブ（user://save.cfg）は使わない。確認用のファイルは、終わったら消す。
@@ -34,6 +35,7 @@ const DIFFICULTY_FILES: Dictionary[String, Difficulty.Level] = {
 }
 ## 難易度をファイルに書くときの名前（ステージファイルの enemies と同じ名前。仕様書 8章）。
 const HARD_KEY: String = "hard"
+const NORMAL_KEY: String = "normal"
 ## 記録が無いときの「つづきから」の文字（title.tscn に書いてある文字）。
 const NO_SAVE_TEXT: String = "つづきから"
 ## タイトル画面より手前に、確認の結果を出す。
@@ -129,6 +131,12 @@ func _check_difficulty() -> Check:
 	_remove_test_file()
 	loaded.read()
 	ok = ok and loaded.reached_stage == GameStart.FIRST_STAGE and loaded.difficulty == Difficulty.Level.NORMAL
+	# 難易度の数より先の値（コードのまちがいでしか入らない）は、ふつうの名前で書く。
+	var level_count: int = Difficulty.Level.size()
+	loaded.difficulty = level_count as Difficulty.Level
+	ok = loaded.write() == OK and file.load(TEST_PATH) == OK and ok
+	var fallback: Variant = file.get_value(SaveData.SECTION, SaveData.KEY_DIFFICULTY, "")
+	ok = ok and typeof(fallback) == TYPE_STRING and fallback == NORMAL_KEY
 	for text: String in DIFFICULTY_FILES:
 		_write_text(text)
 		var hand_written: SaveData = _read_test_save()

@@ -1,7 +1,8 @@
 extends Node2D
 ## 難易度（仕様書 4-5）の確認用のうち、ねらい撃ち率の倍率。始まると、次のことを自動で調べて OK / NG を出す:
 ## ・率: 敵のいまのねらい撃ち率が、性能データの率（ふつうの値）に難易度の倍率を掛けた値で、100% を超えた
-##   分は 100%（灰 30% → やさしい 15%・むずかしい 45%。灰＋茶 100% → むずかしいでも 100%）
+##   分は 100%（灰 30% → やさしい 15%・むずかしい 45%。灰＋茶 100% → むずかしいでも 100%）。倍率が
+##   まちがって負でも、0% より下にはならない
 ## ・面に置く: World が、面に置く敵すべてに倍率を渡す（倍率を言わなければ 1.0）
 ## ・撃つ回数（約 20 秒）: 画面の外で、目の前に的を置いた動かない灰が、倍率を掛けた率で撃つ
 ##   （率 100% の灰とくらべる）。倍率 0 の灰と赤は 1 発も撃たず、率が 100% になる倍率の赤は撃つ
@@ -22,6 +23,8 @@ const EXPECTED_RATES: Dictionary[String, Array] = {
 	"red": [0.25, 0.50, 0.75],
 	"graybrown": [0.50, 1.00, 1.00],
 }
+## まちがって負になった倍率（data/difficulty.tres を手で書きかえたときなど）。率は 0% で止まるはず。
+const NEGATIVE_SCALE: float = -1.0
 ## 面に置く確かめで、World に渡す倍率（むずかしい）。
 const WORLD_SCALE: float = 1.5
 ## 撃つ回数: 調べる時間（秒）と、1組に並べる敵の数。くじだけで撃つ数が決まるよう、間隔を短くして
@@ -136,6 +139,11 @@ func _check_rates() -> Check:
 				push_error("%s の %s のねらい撃ち率が %.2f（%.2f のはず）" % [
 						type, Difficulty.LABELS[level], enemy.get_aim_fire_rate(), expected])
 				ok = false
+		enemy.aim_fire_rate_scale = NEGATIVE_SCALE
+		if not is_zero_approx(enemy.get_aim_fire_rate()):
+			push_error("%s の倍率 %.1f のねらい撃ち率が %.2f（0 のはず）" % [
+					type, NEGATIVE_SCALE, enemy.get_aim_fire_rate()])
+			ok = false
 		enemy.free()
 	return Check.OK if ok else Check.NG
 

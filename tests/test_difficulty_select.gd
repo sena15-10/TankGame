@@ -139,7 +139,7 @@ func _check_focus_loop() -> bool:
 
 
 ## 「もどる」と Esc で閉じて cancelled が出て、開いたボタンへ選択が戻る。閉じている間の Esc や、
-## Esc 以外のキー・離したとき・押しっぱなしのくり返しでは、閉じない。
+## Esc 以外のキー・キーでない入力・離したとき・押しっぱなしのくり返しでは、閉じない。
 func _check_back() -> bool:
 	var start_button: Button = _title.get_node("%StartButton") as Button
 	_cancel_count = 0
@@ -150,6 +150,10 @@ func _check_back() -> bool:
 	_push_key(KEY_A)
 	_push_key(KEY_ESCAPE, false)
 	_push_key(KEY_ESCAPE, true, true)
+	# エンジンはキーの入力しか _unhandled_key_input に渡さないが、ほかの入力で直接呼ばれても閉じない。
+	var click: InputEventMouseButton = InputEventMouseButton.new()
+	click.pressed = true
+	_select._unhandled_key_input(click)
 	ok = ok and _select.visible and _cancel_count == 1
 	_push_key(KEY_ESCAPE)
 	ok = ok and not _select.visible and _cancel_count == 2 and start_button.has_focus()

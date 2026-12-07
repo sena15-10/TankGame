@@ -4,8 +4,9 @@ extends Node
 ## ・名前: 3つの難易度に、ファイルに書く名前（easy など）と画面に出す名前がある。名前から難易度へ戻せて、
 ##   知らない名前は「ふつう」になる
 ## ・倍率: data/difficulty.tres のねらい撃ち率の倍率が、仕様書 4-5 の表（×0.5・×1.0・×1.5）のとおり
-## ・敵の配置: 3つの配置を書いたステージファイルでは、難易度ごとの配置を読む。ふつうしか書いていない
-##   ステージファイルでは、どの難易度でも、ふつうの配置を読む（仕様書 8章「ない難易度は normal を使う」）
+## ・敵の配置: 3つの配置を書いたステージファイルでは、難易度ごとの配置を読む（知らない難易度の値は、ふつう）。
+##   ふつうしか書いていないステージファイルでは、どの難易度でも、ふつうの配置を読む（仕様書 8章「ない難易度は
+##   normal を使う」）
 ## [E] キーで、敵の配置がこわれたステージファイルを読ませる。読み込まなければ OK
 ## （わざとこわしたデータなので、「出力」と「デバッガー」にエラーが 2 件出る）。
 ## 確認用のステージファイルは user:// に作り、終わったら消す。
@@ -134,6 +135,9 @@ func _check_enemy_sets() -> Check:
 	var ok: bool = _loads_set(StageLoader.load_stage(TEST_STAGE_PATH), NORMAL_SET)
 	for level: Difficulty.Level in EXPECTED_KEYS:
 		ok = _loads_set(StageLoader.load_stage(TEST_STAGE_PATH, level), EXPECTED_KEYS[level]) and ok
+	# 難易度の数より先の値（コードのまちがいでしか入らない）でも、ふつうの配置を読む。
+	var level_count: int = Difficulty.Level.size()
+	ok = _loads_set(StageLoader.load_stage(TEST_STAGE_PATH, level_count as Difficulty.Level), NORMAL_SET) and ok
 	# ふつうしか書いていない面（今の 1〜30 面と同じ形）: どの難易度でも、ふつうの配置を読む。
 	_write_test_stage({NORMAL_SET: TEST_ENEMY_SETS[NORMAL_SET]})
 	for level: Difficulty.Level in EXPECTED_KEYS:
