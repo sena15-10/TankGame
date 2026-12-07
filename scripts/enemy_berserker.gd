@@ -4,7 +4,7 @@ extends Enemy
 ## （狙い方は Enemy と同じで、数値は data/enemy_red_stats.tres）。
 ## 1拍は stats.fire_interval 秒。stats.rhythm_shots 発を1拍ごとに撃ち、stats.rhythm_rest_beats 拍
 ## 休むまでが1周。1周を始めるときに「ねらい撃ち率」のくじを引き、始めたら最後までリズムを続ける
-## （途中で当たる線がなくなった拍は、撃たずに飛ばす）。
+## （途中で当たる線がなくなった拍と、砲身の先が壁か味方にかかって撃てない拍は、撃たずに飛ばす）。
 ## 自機には詰め寄らず、stats.approach_distance_tiles マスくらいの距離を保って、そのまわりを
 ## でたらめに巡回しながら撃つ。1周を始めるときに stats.rhythm_stop_chance のくじに当たると、
 ## その1周だけは止まって撃つ。
@@ -51,9 +51,7 @@ func _update_rhythm(delta: float) -> void:
 		return
 	if _shots_left > 0:
 		if not (_has_ricochet_aim or _has_direct_aim) and can_fire():
-			# 次の拍まで待たせるために、撃ったときと同じだけ間隔をあける。
-			_fire_cooldown = stats.fire_interval
-			_count_rhythm_shot()
+			_skip_rhythm_beat()
 		return
 	if not (_has_ricochet_aim or _has_direct_aim):
 		_aim_approved = false
@@ -92,12 +90,22 @@ func _process_fire() -> void:
 	_state = State.AIM
 
 
-## 1発撃って、1周の残りを数える。
+## 1発撃って、1周の残りを数える。砲身の先が壁か味方にかかっていて撃てない拍は、撃たずに飛ばす。
 func _fire_rhythm_shot() -> void:
 	# 砲身の先に味方が入ってきたときは撃たない（砲身が重なると、その場で命中させてしまうため）。
 	var obstacle: Object = _find_muzzle_obstacle()
-	if (obstacle is Tank and obstacle != target) or not try_fire():
-		return
+	if not (obstacle is Tank and obstacle != target) and try_fire():
+		_count_rhythm_shot()
+	elif can_fire():
+		# 撃てるまで待つと、止まって撃つ1周では動かないので、砲身の先がふさがれたまま1周が終わらず、
+		# その場で固まってしまう。当たる線さがし（cast_motion）は、砲身の先の円がはじめから重なって
+		# いる壁を無視するので、砲身の先が壁に少しめりこんでいても「当たる線あり」と読むことがある。
+		_skip_rhythm_beat()
+
+
+## いまの拍を、撃たずに飛ばす。次の拍まで待たせるために、撃ったときと同じだけ間隔をあける。
+func _skip_rhythm_beat() -> void:
+	_fire_cooldown = stats.fire_interval
 	_count_rhythm_shot()
 
 
