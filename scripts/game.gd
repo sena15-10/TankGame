@@ -32,7 +32,7 @@ var _stage_count: int = 0
 ## 残機。数え方（3 から始まり、5 面クリアごとに +1、最大 9）は scripts/lives.gd にまとめてある。
 var _lives: Lives = Lives.new()
 var _world: World = null
-## BGM を鳴らすプレイヤーと、いまの面の曲（Bgm.pick で決める。曲なしの面は null）。
+## BGM を鳴らすプレイヤーと、いまの面の曲（Bgm.pick で決める。敵がいない面は null）。
 var _bgm_player: AudioStreamPlayer = null
 var _stage_bgm: AudioStream = null
 var _stats: GameStats = GameStats.new()
@@ -220,7 +220,7 @@ func _on_title_selected() -> void:
 	get_tree().change_scene_to_file(TITLE_SCENE_PATH)
 
 
-## いまの面の曲を頭から流す。曲が決まっていない面では何も流さない。
+## いまの面の曲を頭から流す。曲が null の面（敵がいない面）では何も流さない。
 func _play_bgm() -> void:
 	if _stage_bgm == null:
 		return
