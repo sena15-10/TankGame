@@ -22,6 +22,9 @@ const TRACKS: Dictionary[String, AudioStream] = {
 	# 黄緑（スナイパー）: 2 小節に 1 回、やわらかいマリンバの 1 音を鳴らし、8 分音符ごとに小さくなるこだまを 2 回付けた曲。
 	# 0.8kHz より上の倍音をおさえてあるのは、跳弾の音（約 835Hz）と地雷の「ピッ」を聞こえやすくしておくため。
 	"lime": preload("res://assets/bgm/bgm_lime_sniper.wav"),
+	# 紫（ハンター）: 1〜4 小節は弱音器を付けた弦の 8 分の刻み、5 小節目からはベース曲の上の音を
+	# クラリネットが 1 オクターブ上・1 拍遅れで追いかける曲（自機を追いかけてくる敵を表す）。
+	"purple": preload("res://assets/bgm/bgm_purple_hunter.wav"),
 	# 赤（バーサーカー）: ベース曲の 2・4 拍目のスネアを太くし、短い金管の和音を足した曲。
 	"red": preload("res://assets/bgm/bgm_red_berserker.wav"),
 	# 黒（エース）: ベースの 1・3 拍目に 1 オクターブ下の低音を重ね、4 小節ごとにチューバを鳴らした曲。
