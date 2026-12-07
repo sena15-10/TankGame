@@ -26,3 +26,4 @@ move_diagonally = true
 rhythm_shots = 4
 rhythm_rest_beats = 1
 rhythm_stop_chance = 0.2
+bounce_first_rate = 0.5

@@ -35,6 +35,9 @@ var _has_direct_aim: bool = false
 ## ねらい撃ち率のくじに当たっていて、いま狙って撃ってよいか（stats.aim_fire_rate を見る）。
 ## 1発撃つか、当たる線がなくなると false に戻り、次はまたくじを引く。
 var _aim_approved: bool = false
+## 跳ね返して当たる線だけを探すか（赤の「跳ね返し」の1周で使う。ふつうの敵は false のまま）。true の間は、
+## 当たる線さがしと狙いの直しで、跳ね返らずにまっすぐ当たる角度を選ばない。
+var _bounce_only: bool = false
 var _aim_error_rad: float = 0.0
 var _tracer: RicochetTracer = RicochetTracer.new()
 
@@ -109,7 +112,7 @@ func _recalculate_ricochet_aim() -> void:
 		var angle_rad: float = deg_to_rad(float(i) * RICOCHET_ANGLE_STEP_DEG)
 		var distance: float = _trace_ricochet_path(
 				space, angle_rad, muzzle_distance, stats.max_bounces, false)
-		if distance >= 0.0:
+		if distance >= 0.0 and not _should_skip_direct_angle(space, angle_rad, muzzle_distance, false):
 			candidates.append(Vector2(distance, angle_rad))
 	candidates.sort()
 
@@ -117,8 +120,8 @@ func _recalculate_ricochet_aim() -> void:
 	for index: int in mini(candidates.size(), RICOCHET_MAX_VERIFY):
 		for offset_deg: float in RICOCHET_VERIFY_OFFSETS_DEG:
 			var angle_rad: float = candidates[index].y + deg_to_rad(offset_deg)
-			if _trace_ricochet_path(
-					space, angle_rad, muzzle_distance, stats.max_bounces, true) >= 0.0:
+			if _trace_ricochet_path(space, angle_rad, muzzle_distance, stats.max_bounces, true) >= 0.0 \
+					and not _should_skip_direct_angle(space, angle_rad, muzzle_distance, true):
 				_has_ricochet_aim = true
 				_ricochet_aim_angle = angle_rad
 				return
@@ -142,13 +145,25 @@ func _refine_ricochet_aim() -> void:
 	for i: int in range(1, steps + 1):
 		for sign_value: float in [1.0, -1.0]:
 			var angle: float = base_angle + sign_value * deg_to_rad(float(i) * RICOCHET_REFINE_STEP_DEG)
-			if _trace_ricochet_path(space, angle, muzzle_distance, stats.max_bounces, true) >= 0.0:
+			if _trace_ricochet_path(space, angle, muzzle_distance, stats.max_bounces, true) >= 0.0 \
+					and not _should_skip_direct_angle(space, angle, muzzle_distance, true):
 				_ricochet_aim_angle = angle
 				_has_ricochet_aim = true
 				_has_direct_aim = false
 				return
 	_has_ricochet_aim = false
 	_has_direct_aim = false
+
+
+## 跳ね返して当たる線だけを探している間（_bounce_only）に、その角度が跳ね返らずにまっすぐ自機に
+## 当たるなら true（その角度は選ばない）。_bounce_only でなければ、いつも false。
+func _should_skip_direct_angle(
+		space: PhysicsDirectSpaceState2D,
+		angle_rad: float,
+		muzzle_distance: float,
+		use_bullet_size: bool) -> bool:
+	return _bounce_only and _trace_ricochet_path(
+			space, angle_rad, muzzle_distance, 0, use_bullet_size) >= 0.0
 
 
 ## 自分と相手の中心を結ぶ線の上に壁がなければ「見える」。

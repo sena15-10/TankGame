@@ -13,6 +13,8 @@ extends Node2D
 ## ・回避率: 画面の外で、的のいない赤（撃たない・止まらない）が、まっすぐ飛んでくる弾を、データの率（60%）でよける
 ## ・止まるとよけない: 画面の外で、必ず止まって撃つ赤（動かない）が、止まって撃っている間に真下から来た弾を
 ##   よけない（くじも引かないので、全部に当たる）
+## ・跳ね返し: 画面の外で、的へまっすぐ当たる線と、上の壁で1回跳ね返って当たる線の両方がある赤（動かない）が、
+##   1周ごとのくじ（50%）で、跳ね返る線だけで撃つ1周と、まっすぐ撃つ1周に分かれる（1周の途中で混ざらない）
 ## 調べ終わったら、15面を本物の自機で遊べるようにする。
 
 enum Check { WAITING, OK, NG }
@@ -116,6 +118,22 @@ const STAND_DODGE_PROBES: int = 10
 const STAND_DODGE_ORIGIN: Vector2 = Vector2(4400.0, 3000.0)
 const STAND_DODGE_SPACING: float = 300.0
 const STAND_DODGE_BULLET_OFFSET: Vector2 = Vector2(0.0, 120.0)
+## 跳ね返し: 画面の外に、動かない赤と、その右の的と、赤と的の上にある横長の壁の組を縦に並べる（赤から的へは、
+## まっすぐ当たる線も、壁の下の面で1回跳ね返って当たる線もある。跳ね返る線は約 36 度上を向く）。
+## 撃った弾の向きが、的へまっすぐの向きから BOUNCE_MIN_ANGLE_DEG 度より離れていたら、跳ね返る線で撃った弾と
+## 数える（まっすぐ撃つときの砲台のずれは 5 度まで）。並べる数、場所と間隔、的と壁の置き方、合格に要る周の数、
+## 跳ね返る線だけで撃った周の割合の範囲（データの率 50% のまわり）。下の組との間は、跳ね返って的を外れた弾が
+## 右下へぬけていく広さにする。
+const BOUNCE_PROBES: int = 8
+const BOUNCE_ORIGIN: Vector2 = Vector2(400.0, 9000.0)
+const BOUNCE_SPACING: float = 400.0
+const BOUNCE_TARGET_OFFSET: Vector2 = Vector2(160.0, 0.0)
+const BOUNCE_WALL_CENTER_OFFSET: Vector2 = Vector2(80.0, -80.0)
+const BOUNCE_WALL_SIZE: Vector2 = Vector2(320.0, 32.0)
+const BOUNCE_MIN_ANGLE_DEG: float = 15.0
+const BOUNCE_MIN_CYCLES: int = 40
+const BOUNCE_MIN_RATIO: float = 0.3
+const BOUNCE_MAX_RATIO: float = 0.7
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 62.0
 ## 確認中の帯の高さ。くわしい数字まで出すと6行近くになるので、そのぶん高くする（終わって面を遊ぶ間は
@@ -210,6 +228,16 @@ var _stand_dodge_probes: Array[EnemyBerserker] = []
 var _stand_dodge_fired: Array[bool] = []
 var _stand_dodge_shots: int = 0
 var _stand_dodge_hits: int = 0
+## 跳ね返しの記録: 並べた赤と的、赤ごとの最後に撃った時刻と、いまの周で撃った数・そのうち跳ね返る線で
+## 撃った数、数え終わった周の数、跳ね返る線だけで撃った周の数、まっすぐと跳ね返りが混ざった周の数。
+var _bounce_probes: Array[EnemyBerserker] = []
+var _bounce_targets: Array[DummyTarget] = []
+var _bounce_last_shot: PackedFloat32Array = []
+var _bounce_cycle_shots: PackedInt32Array = []
+var _bounce_cycle_bounces: PackedInt32Array = []
+var _bounce_cycles: int = 0
+var _bounce_only_cycles: int = 0
+var _bounce_mixed_cycles: int = 0
 var _spec_check: Check = Check.WAITING
 var _rhythm_check: Check = Check.WAITING
 var _lottery_check: Check = Check.WAITING
@@ -219,6 +247,7 @@ var _retreat_check: Check = Check.WAITING
 var _wall_check: Check = Check.WAITING
 var _dodge_check: Check = Check.WAITING
 var _stand_dodge_check: Check = Check.WAITING
+var _bounce_check: Check = Check.WAITING
 var _rhythm_text: String = "-"
 var _lottery_text: String = "-"
 
@@ -243,6 +272,7 @@ func _ready() -> void:
 	_start_wall_probe()
 	_start_dodge_round()
 	_start_stand_dodge_probes()
+	_start_bounce_probes()
 	_start_check()
 
 
@@ -266,21 +296,22 @@ func _process(_delta: float) -> void:
 ## 確認中に出す、くわしい数字つきの結果。
 func _detail_text() -> String:
 	return ("性能 %s リズム %s（%s） くじ %s（%s） 距離 %s（%s） 止まる %s（%s） 後退 %s（%s）"
-			+ " 壁ぎわ %s（%s） 回避率 %s（%s） 止まるとよけない %s（%s）") % [
+			+ " 壁ぎわ %s（%s） 回避率 %s（%s） 止まるとよけない %s（%s） 跳ね返し %s（%s）") % [
 			CHECK_BBCODE[_spec_check], CHECK_BBCODE[_rhythm_check], _rhythm_text,
 			CHECK_BBCODE[_lottery_check], _lottery_text, CHECK_BBCODE[_keep_check], _keep_text(),
 			CHECK_BBCODE[_stop_check], _stop_text(), CHECK_BBCODE[_retreat_check], _retreat_text(),
 			CHECK_BBCODE[_wall_check], _wall_text(), CHECK_BBCODE[_dodge_check], _dodge_text(),
-			CHECK_BBCODE[_stand_dodge_check], _stand_dodge_text()]
+			CHECK_BBCODE[_stand_dodge_check], _stand_dodge_text(), CHECK_BBCODE[_bounce_check], _bounce_text()]
 
 
 ## 確認が終わって面を遊ぶ間に出す、OK / NG だけの結果。
 func _summary_text() -> String:
 	return ("性能 %s リズム %s くじ %s 距離 %s 止まる %s 後退 %s 壁ぎわ %s 回避率 %s 止まるとよけない %s"
-			+ "（くわしい数字は「出力」に出している）") % [
+			+ " 跳ね返し %s（くわしい数字は「出力」に出している）") % [
 			CHECK_BBCODE[_spec_check], CHECK_BBCODE[_rhythm_check], CHECK_BBCODE[_lottery_check],
 			CHECK_BBCODE[_keep_check], CHECK_BBCODE[_stop_check], CHECK_BBCODE[_retreat_check],
-			CHECK_BBCODE[_wall_check], CHECK_BBCODE[_dodge_check], CHECK_BBCODE[_stand_dodge_check]]
+			CHECK_BBCODE[_wall_check], CHECK_BBCODE[_dodge_check], CHECK_BBCODE[_stand_dodge_check],
+			CHECK_BBCODE[_bounce_check]]
 
 
 func _physics_process(delta: float) -> void:
@@ -605,6 +636,85 @@ func _dodge_text() -> String:
 			float(_dodge_survived) * 100.0 / float(total), RED_STATS.dodge_rate * 100.0]
 
 
+## 画面の外に、動かない赤と、その右の的と、赤と的の上にある横長の壁の組を縦に並べる。
+func _start_bounce_probes() -> void:
+	for index: int in BOUNCE_PROBES:
+		var holder: Node2D = Node2D.new()
+		_probe_root.add_child(holder)
+		var origin: Vector2 = BOUNCE_ORIGIN + Vector2(0.0, BOUNCE_SPACING * float(index))
+		holder.add_child(_make_wall(origin + BOUNCE_WALL_CENTER_OFFSET, BOUNCE_WALL_SIZE))
+		var dummy: DummyTarget = _make_dummy()
+		dummy.position = origin + BOUNCE_TARGET_OFFSET
+		holder.add_child(dummy)
+		var node: Node = TANK_SCENE.instantiate()
+		node.set_script(StillRed)
+		var probe: EnemyBerserker = node as EnemyBerserker
+		var stats: TankStats = RED_STATS.duplicate() as TankStats
+		# 見張りで砲台が的から離れると、撃ち始めが遅れるので、見張らせない。周の数をかせぐため、
+		# 1周を始めるくじはいつも当たりにする（跳ね返しのくじは、データの率のまま）。
+		stats.watch_turn_speed_deg = 0.0
+		stats.aim_fire_rate = 1.0
+		probe.stats = stats
+		probe.position = origin
+		probe.target = dummy
+		holder.child_entered_tree.connect(_on_bounce_child_entered.bind(index))
+		holder.add_child(probe)
+		_bounce_probes.append(probe)
+		_bounce_targets.append(dummy)
+		_bounce_last_shot.append(-INF)
+		_bounce_cycle_shots.append(0)
+		_bounce_cycle_bounces.append(0)
+
+
+## 当たり判定だけの壁（画面の外に置くので、見た目はいらない）。center は壁の中心、size は大きさ（px）。
+func _make_wall(center: Vector2, size: Vector2) -> StaticBody2D:
+	var wall: StaticBody2D = StaticBody2D.new()
+	wall.collision_layer = Constants.LAYER_WALL
+	wall.collision_mask = 0
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var rect: RectangleShape2D = RectangleShape2D.new()
+	rect.size = size
+	shape.shape = rect
+	shape.position = center
+	wall.add_child(shape)
+	return wall
+
+
+## 跳ね返しを測る赤が撃った弾を数える。前の弾から BURST_GAP 秒より空いていたら、新しい周の始まり。
+func _on_bounce_child_entered(node: Node, index: int) -> void:
+	var bullet: Bullet = node as Bullet
+	if bullet == null or not _checking:
+		return
+	if _time - _bounce_last_shot[index] > BURST_GAP:
+		_close_bounce_cycle(index)
+	_bounce_last_shot[index] = _time
+	_bounce_cycle_shots[index] += 1
+	var to_target: Vector2 = _bounce_targets[index].global_position - _bounce_probes[index].global_position
+	if absf(angle_difference(to_target.angle(), bullet.direction.angle())) > deg_to_rad(BOUNCE_MIN_ANGLE_DEG):
+		_bounce_cycle_bounces[index] += 1
+
+
+## 赤 index のいまの周を数え終える（跳ね返る線だけで撃った周か、まっすぐだけか、混ざったか）。
+func _close_bounce_cycle(index: int) -> void:
+	var shots: int = _bounce_cycle_shots[index]
+	if shots == 0:
+		return
+	_bounce_cycles += 1
+	if _bounce_cycle_bounces[index] == shots:
+		_bounce_only_cycles += 1
+	elif _bounce_cycle_bounces[index] > 0:
+		_bounce_mixed_cycles += 1
+	_bounce_cycle_shots[index] = 0
+	_bounce_cycle_bounces[index] = 0
+
+
+func _bounce_text() -> String:
+	return "%d 周のうち跳ね返る線だけ %d 周 = %.0f%%・混ざった %d 周・データ %.0f%%" % [
+			_bounce_cycles, _bounce_only_cycles,
+			float(_bounce_only_cycles) * 100.0 / float(maxi(_bounce_cycles, 1)),
+			_bounce_mixed_cycles, RED_STATS.bounce_first_rate * 100.0]
+
+
 func _stand_dodge_text() -> String:
 	return "撃ちこんだ %d 台・当たった %d 台" % [_stand_dodge_shots, _stand_dodge_hits]
 
@@ -706,17 +816,27 @@ func _finish_checks() -> void:
 	# 止まるとよけない: どの赤も止まって撃ち始め、そこへ撃ちこんだ弾を1台もよけない。
 	_stand_dodge_check = Check.OK if (_stand_dodge_shots == STAND_DODGE_PROBES
 			and _stand_dodge_hits == STAND_DODGE_PROBES) else Check.NG
+	# 跳ね返し: 1周ごとのくじで、跳ね返る線だけで撃つ周と、まっすぐ撃つ周に分かれる（途中で混ざらない）。
+	# 撃っている途中の周も、そこまでの弾で数える。
+	for index: int in _bounce_probes.size():
+		_close_bounce_cycle(index)
+	var bounce_ratio: float = float(_bounce_only_cycles) / float(maxi(_bounce_cycles, 1))
+	_bounce_check = Check.OK if (_bounce_cycles >= BOUNCE_MIN_CYCLES and _bounce_mixed_cycles == 0
+			and bounce_ratio >= BOUNCE_MIN_RATIO and bounce_ratio <= BOUNCE_MAX_RATIO) else Check.NG
 	print(("赤の確認: 性能 %s（%s） / リズム %s（%s） / くじ %s（%s） / 距離 %s（%s） / 止まる %s（%s）"
-			+ " / 後退 %s（%s） / 壁ぎわ %s（%s） / 回避率 %s（%s） / 止まるとよけない %s（%s）") % [
+			+ " / 後退 %s（%s） / 壁ぎわ %s（%s） / 回避率 %s（%s） / 止まるとよけない %s（%s）"
+			+ " / 跳ね返し %s（%s）") % [
 			CHECK_PLAIN[_spec_check], _spec_text(), CHECK_PLAIN[_rhythm_check], _rhythm_text,
 			CHECK_PLAIN[_lottery_check], _lottery_text, CHECK_PLAIN[_keep_check], _keep_text(),
 			CHECK_PLAIN[_stop_check], _stop_text(), CHECK_PLAIN[_retreat_check], _retreat_text(),
 			CHECK_PLAIN[_wall_check], _wall_text(), CHECK_PLAIN[_dodge_check], _dodge_text(),
-			CHECK_PLAIN[_stand_dodge_check], _stand_dodge_text()])
+			CHECK_PLAIN[_stand_dodge_check], _stand_dodge_text(), CHECK_PLAIN[_bounce_check], _bounce_text()])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_probes.clear()
 	_dodge_probes.clear()
 	_stand_dodge_probes.clear()
 	_stand_dodge_fired.clear()
+	_bounce_probes.clear()
+	_bounce_targets.clear()
 	_start_play(15)

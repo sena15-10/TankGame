@@ -7,8 +7,9 @@ extends Enemy
 ## （途中で当たる線がなくなった拍と、砲身の先が壁か味方にかかって撃てない拍は、撃たずに飛ばす）。
 ## 自機には詰め寄らず、stats.approach_distance_tiles マスくらいの距離を保って、そのまわりを
 ## でたらめに巡回しながら撃つ。1周を始めるときに stats.rhythm_stop_chance のくじに当たると、
-## その1周だけは止まって撃つ。飛んでくる弾は、Enemy と同じく回避率（stats.dodge_rate）のくじでよけるが、
-## 止まって撃つ1周の間はよけない。
+## その1周だけは止まって撃つ。また stats.bounce_first_rate のくじに当たると、その1周は、まっすぐ当たる
+## 線があっても、壁で跳ね返って当たる線を先に選んで撃つ（跳ね返る線が無ければ、まっすぐ撃つ）。
+## 飛んでくる弾は、Enemy と同じく回避率（stats.dodge_rate）のくじでよけるが、止まって撃つ1周の間はよけない。
 
 ## 保つ距離（stats.approach_distance_tiles）の前後このマス数の間は、どの向きへも進んでよい。
 ## それより遠くへ出たら、自機から離れる向きには進まない。それより近ければ、自機へ向かう向きには
@@ -24,6 +25,8 @@ var _shots_left: int = 0
 var _rest_left: float = 0.0
 ## いまの1周を、止まって撃っているか（1周を始めるときのくじで決まり、撃ち切ると false に戻る）。
 var _is_standing: bool = false
+## いまの1周で、跳ね返して当たる線を先に選ぶか（1周を始めるときのくじで決まり、撃ち切ると false に戻る）。
+var _bounce_first: bool = false
 
 
 func _physics_process(delta: float) -> void:
@@ -49,6 +52,7 @@ func _update_rhythm(delta: float) -> void:
 	if _is_destroyed or not is_instance_valid(target) or target.is_queued_for_deletion():
 		_shots_left = 0
 		_is_standing = false
+		_bounce_first = false
 		return
 	if _shots_left > 0:
 		if not (_has_ricochet_aim or _has_direct_aim) and can_fire():
@@ -67,6 +71,11 @@ func _update_rhythm(delta: float) -> void:
 		_aim_approved = true
 		# ふだんは動きながら撃つ。ときどき、この1周だけ止まって撃つ。
 		_is_standing = randf() < stats.rhythm_stop_chance
+		# ときどき、この1周だけ跳ね返して当たる線を先に選ぶ。線は、このフレームのうちに探し直す
+		# （0.25 秒ごとの計算を待つと、それまでに、まっすぐの線で1発目を撃ってしまうため）。
+		_bounce_first = randf() < stats.bounce_first_rate
+		if _bounce_first:
+			_ricochet_timer = 0.0
 	else:
 		# 外れたら、次の拍でまた引く。
 		_rest_left = stats.fire_interval
@@ -120,6 +129,7 @@ func _count_rhythm_shot() -> void:
 		# 最後の弾の1拍に、休みの拍を足す。
 		_rest_left = stats.fire_interval * float(1 + stats.rhythm_rest_beats)
 		_is_standing = false
+		_bounce_first = false
 
 
 ## 止まって撃つ1周の間は、回避のくじも引かず、よけない（止まったら撃ち切るまで動かないので、
@@ -128,6 +138,23 @@ func _update_dodge() -> void:
 	if _is_standing:
 		return
 	super()
+
+
+## 跳ね返しの1周では、まず跳ね返して当たる線だけを探す。無ければ、ふだんどおり（まっすぐもふくめて）探す。
+func _recalculate_ricochet_aim() -> void:
+	_bounce_only = _bounce_first
+	super()
+	if _bounce_only and not _has_ricochet_aim:
+		_bounce_only = false
+		super()
+
+
+## 跳ね返る線で狙う間は、まっすぐ当たる線があっても使わない（使うと、まっすぐのほうへ狙ってしまう）。
+func _recalculate_direct_aim() -> void:
+	if _bounce_only:
+		_has_direct_aim = false
+	else:
+		super()
 
 
 ## 止まって撃つ1周の間は、その場から動かない。それ以外は Enemy と同じ（遠ければ近づき、
