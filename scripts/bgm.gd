@@ -3,29 +3,41 @@ extends RefCounted
 ## 面ごとの BGM を決める。その面にいる敵のうち「いちばん新しく登場する色」の曲を流す
 ## （新しい色の敵が出る面から、曲が変わる）。
 ## 曲を足すときは、assets/bgm/ に音のファイルを置いて、TRACKS に「色の名前 → 曲」を1行足す。
-## 同じ曲を、いくつかの色で使ってもよい（灰と茶は同じ曲）。曲が決まっていない色は、曲なし（無音）。
+## 同じ曲を、いくつかの色で使ってもよい（灰と茶は同じ曲）。曲が決まっていない色の面は、ベース曲を流す
+## （色の曲はベース曲に音を足して作るので、あとで差しかえても雰囲気が大きく変わらない）。
 
 ## BGM の大きさ（dB）。効果音やジングルが聞こえるように、小さめにする。
 const VOLUME_DB: float = -6.0
-## 灰と茶の面（敵が灰と茶だけの面）の曲。
+## ベース曲。灰と茶の面の曲で、色の曲がまだない面でも流す。
 const STAGE_BGM: AudioStream = preload("res://assets/bgm/stage_bgm.wav")
 ## 敵の色を、仕様書 6-1 の初登場の順（1面の灰 → 30面の灰＋茶）に並べたもの。後ろほど新しい。
 const TYPE_ORDER: Array[String] = [
 	"gray", "brown", "blue", "yellow", "lime", "purple",
 	"red", "black", "white", "orange", "cyan", "graybrown",
 ]
-## 色ごとの曲。ここに無い色は、まだ曲が決まっていない。
+## 色ごとの曲。ここに無い色は、まだ曲が決まっていない（その面ではベース曲を流す）。
 const TRACKS: Dictionary[String, AudioStream] = {
 	"gray": STAGE_BGM,
 	"brown": STAGE_BGM,
+	# 黄緑（スナイパー）: 2 小節に 1 回、やわらかいマリンバの 1 音を鳴らし、8 分音符ごとに小さくなるこだまを 2 回付けた曲。
+	# 0.8kHz より上の倍音をおさえてあるのは、跳弾の音（約 835Hz）と地雷の「ピッ」を聞こえやすくしておくため。
+	"lime": preload("res://assets/bgm/bgm_lime_sniper.wav"),
+	# 赤（バーサーカー）: ベース曲の 2・4 拍目のスネアを太くし、短い金管の和音を足した曲。
+	"red": preload("res://assets/bgm/bgm_red_berserker.wav"),
+	# 黒（エース）: ベースの 1・3 拍目に 1 オクターブ下の低音を重ね、4 小節ごとにチューバを鳴らした曲。
+	"black": preload("res://assets/bgm/bgm_black_ace.wav"),
+	# 白（ゴースト）: ベース曲の 4kHz より上に、息や風のようなさらさらした音を足し、4 小節ごとにふくらませた曲。
+	# 高い音だけを足すのは、白のエンジン音（120〜1100Hz）と地雷の「ピッ」を聞こえやすくしておくため。
+	"white": preload("res://assets/bgm/bgm_white_ghost.wav"),
 }
 
 
-## data の面で流す曲。その面でいちばん新しい色に曲が決まっていなければ null（無音）。
+## data の面で流す曲。その面でいちばん新しい色に曲が決まっていなければ、ベース曲。
+## 知っている色の敵が1台もいない面だけは null（無音）。
 static func pick(data: StageData) -> AudioStream:
 	var newest: int = -1
 	for type: String in data.enemy_types:
 		newest = maxi(newest, TYPE_ORDER.find(type))
 	if newest < 0:
 		return null
-	return TRACKS.get(TYPE_ORDER[newest], null)
+	return TRACKS.get(TYPE_ORDER[newest], STAGE_BGM)

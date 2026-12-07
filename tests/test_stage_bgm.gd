@@ -2,14 +2,13 @@ extends Node2D
 ## BGM の確認用。本編（scenes/main.tscn）をそのまま動かし、上に BGM の様子を出す。
 ## PageDown / PageUp で面を切り替えて、聞いて確かめられる（エディタから実行したときだけ）。
 ## 始まってすぐ、次のことを自動で調べて OK / NG を出す:
-## ・曲の選び方: 敵が灰と茶だけの面は stage_bgm、ほかの色がいる面は曲なし
-## ・本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が鳴る
+## ・曲の選び方: その面でいちばん新しい色の曲。その色の曲がまだなければ stage_bgm（無音の面はない）
+## ・本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が鳴る。
+##   曲は、最初から最後までをすき間なくくり返す設定になっている
 
 enum Check { WAITING, OK, NG }
 
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
-## stage_bgm を流す色（この色だけの面で流れる）。
-const BASIC_TYPES: Array[String] = ["gray", "brown"]
 ## 開始表示（2秒）の途中と、終わったあとに、鳴っているかを見る時間（秒）。
 const INTRO_CHECK_SECONDS: float = 1.0
 const PLAY_CHECK_SECONDS: float = 2.5
@@ -27,7 +26,8 @@ var _main: Node = null
 var _label: RichTextLabel = null
 var _pick_check: Check = Check.WAITING
 var _play_check: Check = Check.WAITING
-var _bgm_stages: PackedStringArray = PackedStringArray()
+## ベース曲（stage_bgm）ではない、色の曲が流れる面の番号。
+var _color_stages: PackedStringArray = PackedStringArray()
 
 
 func _ready() -> void:
@@ -56,12 +56,13 @@ func _process(_delta: float) -> void:
 	var track: AudioStream = _main.get("_stage_bgm") as AudioStream
 	var track_text: String = track.resource_path.get_file() if track != null else "なし"
 	_label.text = ("BGM の確認  この面の曲 %s ・ %s   [PageDown][PageUp] 面を切り替え\n"
-			+ "曲の選び方 %s（stage_bgm の面: %s）   本編で鳴る %s") % [
+			+ "曲の選び方 %s（色の曲の面: %s）   本編で鳴る %s") % [
 			track_text, "再生中" if player != null and player.playing else "止まっている",
-			CHECK_BBCODE[_pick_check], "・".join(_bgm_stages), CHECK_BBCODE[_play_check]]
+			CHECK_BBCODE[_pick_check], _color_stages_text(), CHECK_BBCODE[_play_check]]
 
 
-## すべての面について、Bgm.pick の結果が「灰と茶だけの面なら stage_bgm、それ以外は曲なし」かを見る。
+## すべての面について、Bgm.pick の結果が「いちばん新しい色の曲。その色の曲がまだなければ stage_bgm」かを見る。
+## Bgm.pick とは別の書き方（色の順に見て、最後に見つかった色）で正解を出して、くらべる。
 func _check_pick() -> void:
 	var all_ok: bool = true
 	for stage_number: int in range(1, StageLoader.count_stages() + 1):
@@ -69,25 +70,41 @@ func _check_pick() -> void:
 		if data == null:
 			all_ok = false
 			continue
-		var only_basic: bool = not data.enemy_types.is_empty()
-		for type: String in data.enemy_types:
-			if not BASIC_TYPES.has(type):
-				only_basic = false
+		var newest: String = ""
+		for type: String in Bgm.TYPE_ORDER:
+			if data.enemy_types.has(type):
+				newest = type
 		var track: AudioStream = Bgm.pick(data)
-		if track != null:
-			_bgm_stages.append(str(stage_number))
-		if track != (Bgm.STAGE_BGM if only_basic else null):
+		# ステージファイルの面には必ず敵がいるので、曲なし（null）は誤り。
+		if newest.is_empty() or track == null or track != Bgm.TRACKS.get(newest, Bgm.STAGE_BGM):
 			all_ok = false
+		if track != null and track != Bgm.STAGE_BGM:
+			_color_stages.append(str(stage_number))
 	_pick_check = Check.OK if all_ok else Check.NG
 
 
-## 本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が鳴るかを見る。
+func _color_stages_text() -> String:
+	return "なし" if _color_stages.is_empty() else "・".join(_color_stages)
+
+
+## 本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が、すき間なくくり返す設定で鳴るかを見る。
 func _check_play() -> void:
 	var player: AudioStreamPlayer = _main.get("_bgm_player") as AudioStreamPlayer
 	await get_tree().create_timer(INTRO_CHECK_SECONDS, true, true).timeout
 	var silent_in_intro: bool = player != null and not player.playing
 	await get_tree().create_timer(PLAY_CHECK_SECONDS - INTRO_CHECK_SECONDS, true, true).timeout
-	var playing: bool = player != null and player.playing and player.stream == Bgm.STAGE_BGM
+	var playing: bool = (player != null and player.playing
+			and _main.get("_stage_bgm") == Bgm.STAGE_BGM and _loops_whole(player.stream))
 	_play_check = Check.OK if silent_in_intro and playing else Check.NG
-	print("BGM の確認: 曲の選び方 %s（stage_bgm の面: %s） / 本編で鳴る %s" % [
-			CHECK_PLAIN[_pick_check], "・".join(_bgm_stages), CHECK_PLAIN[_play_check]])
+	print("BGM の確認: 曲の選び方 %s（色の曲の面: %s） / 本編で鳴る %s" % [
+			CHECK_PLAIN[_pick_check], _color_stages_text(), CHECK_PLAIN[_play_check]])
+
+
+## 曲が、最初から最後までをすき間なくくり返す設定か（つなぎ目で途切れないように）。
+## くり返しの終わりは最後のサンプルの位置（サンプル数−1）。わけは Sfx.make_looping に書いてある。
+## 長さ（サンプル数）の数え方 Sfx.frame_count が正しいことは、tests/test_sfx_loop で
+## WAV ファイルの見出しとくらべて確かめてある。
+func _loops_whole(stream: AudioStream) -> bool:
+	var wav: AudioStreamWAV = stream as AudioStreamWAV
+	return (wav != null and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin == 0
+			and wav.loop_end == Sfx.frame_count(wav) - 1)
