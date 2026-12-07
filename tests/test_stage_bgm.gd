@@ -101,9 +101,10 @@ func _check_play() -> void:
 
 
 ## 曲が、最初から最後までをすき間なくくり返す設定か（つなぎ目で途切れないように）。
+## くり返しの終わりは最後のサンプルの位置（サンプル数−1）。わけは Sfx.make_looping に書いてある。
 ## 長さ（サンプル数）の数え方 Sfx.frame_count が正しいことは、tests/test_sfx_loop で
 ## WAV ファイルの見出しとくらべて確かめてある。
 func _loops_whole(stream: AudioStream) -> bool:
 	var wav: AudioStreamWAV = stream as AudioStreamWAV
 	return (wav != null and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin == 0
-			and wav.loop_end == Sfx.frame_count(wav))
+			and wav.loop_end == Sfx.frame_count(wav) - 1)
