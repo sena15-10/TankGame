@@ -123,7 +123,7 @@ func _patrol_step(delta: float) -> void:
 
 ## 保つ距離まで来ている間の巡回。上下左右にでたらめに動くが、進む向きは、保つ距離の幅の中に
 ## とどまる向きだけにする（_is_allowed）。向きを変えるのはマスの中心でだけ（マスの中心を結ぶ線の
-## 上を進むので、通路からはみ出さない）。
+## 上を進むので、通路からはみ出さない）。線から横に外れていたら、まずマスの中心へ戻る。
 func _hold_distance_step(delta: float) -> bool:
 	if _off_grid:
 		# よけた後などで、マスの中心から外れている。まず Enemy が中心へ戻す。
@@ -133,6 +133,14 @@ func _hold_distance_step(delta: float) -> bool:
 	# 道をたどっていたときの斜めの向きが残っていることがある。巡回は上下左右だけで動く。
 	_patrol_direction = _axis_direction(_patrol_direction if not _patrol_direction.is_zero_approx()
 			else -toward)
+	var cell_center: Vector2 = StageData.cell_to_position(NavGrid.position_to_cell(global_position))
+	if absf((global_position - cell_center).dot(_patrol_direction.orthogonal())) > CELL_SNAP_LIMIT:
+		# ほかの戦車とぶつかったときの横すべり（move_and_slide）で、進む線から横に外れた。外れたまま
+		# 進むと、どのマスの中心からも CELL_SNAP_LIMIT より離れたままなので向きを選び直せず
+		# （_try_pick_direction）、自機のほうへ進み続けてしまう。_off_grid を true にして、
+		# EnemyPatrol の _recenter_step にマスの中心へ戻させる（戻ったら、中心で向きを選び直せる）。
+		_off_grid = true
+		return false
 	_turn_timer -= delta
 	if _turn_timer <= 0.0 or not _is_allowed(_patrol_direction, toward, tiles):
 		_try_pick_direction(toward, tiles)
