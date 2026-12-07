@@ -1,7 +1,7 @@
 extends Node2D
 ## 黒（エース）の確認用。[1] 19面 ・ [2] 20面、R キーで同じ面をやり直す。
 ## 始まると、まず 30 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 自機の 1.5 倍で動く・同時に3発まで・弾は 10.6 マス/秒
+## ・性能: 自機の 1.5 倍で動く・同時に2発まで・1発撃ってから次まで 1.5 秒・弾は 10.6 マス/秒
 ## ・距離: 画面の黒（弾が当たっても壊れない）が、的に近づきすぎず、8マスくらいの距離を保って回る
 ## ・地雷: 画面の黒が地雷を置く（同時に2個まで）
 ## ・後退: 画面の黒（2台）が、ときどき（くじ 25%）的から離れるほうへ下がり、下がる間も撃つ
@@ -42,10 +42,18 @@ const BLACK_CELL: Vector2i = Vector2i(23, 2)
 const SECOND_BLACK_CELL: Vector2i = Vector2i(2, 15)
 const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 19, KEY_2: 20}
 const CHECK_SECONDS: float = 30.0
-## 仕様書の値: 黒は自機の 1.5 倍の速さ、同時に3発、高速弾 10.6 マス/秒（青より少し遅い）、地雷2個。
+## 仕様書の値: 黒は自機の 1.5 倍の速さ、同時に2発、1発撃ってから次まで 1.5 秒、
+## 高速弾 10.6 マス/秒（青より少し遅い）、地雷2個。
 const EXPECTED_SPEED_RATIO: float = 1.5
 const SPEED_TOLERANCE: float = 0.02
-const EXPECTED_MAX_BULLETS: int = 3
+const EXPECTED_MAX_BULLETS: int = 2
+## 撃つ間隔は、遠くの的を撃ち続ける黒の「撃ってから次を撃つまで」のいちばん短いもので確かめる。
+## 撃つのはフレームの区切りなので、1フレーム（1/60 秒）ぶんずれて見えることがある（FIRE_INTERVAL_TOLERANCE）。
+## また、撃つかどうかのくじは 0.25 秒ごとなので、間隔が空いてから次のくじまで少し待つことがある
+## （FIRE_INTERVAL_MAX_EXTRA。いちばん短い間隔が、これより長ければ NG）。
+const EXPECTED_FIRE_INTERVAL: float = 1.5
+const FIRE_INTERVAL_TOLERANCE: float = 0.02
+const FIRE_INTERVAL_MAX_EXTRA: float = 0.3
 const EXPECTED_BULLET_TILES: float = 10.6
 const BULLET_TOLERANCE_TILES: float = 0.05
 const EXPECTED_MAX_MINES: int = 2
@@ -86,7 +94,8 @@ const ALLY_SECONDS: float = 15.0
 ## 先読みと同時弾数を測る黒を置く場所（画面の外）。
 const LEAD_ORIGIN: Vector2 = Vector2(400.0, 3000.0)
 const FAR_ORIGIN: Vector2 = Vector2(400.0, 4000.0)
-## 的は、黒が狙える長さ（1000 px）の中で、弾が3発たまるくらい遠くに置く。
+## 的は、黒が狙える長さ（1000 px）の中で、弾が2発たまるくらい遠くに置く（900 px 先なので、弾は
+## 2.5 秒ほど飛ぶ。1.5 秒おきに撃つと、2発目を撃つときに1発目がまだ飛んでいる）。
 const FAR_TARGET_OFFSET: Vector2 = Vector2(900.0, 0.0)
 ## 先読みを測る黒の弾は、黒からこの距離（px）より遠くへ行ったら消す（画面の外には壁が無く、
 ## 外れた弾が消えないままだと、同時弾数がいっぱいになって次を撃てなくなるため）。
@@ -184,6 +193,9 @@ var _max_live_bullets: int = 0
 var _bullet_tiles: float = 0.0
 var _far_bullet: Bullet = null
 var _far_bullet_last: Vector2 = Vector2.ZERO
+## 遠くの的を撃つ黒が、前に撃った時刻（_time。まだ撃っていなければ負）と、撃つ間隔のいちばん短いもの（秒）。
+var _last_far_shot_time: float = -1.0
+var _min_fire_interval: float = INF
 var _ally: DummyAlly = null
 var _ally_shots_blocked: int = 0
 var _ally_shots_free: int = 0
@@ -406,11 +418,20 @@ func _on_ally_child_entered(node: Node) -> void:
 		_ally_shots_free += 1
 
 
+## 遠くの的を撃つ黒が撃った。弾の速さを測る1発目を覚え、撃つ間隔のいちばん短いものを記録する。
 func _on_far_child_entered(node: Node) -> void:
 	var bullet: Bullet = node as Bullet
-	if bullet != null and _far_bullet == null:
+	if bullet == null:
+		return
+	if _far_bullet == null:
 		_far_bullet = bullet
 		_far_bullet_last = bullet.position
+	# _time は自動の確認の間だけ進むので、間隔もその間だけ測る。
+	if not _checking:
+		return
+	if _last_far_shot_time >= 0.0:
+		_min_fire_interval = minf(_min_fire_interval, _time - _last_far_shot_time)
+	_last_far_shot_time = _time
 
 
 ## 画面の外に置く戦車は、戦車のグループ（Tank.GROUP）から外す。画面の黒が後退のくじで
@@ -470,8 +491,9 @@ func _finish_dodge_round() -> void:
 
 
 func _spec_text() -> String:
-	return "自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒" % [
-			_max_speed / PLAYER_STATS.move_speed, _max_live_bullets, _bullet_tiles]
+	return "自機の %.2f 倍・同時 %d 発・間隔 %.2f 秒・弾 %.2f マス/秒" % [
+			_max_speed / PLAYER_STATS.move_speed, _max_live_bullets,
+			_min_fire_interval if _min_fire_interval < INF else 0.0, _bullet_tiles]
 
 
 func _keep_text() -> String:
@@ -529,6 +551,9 @@ func _finish_checks() -> void:
 	_spec_check = Check.OK if (absf(_max_speed / PLAYER_STATS.move_speed - EXPECTED_SPEED_RATIO)
 			<= SPEED_TOLERANCE and _max_live_bullets == EXPECTED_MAX_BULLETS
 			and BLACK_STATS.max_bullets == EXPECTED_MAX_BULLETS
+			and is_equal_approx(BLACK_STATS.fire_interval, EXPECTED_FIRE_INTERVAL)
+			and _min_fire_interval >= EXPECTED_FIRE_INTERVAL - FIRE_INTERVAL_TOLERANCE
+			and _min_fire_interval <= EXPECTED_FIRE_INTERVAL + FIRE_INTERVAL_MAX_EXTRA
 			and absf(_bullet_tiles - EXPECTED_BULLET_TILES) <= BULLET_TOLERANCE_TILES) else Check.NG
 	_keep_check = Check.OK if (_keep_frames > 0 and _min_tiles >= KEEP_MIN_TILES
 			and float(_keep_ok_frames) >= float(_keep_frames) * KEEP_MIN_RATIO) else Check.NG
