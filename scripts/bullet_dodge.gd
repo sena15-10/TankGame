@@ -39,8 +39,9 @@ var _room_query: PhysicsShapeQueryParameters2D = null
 
 
 ## よけ終わった弾が通り過ぎるまでの間、弾の通り道へ入らないように direction（長さ1以下）を直して返す。
-## 入らない動きはそのまま返す。入る動きは、弾の進む向きと平行な分だけを残す（通り道の横をすべる。
-## まっすぐ通り道へ向かう動きなら、ほぼ止まる）。
+## 入らない動きはそのまま返す。入る動きは、自機の弾なら、弾の進む向きと平行な分だけを残す（通り道の横を
+## すべる）。敵の弾なら止まる（BulletPathAvoid と同じく、すべらせると、マスの中心を結ぶ線から外れて、
+## 赤などが向きを選び直せなくなるため）。
 func limit_move(tank: Tank, direction: Vector2) -> Vector2:
 	if _bullet == null or not is_instance_valid(_bullet) or direction.is_zero_approx():
 		return direction
@@ -49,6 +50,8 @@ func limit_move(tank: Tank, direction: Vector2) -> Vector2:
 	# いま通り道の中にいる（よけている最中）なら、外へ出る動きをじゃましない。
 	if _is_threat(tank, _bullet, SAFE_MARGIN) or not _is_threat_at(tank, next, _bullet, SAFE_MARGIN):
 		return direction
+	if _bullet.from_enemy:
+		return Vector2.ZERO
 	return _bullet.direction * direction.dot(_bullet.direction)
 
 

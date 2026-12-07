@@ -4,35 +4,29 @@ extends RefCounted
 ## 撃つ前の確かめ（FireLineGuard）は撃つ瞬間の味方しか見ないので、撃ったあとで味方が巡回や追いかけで
 ## 通り道へ入ってくると防げない（横から弾にぶつかることもある）。そこで、動くたびに調べる。
 ## 「通り道」は、弾がこのまま進むと BulletDodge.LOOKAHEAD_SECONDS 秒以内に通る所（弾のすぐ後ろもふくむ）
-## のうち、弾の線から、よけ終わりの幅（BulletDodge と同じ）より近い所。ここで弾の線へ近づく動きは、
-## 弾の進む向きと平行な分だけを残す（通り道の横をすべる。まっすぐ向かう動きなら、ほぼ止まる）。
-## 弾の線から離れる動き（よける動き）は止めない。
+## のうち、弾の線から、よけ終わりの幅（BulletDodge と同じ）より近い所。ここで弾の線へ近づく動きは止め、
+## 弾が通り過ぎるまで待つ。向きは変えない（弾の向きにそろえてすべらせると、弾は的へ向かって飛ぶので、
+## 赤が保つ距離の内側へ流されたり、マスの中心を結ぶ線から外れて向きを選び直せなくなったりしたため）。
+## 弾の線から離れる動き（よける動き）と、弾の線と平行な動きは止めない。
 ## いま別の弾の当たる線の上にいるときは、その弾より先に来る弾の通り道だけをさける（先に来る弾を
 ## よけて逃げる動きを、あとから来る弾の通り道でじゃましないため）。
 ## 自機の弾には使わない（自機の弾をよけるかは、回避率のくじで決める仕様のため）。
 ## Enemy が move_tank の中で limit() を呼ぶ。
 
-## 近づく動きを直したあと、ほかの弾の通り道にも入らないかを調べ直す回数。これで直しきれなければ止まる。
-const MAX_PASSES: int = 3
 ## 弾の線へ「近づく」とみなす、距離の減り方の下限（px）。小数の誤差で、平行な動きを止めないため。
 const CLOSER_EPSILON: float = 0.01
 
 
-## direction（長さ1以下）の動きを、敵の弾の通り道へ入らない動きに直して返す。
+## direction（長さ1以下）の動きが、敵の弾の通り道へ入るなら Vector2.ZERO（止まる）、入らなければ
+## direction をそのまま返す。
 static func limit(tank: Tank, direction: Vector2) -> Vector2:
 	if direction.is_zero_approx() or tank.stats.move_speed <= 0.0:
 		return direction
-	var step: float = tank.stats.move_speed * BulletDodge.STEP_LOOKAHEAD_SECONDS
-	var urgent: float = _most_urgent_time(tank)
-	var result: Vector2 = direction
-	for i: int in MAX_PASSES:
-		var bullet: Bullet = _find_entered(tank, tank.global_position + result * step, urgent)
-		if bullet == null:
-			return result
-		result = bullet.direction * result.dot(bullet.direction)
-		if result.is_zero_approx():
-			return Vector2.ZERO
-	return Vector2.ZERO
+	var next: Vector2 = (tank.global_position
+			+ direction * tank.stats.move_speed * BulletDodge.STEP_LOOKAHEAD_SECONDS)
+	if _find_entered(tank, next, _most_urgent_time(tank)) != null:
+		return Vector2.ZERO
+	return direction
 
 
 ## tank が next へ動くと、通り道へ入る（弾の線へ近づく）敵の弾。なければ null。
