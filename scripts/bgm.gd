@@ -23,6 +23,9 @@ const TRACKS: Dictionary[String, AudioStream] = {
 	"red": preload("res://assets/bgm/bgm_red_berserker.wav"),
 	# 黒（エース）: ベースの 1・3 拍目に 1 オクターブ下の低音を重ね、4 小節ごとにチューバを鳴らした曲。
 	"black": preload("res://assets/bgm/bgm_black_ace.wav"),
+	# 白（ゴースト）: ベース曲の 4kHz より上に、息や風のようなさらさらした音を足し、4 小節ごとにふくらませた曲。
+	# 高い音だけを足すのは、白のエンジン音（120〜1100Hz）と地雷の「ピッ」を聞こえやすくしておくため。
+	"white": preload("res://assets/bgm/bgm_white_ghost.wav"),
 }
 
 
