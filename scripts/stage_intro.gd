@@ -1,7 +1,9 @@
 class_name StageIntro
 extends Control
 ## ステージ開始表示のうち、敵の色アイコンと台数の列（例: 灰×1・茶×2）。「STAGE n」の下に出す。
-## 台数はステージファイルの敵の並びから数え、色はステージファイルに出てくる順に並べる。
+## 台数は渡されたデータの敵の並びから数え（ミスのあとのやり直しでは、倒れた敵を外した残り）、
+## 色は、その並びで先に出てくる順に並べる（やり直しでは、ある色の先頭の敵が倒れていると、
+## 1回目と色の順番が入れかわることがある）。
 
 ## 列を、画面の中心からどれだけ下に置くか（px）。上の「STAGE n」と重ならないようにする。
 const ROW_OFFSET_Y: float = 64.0
@@ -110,7 +112,7 @@ func show_enemies(data: StageData, hint: String = "") -> void:
 	show()
 
 
-## 敵の種類ごとの台数。ステージファイルに出てくる順に並ぶ。
+## 敵の種類ごとの台数。data の敵の並びで先に出てくる順に並ぶ。
 static func count_enemies(data: StageData) -> Dictionary[String, int]:
 	var counts: Dictionary[String, int] = {}
 	for type: String in data.enemy_types:

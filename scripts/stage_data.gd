@@ -30,3 +30,13 @@ static func cell_to_position(cell: Vector2i) -> Vector2:
 ## 戦車を置けるマス（床）か。木の壁・赤い壁・穴でなければ床とみなす。
 func is_floor(cell: Vector2i) -> bool:
 	return not (wall_cells.has(cell) or breakable_cells.has(cell) or hole_cells.has(cell))
+
+
+## 開始マスが cells に入っている敵を外す（ミスのあとのやり直しで、倒れた敵を置かないため。仕様書 4-2）。
+## enemy_types と enemy_cells は同じ番号どうしが1台ぶんなので、両方から同じ番号を外す。
+## 後ろから見ていくのは、外したあとに、まだ見ていない番号がずれないようにするため。
+func remove_enemies_at(cells: Array[Vector2i]) -> void:
+	for index: int in range(enemy_cells.size() - 1, -1, -1):
+		if cells.has(enemy_cells[index]):
+			enemy_types.remove_at(index)
+			enemy_cells.remove_at(index)

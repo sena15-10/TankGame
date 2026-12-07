@@ -36,6 +36,9 @@ var _world: World = null
 var _bgm_player: AudioStreamPlayer = null
 var _stage_bgm: AudioStream = null
 var _stats: GameStats = GameStats.new()
+## ミスが決まる前に倒れた敵の開始マス。ミスのあと同じ面をやり直すときだけ、この敵を置かない（仕様書 4-2）。
+## 次の面・新しいゲーム・確認用の面の切り替えでは空にして、すべての敵を置く。
+var _defeated_cells: Array[Vector2i] = []
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
@@ -93,8 +96,11 @@ func _debug_change_stage(step: int) -> void:
 	_start_stage(wrapi(_stage_number + step, 1, _stage_count + 1))
 
 
-## 面を最初から作り直し、開始表示を出す。
-func _start_stage(stage_number: int) -> void:
+## 面を最初から作り直し、開始表示を出す。keep_defeated が true（ミスのあとのやり直し）のときだけ、
+## ミスが決まる前に倒れた敵を置かない（仕様書 4-2）。残りの敵は、ステージファイルの最初の位置から始める。
+func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
+	if not keep_defeated:
+		_defeated_cells.clear()
 	_stage_number = stage_number
 	_stats.reached_stage = stage_number
 	# 確認用の面の切り替え（PageUp / PageDown）で ALL CLEAR から戻ったときに、見出しが残らないようにする。
@@ -113,6 +119,11 @@ func _start_stage(stage_number: int) -> void:
 		_finish_game(Phase.GAME_OVER, "STAGE %d ERROR" % stage_number)
 		_update_status()
 		return
+	# 曲は、倒れた敵も入れたステージファイルの敵で決める（面ごとに1曲。仕様書 11-1）。
+	# 外したあとの敵で決めると、いちばん新しい色を倒してからミスしたときに曲が変わってしまう。
+	_stage_bgm = Bgm.pick(data)
+	# 開始表示の台数と画面上部の「敵 N」も、外したあとの残りの数になる。
+	data.remove_enemies_at(_defeated_cells)
 
 	_world = World.new()
 	_world.name = "World"
@@ -122,7 +133,6 @@ func _start_stage(stage_number: int) -> void:
 	_world.enemy_destroyed.connect(_on_enemy_destroyed)
 	# 開始表示の間は、面の中身をまるごと止める。
 	_world.process_mode = Node.PROCESS_MODE_DISABLED
-	_stage_bgm = Bgm.pick(data)
 
 	_phase = Phase.INTRO
 	_show_message("STAGE %d" % stage_number, "")
@@ -149,7 +159,7 @@ func _on_phase_timer_timeout() -> void:
 			if _lives.is_empty():
 				_finish_game(Phase.GAME_OVER, ResultScreen.HEADING_GAME_OVER)
 			else:
-				_start_stage(_stage_number)
+				_start_stage(_stage_number, true)
 		Phase.GAME_OVER, Phase.ALL_CLEAR:
 			_show_result()
 
@@ -181,6 +191,9 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 func _on_player_destroyed() -> void:
 	if _phase != Phase.PLAYING:
 		return
+	# ミスが決まった時点までに倒れた敵だけを覚える。MISS 表示の間に倒れた敵は、やり直すと出てくる。
+	# そうしないと、この間に最後の1台が倒れたとき、敵が0台の面になってクリアできなくなるため。
+	_defeated_cells.append_array(_world.destroyed_enemy_cells)
 	_lives.lose_one()
 	_stats.misses += 1
 	_phase = Phase.MISSED
