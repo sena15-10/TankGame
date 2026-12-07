@@ -7,6 +7,7 @@ extends Node2D
 ## ・くじ: データの率（50%）だと、外れたぶんだけ1周が長くなる（平均 3.0 秒）
 ## ・距離: 画面の赤（弾が当たっても壊れない）が、的に詰め寄らず、6マスくらいの距離を保つ
 ## ・止まる: ふだんは動きながら撃ち、1周を始めるときのくじ（20%）に当たった1周だけ止まって撃つ
+##   （止まる1周の間も、味方の弾はよける。よけている間に動いたフレームは「動いた」と数えない）
 ## ・後退: 画面の赤が、ときどき（くじ 25%）的から離れるほうへ下がり、下がる間も撃つ
 ## 調べ終わったら、15面を本物の自機で遊べるようにする。
 
@@ -138,9 +139,11 @@ var _watch_frames: int = 0
 var _retreat_start_tiles: Array[float] = []
 var _retreat_max_gain: float = 0.0
 var _retreat_shots: int = 0
-## 画面の赤が、止まって撃つ1周の間に動いたフレーム数と、その1周のフレーム数。
+## 画面の赤が、止まって撃つ1周の間に動いたフレーム数（味方の弾をよけている間は数えない）と、
+## その1周のフレーム数と、そのうち弾をよけて動いたフレーム数。
 var _standing_frames: int = 0
 var _standing_moved_frames: int = 0
+var _standing_evade_frames: int = 0
 ## 画面の赤が、動きながら撃った弾の数と、止まって撃った弾の数。
 var _moving_shots: int = 0
 var _standing_shots: int = 0
@@ -230,7 +233,11 @@ func _physics_process(delta: float) -> void:
 				_keep_ok_frames[index] += 1
 		if red.is_standing():
 			_standing_frames += 1
-			if moved:
+			# 止まる1周の間も、味方の弾はよける（よけるのは止まるより先。ほかの色が、止まって狙う間に
+			# 弾をよけるのと同じ）。よけている間（状態 EVADE）に動いたフレームは、別に数える。
+			if moved and red.get_state_name() == "EVADE":
+				_standing_evade_frames += 1
+			elif moved:
 				_standing_moved_frames += 1
 		# 残りの弾数が減ったら、1発撃ったところ。
 		var shots: int = red.get_shots_left()
@@ -385,9 +392,10 @@ func _retreat_text() -> String:
 
 
 func _stop_text() -> String:
-	return "止まる1周 %d/%d = %.0f%%・動きながら %d 発・止まって %d 発・止まる間に動いた %d/%d" % [
+	return "止まる1周 %d/%d = %.0f%%・動きながら %d 発・止まって %d 発・止まる間に動いた %d/%d（弾をよけた %d）" % [
 			_probe_stops, _probe_bursts, float(_probe_stops) * 100.0 / float(maxi(_probe_bursts, 1)),
-			_moving_shots, _standing_shots, _standing_moved_frames, _standing_frames]
+			_moving_shots, _standing_shots, _standing_moved_frames, _standing_frames,
+			_standing_evade_frames]
 
 
 ## 撃った時刻の列を、1周ごと（休みで区切る）に分けて、[1周ごとの弾の数, 拍の長さ, 1周の長さ] の
@@ -458,7 +466,8 @@ func _finish_checks() -> void:
 				or float(_keep_ok_frames[index]) < float(_keep_frames[index]) * KEEP_MIN_RATIO:
 			keep_ok = false
 	_keep_check = Check.OK if keep_ok else Check.NG
-	# 止まる: くじの割合がデータどおりで、止まる1周の間は動かず、ふだんは動きながら撃っている。
+	# 止まる: くじの割合がデータどおりで、止まる1周の間は（弾をよけるとき以外は）動かず、
+	# ふだんは動きながら撃っている。
 	var stop_ratio: float = float(_probe_stops) / float(maxi(_probe_bursts, 1))
 	_stop_check = Check.OK if (stop_ratio >= STOP_MIN_RATIO and stop_ratio <= STOP_MAX_RATIO
 			and _standing_moved_frames == 0 and _moving_shots > _standing_shots) else Check.NG
