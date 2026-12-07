@@ -44,14 +44,26 @@ static func play(host: Node, stream: AudioStream,
 static func create_loop_player(host: Node, stream: AudioStream,
 		volume_db: float = -8.0) -> AudioStreamPlayer:
 	var player: AudioStreamPlayer = AudioStreamPlayer.new()
-	var wav: AudioStreamWAV = stream.duplicate() as AudioStreamWAV
-	if wav != null:
-		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		wav.loop_begin = 0
-		wav.loop_end = wav.data.size() / 2
-		player.stream = wav
-	else:
-		player.stream = stream
+	player.stream = make_looping(stream)
 	player.volume_db = volume_db
 	host.add_child(player)
 	return player
+
+
+## 音の最初から最後までを、すき間なくくり返す音を返す（WAV 以外はそのまま返す）。
+## 元の音は書きかえず、写しを作る（同じ音を1回だけ鳴らす所もあるため）。
+static func make_looping(stream: AudioStream) -> AudioStream:
+	var source: AudioStreamWAV = stream as AudioStreamWAV
+	if source == null:
+		return stream
+	var wav: AudioStreamWAV = source.duplicate() as AudioStreamWAV
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = frame_count(wav)
+	return wav
+
+
+## WAV の長さ（サンプル数）。圧縮した音（QOA）はデータの大きさがサンプル数と合わないので、
+## data.size() からは数えず、再生時間 × サンプリング周波数で数える。
+static func frame_count(wav: AudioStreamWAV) -> int:
+	return roundi(wav.get_length() * float(wav.mix_rate))
