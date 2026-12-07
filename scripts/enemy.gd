@@ -3,6 +3,7 @@ extends EnemyAim
 ## 敵の戦車。状態遷移で動く: 巡回・待機 → 照準 → 射撃。自機を見失うと巡回・待機に戻る。
 ## 飛んでくる弾が当たりそうなとき、回避率のくじに当たると「回避」に移ってよける。くじの率は、自機の弾なら
 ## stats.dodge_rate、敵の弾（自分の弾もふくむ）なら stats.enemy_bullet_dodge_rate（ふつうは必ずよける）。
+## 敵の弾をよける敵は、敵の弾がこれから通る道へ、自分から入らない（BulletPathAvoid）。
 ## 灰・茶・黄緑・水色などの違いは、stats（data/ の .tres）の数値だけで決まる。
 ## stats.use_ricochet_aim が true の敵は、壁での反射を計算して、壁の向こうの自機も狙う。
 ## stats.patrol_while_ricochet_aim も true の敵（茶・青・黄）は、狙っている間も止まらずに動き続け、
@@ -61,9 +62,13 @@ func _physics_process(delta: float) -> void:
 			_process_evade(delta)
 
 
-## Tank の move_tank に、「よけ終わった弾が通り過ぎるまでは、その弾の通り道へ入らない」を足す。
+## Tank の move_tank に、弾の通り道へ入らない動きを足す。よけ終わった弾は、通り過ぎるまで
+## （BulletDodge.limit_move）。敵の弾は、敵の弾をよける敵なら、いつでも（BulletPathAvoid）。
 func move_tank(direction: Vector2, delta: float) -> void:
-	super(_dodge.limit_move(self, direction), delta)
+	var limited: Vector2 = _dodge.limit_move(self, direction)
+	if stats.enemy_bullet_dodge_rate > 0.0 and stats.enemy_bullet_dodge_speed_scale > 0.0:
+		limited = BulletPathAvoid.limit(self, limited)
+	super(limited, delta)
 
 
 ## origin から direction へ length だけ飛ぶ敵の弾（速さ speed）を、よけきれるか（撃つ前の味方がたずねる）。
