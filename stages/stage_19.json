@@ -22,19 +22,19 @@
  "enemies": {
   "normal": [
    {
-    "type": "brown",
-    "x": 15,
-    "y": 1
+    "type": "black",
+    "x": 20,
+    "y": 3
    },
    {
-    "type": "brown",
-    "x": 15,
-    "y": 16
+    "type": "black",
+    "x": 20,
+    "y": 14
    },
    {
     "type": "black",
     "x": 22,
-    "y": 9
+    "y": 14
    }
   ]
  }

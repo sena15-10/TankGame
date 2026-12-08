@@ -23,33 +23,28 @@
   "normal": [
    {
     "type": "white",
-    "x": 19,
-    "y": 5
+    "x": 20,
+    "y": 4
+   },
+   {
+    "type": "lime",
+    "x": 15,
+    "y": 8
    },
    {
     "type": "white",
     "x": 17,
-    "y": 11
+    "y": 8
    },
    {
-    "type": "black",
-    "x": 21,
-    "y": 3
-   },
-   {
-    "type": "lime",
-    "x": 24,
-    "y": 12
-   },
-   {
-    "type": "red",
+    "type": "white",
     "x": 22,
-    "y": 9
+    "y": 8
    },
    {
-    "type": "red",
-    "x": 13,
-    "y": 2
+    "type": "white",
+    "x": 19,
+    "y": 15
    }
   ]
  }
