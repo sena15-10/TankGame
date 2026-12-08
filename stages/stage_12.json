@@ -23,13 +23,23 @@
   "normal": [
    {
     "type": "purple",
-    "x": 22,
+    "x": 17,
     "y": 2
    },
    {
     "type": "purple",
-    "x": 17,
+    "x": 22,
     "y": 2
+   },
+   {
+    "type": "gray",
+    "x": 23,
+    "y": 8
+   },
+   {
+    "type": "purple",
+    "x": 18,
+    "y": 15
    },
    {
     "type": "purple",
