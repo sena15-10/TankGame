@@ -8,6 +8,8 @@ extends Node2D
 ## ・距離: 画面の赤（弾が当たっても壊れない）が、的に詰め寄らず、6マスくらいの距離を保つ
 ## ・止まる: ふだんは動きながら撃ち、1周を始めるときのくじ（20%）に当たった1周だけ止まって撃つ
 ## ・後退: 画面の赤が、ときどき（くじ 25%）的から離れるほうへ下がり、下がる間も撃つ
+## ・壁ぎわ: 画面の外で、砲身の先が壁にかかる場所で必ず止まって撃つ赤（動かない）が、撃てない拍を
+##   飛ばして1周を終える（止まって撃つ1周が3秒より長く続かない。撃てるまで待つと、ずっと固まる）
 ## 調べ終わったら、15面を本物の自機で遊べるようにする。
 
 enum Check { WAITING, OK, NG }
@@ -78,6 +80,19 @@ const FAR_TARGET_OFFSET: Vector2 = Vector2(900.0, 0.0)
 const RHYTHM_PROBES: int = 1
 const LOTTERY_PROBES: int = 12
 const FAR_PROBES: int = 1
+## 壁ぎわの赤を置く場所（画面の外）と、的・壁の置き方。的は赤の左下（約153度）。壁は赤の左下にあり、
+## 上のふちが赤の中心より 14px 下なので、的を向くと砲身の先の円（弾の半径）が壁にかかるが、中心から
+## 砲身の先までの線は壁に届かない。当たる線さがしは、はじめから重なっている壁を無視するので
+## 「当たる線あり」と読むのに、撃とうとすると砲身の先が壁の中で撃てない（固まる不具合が起きた形）。
+const WALL_RED_ORIGIN: Vector2 = Vector2(2400.0, 3000.0)
+const WALL_TARGET_OFFSET: Vector2 = Vector2(-320.0, 160.0)
+const WALL_CENTER_OFFSET: Vector2 = Vector2(-48.0, 46.0)
+const WALL_SIZE: Vector2 = Vector2(64.0, 64.0)
+## 壁ぎわ: 止まって撃つ1周がこの秒数より長く続いたら NG（撃てない拍を飛ばせば、4拍ぶんに最初に
+## 砲台を回す時間を足しても、3秒にはならない）。止まって撃つ1周を始めた回数がこれより少なくても NG
+## （1周目のまま固まっているか、場面がくずれて当たる線が見つからない）。
+const WALL_STAND_MAX_SECONDS: float = 3.0
+const WALL_MIN_STANDS: int = 2
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 62.0
 const TEXT_MARGIN: float = 8.0
@@ -153,12 +168,18 @@ var _probes: Array[EnemyBerserker] = []
 ## リズムを測る赤ごとの、弾を撃った時刻（秒）。
 var _shot_times: Array[PackedFloat32Array] = []
 var _max_live_bullets: int = 0
+## 壁ぎわの赤と、止まって撃つ1周がいま続いている時間・いちばん長く続いた時間・始めた回数。
+var _wall_red: EnemyBerserker = null
+var _wall_stand_time: float = 0.0
+var _wall_stand_max: float = 0.0
+var _wall_stands: int = 0
 var _spec_check: Check = Check.WAITING
 var _rhythm_check: Check = Check.WAITING
 var _lottery_check: Check = Check.WAITING
 var _keep_check: Check = Check.WAITING
 var _stop_check: Check = Check.WAITING
 var _retreat_check: Check = Check.WAITING
+var _wall_check: Check = Check.WAITING
 var _rhythm_text: String = "-"
 var _lottery_text: String = "-"
 
@@ -180,6 +201,7 @@ func _ready() -> void:
 	add_child(_probe_root)
 	get_tree().node_added.connect(_on_node_added)
 	_start_probes()
+	_start_wall_probe()
 	_start_check()
 
 
@@ -192,10 +214,12 @@ func _process(_delta: float) -> void:
 		head = "STAGE %d  自機 %s  残りの敵 %d" % [_stage_number,
 				"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left]
 	_label.text = ("%s ・ [1] 15面 ・ [2] 16面 ・ [3] 18面 ・ [R] やり直し\n"
-			+ "性能 %s リズム %s（%s） くじ %s（%s） 距離 %s（%s） 止まる %s（%s） 後退 %s（%s）") % [
+			+ "性能 %s リズム %s（%s） くじ %s（%s） 距離 %s（%s） 止まる %s（%s） 後退 %s（%s）"
+			+ " 壁ぎわ %s（%s）") % [
 			head, CHECK_BBCODE[_spec_check], CHECK_BBCODE[_rhythm_check], _rhythm_text,
 			CHECK_BBCODE[_lottery_check], _lottery_text, CHECK_BBCODE[_keep_check], _keep_text(),
-			CHECK_BBCODE[_stop_check], _stop_text(), CHECK_BBCODE[_retreat_check], _retreat_text()]
+			CHECK_BBCODE[_stop_check], _stop_text(), CHECK_BBCODE[_retreat_check], _retreat_text(),
+			CHECK_BBCODE[_wall_check], _wall_text()]
 
 
 func _physics_process(delta: float) -> void:
@@ -214,6 +238,7 @@ func _physics_process(delta: float) -> void:
 			if probe.is_standing():
 				_probe_stops += 1
 		_probe_last_shots[index] = shots
+	_watch_wall_red(delta)
 	for index: int in _reds.size():
 		var red: EnemyBerserker = _reds[index]
 		var tiles: float = red.global_position.distance_to(_dummy.global_position) \
@@ -313,6 +338,38 @@ func _start_probes() -> void:
 		_probe_last_shots.append(0)
 
 
+## 画面の外に、壁と、的と、壁ぎわの赤（動かない・くじはいつも当たり・いつも止まって撃つ）を置く。
+## 画面の外のほかの赤（_probes）とは別に数える（止まる割合やリズムの測定をくずさないため）。
+func _start_wall_probe() -> void:
+	var holder: Node2D = Node2D.new()
+	_probe_root.add_child(holder)
+	var wall: StaticBody2D = StaticBody2D.new()
+	wall.collision_layer = Constants.LAYER_WALL
+	wall.collision_mask = 0
+	var shape: CollisionShape2D = CollisionShape2D.new()
+	var rect: RectangleShape2D = RectangleShape2D.new()
+	rect.size = WALL_SIZE
+	shape.shape = rect
+	shape.position = WALL_RED_ORIGIN + WALL_CENTER_OFFSET
+	wall.add_child(shape)
+	holder.add_child(wall)
+	var dummy: DummyTarget = _make_dummy()
+	dummy.position = WALL_RED_ORIGIN + WALL_TARGET_OFFSET
+	holder.add_child(dummy)
+	var node: Node = TANK_SCENE.instantiate()
+	node.set_script(StillRed)
+	_wall_red = node as EnemyBerserker
+	var stats: TankStats = RED_STATS.duplicate() as TankStats
+	# 見張りで砲台が的から離れると、狙い始めが遅れて測りにくいので、見張らせない。
+	stats.watch_turn_speed_deg = 0.0
+	stats.aim_fire_rate = 1.0
+	stats.rhythm_stop_chance = 1.0
+	_wall_red.stats = stats
+	_wall_red.position = WALL_RED_ORIGIN
+	_wall_red.target = dummy
+	holder.add_child(_wall_red)
+
+
 ## 戦車の見た目と当たり判定はそのまま使い、スクリプトだけ「壊れない的」に差しかえる。
 func _make_dummy() -> DummyTarget:
 	var node: Node = TANK_SCENE.instantiate()
@@ -376,6 +433,23 @@ func _watch_retreat(red: EnemyBerserker, index: int, tiles: float) -> void:
 	if _retreat_start_tiles[index] < 0.0:
 		_retreat_start_tiles[index] = tiles
 	_retreat_max_gain = maxf(_retreat_max_gain, tiles - _retreat_start_tiles[index])
+
+
+## 壁ぎわの赤が、止まって撃つ1周をどれだけ続けているかを数える（始めた回数と、いちばん長い時間）。
+func _watch_wall_red(delta: float) -> void:
+	if not is_instance_valid(_wall_red):
+		return
+	if not _wall_red.is_standing():
+		_wall_stand_time = 0.0
+		return
+	if is_zero_approx(_wall_stand_time):
+		_wall_stands += 1
+	_wall_stand_time += delta
+	_wall_stand_max = maxf(_wall_stand_max, _wall_stand_time)
+
+
+func _wall_text() -> String:
+	return "止まる1周 %d 回・最長 %.2f 秒" % [_wall_stands, _wall_stand_max]
 
 
 func _retreat_text() -> String:
@@ -465,10 +539,15 @@ func _finish_checks() -> void:
 	# 後退: ときどき的から離れるほうへ下がり、下がる間も撃つ。
 	_retreat_check = Check.OK if (_retreat_max_gain >= RETREAT_MIN_GAIN_TILES
 			and _retreat_shots > 0) else Check.NG
-	print("赤の確認: 性能 %s（%s） / リズム %s（%s） / くじ %s（%s） / 距離 %s（%s） / 止まる %s（%s） / 後退 %s（%s）" % [
+	# 壁ぎわ: 砲身の先が壁にかかって撃てない拍を飛ばして、止まって撃つ1周を終えられる（固まらない）。
+	_wall_check = Check.OK if (_wall_stands >= WALL_MIN_STANDS
+			and _wall_stand_max <= WALL_STAND_MAX_SECONDS) else Check.NG
+	print(("赤の確認: 性能 %s（%s） / リズム %s（%s） / くじ %s（%s） / 距離 %s（%s） / 止まる %s（%s）"
+			+ " / 後退 %s（%s） / 壁ぎわ %s（%s）") % [
 			CHECK_PLAIN[_spec_check], _spec_text(), CHECK_PLAIN[_rhythm_check], _rhythm_text,
 			CHECK_PLAIN[_lottery_check], _lottery_text, CHECK_PLAIN[_keep_check], _keep_text(),
-			CHECK_PLAIN[_stop_check], _stop_text(), CHECK_PLAIN[_retreat_check], _retreat_text()])
+			CHECK_PLAIN[_stop_check], _stop_text(), CHECK_PLAIN[_retreat_check], _retreat_text(),
+			CHECK_PLAIN[_wall_check], _wall_text()])
 	for child: Node in _probe_root.get_children():
 		child.queue_free()
 	_probes.clear()
