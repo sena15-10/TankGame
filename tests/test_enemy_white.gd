@@ -1,8 +1,8 @@
 extends Node2D
 ## 白（ゴースト）の確認用。[1] 20面、R キーで同じ面をやり直す。
 ## 始まると、まず 30 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 自機の 0.9 倍で動く・同時に2発まで・撃つ間隔は 0.5 秒・弾は 4.8 マス/秒・
-##   地雷は1台につき2個まで
+## ・性能: 自機の 0.9 倍で動く・同時に2発まで・撃つ間隔は 0.2 秒・弾は 4.8 マス/秒・
+##   地雷は1台につき2個まで・ねらい撃ち率（ふつう）は 85%
 ## ・透明化: 画面の外で、始まって 3 秒たつと消える。1発目を撃っても消えたままで、
 ##   2発目（撃ち切った1発）を撃った瞬間に姿が出て、0.5 秒見えてからまた消える
 ## ・攻め守り: 画面の白（弾が当たっても壊れない）が、前進と後退を半々くらいでくり返し、
@@ -61,8 +61,11 @@ const EXPECTED_MAX_BULLETS: int = 2
 const EXPECTED_BULLET_TILES: float = 4.8
 const BULLET_TOLERANCE_TILES: float = 0.05
 const EXPECTED_MAX_MINES: int = 2
-## 仕様書の値: 1発撃ってから次を撃てるまで 0.5 秒（赤の1拍と同じ）。この幅（秒）以内なら合っているとみなす。
-const EXPECTED_FIRE_INTERVAL: float = 0.5
+## ねらい撃ち率（ふつうの難易度の値）。白を強くする調整で、仕様書の 70% から 85% に上げた。
+const EXPECTED_AIM_FIRE_RATE: float = 0.85
+## 1発撃ってから次を撃てるまでの秒数。白を強くする調整で、仕様書の 0.5 秒（赤の1拍と同じ）から 0.2 秒に縮めた。
+## この幅（秒）以内なら合っているとみなす。
+const EXPECTED_FIRE_INTERVAL: float = 0.2
 const FIRE_INTERVAL_TOLERANCE: float = 0.04
 ## 透明化: 始まってから消えきるまでの秒数（3 秒 + 薄くなる 0.3 秒）と、撃ってから「はっきり見えている」
 ## 秒数（0.5 秒）、消えきるまでの秒数（0.5 + 0.3 秒）。それぞれ、この幅（秒）以内なら合っているとみなす。
@@ -662,7 +665,8 @@ func _finish_checks() -> void:
 			and absf(_shot_gap - EXPECTED_FIRE_INTERVAL) <= FIRE_INTERVAL_TOLERANCE
 			and absf(_bullet_tiles - EXPECTED_BULLET_TILES) <= BULLET_TOLERANCE_TILES
 			and _max_mines >= 1 and _max_mines <= EXPECTED_MAX_MINES
-			and WHITE_STATS.max_mines == EXPECTED_MAX_MINES) else Check.NG
+			and WHITE_STATS.max_mines == EXPECTED_MAX_MINES
+			and is_equal_approx(WHITE_STATS.aim_fire_rate, EXPECTED_AIM_FIRE_RATE)) else Check.NG
 	_ghost_check = Check.OK if (absf(_hide_seconds - EXPECTED_HIDE_SECONDS) <= GHOST_TOLERANCE_SECONDS
 			and _first_shots > 0 and _first_ok_shots == _first_shots
 			and _reveal_shots > 0 and _reveal_ok_shots == _reveal_shots) else Check.NG
