@@ -45,6 +45,8 @@ func _ready() -> void:
 		_turret_sprite.texture = stats.turret_texture
 	_body_sprite.modulate = stats.body_color
 	_turret_sprite.modulate = stats.body_color
+	# 影と明るい縁取り（仕様書 11-4）。画像を決めたあとに置き、同じ画像の写しを使う。
+	TankDecoration.attach(self, _body, _body_sprite, _turret, _turret_sprite)
 	if stats.move_speed > 0.0:
 		_move_sfx = Sfx.create_loop_player(self, Sfx.TANK_MOVE, stats.move_sound_volume_db)
 
