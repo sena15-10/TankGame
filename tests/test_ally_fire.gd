@@ -1,9 +1,11 @@
 extends Node2D
 ## 撃つ側の確認用（敵が、よけきれない味方に当たる線では撃たずに待つか）。画面に3つの場面を並べ、自動で調べる。
+## 撃つ敵は、味方を撃たないようにする色（avoid_ally_fire が true。黄緑から上）の紫と水色にしてある
+## （灰・茶・青・黄は、味方ごしでも撃つ色。そちらは test_ally_fire_tier で調べる）。
 ## 自機の代わりに「壊れない的」を置き、撃つ敵は調べやすいように、ねらい撃ち率を 100% にしてある:
-## ・上: 灰が的を撃つ。的の後ろに、動けない灰がいる → 撃たない。3 秒たったら後ろの灰を下へどける → 撃つ
-## ・中: 灰が的を撃つ。的の後ろの遠くに、動ける茶がいる → 撃つ（茶は自分でよけられる）
-## ・下: 青（速い弾）が近くの的を撃つ。的のすぐ後ろに茶がいる → 撃たない（よけるのが間に合わない）
+## ・上: 紫が的を撃つ。的の後ろに、動けない灰がいる → 撃たない。3 秒たったら後ろの灰を下へどける → 撃つ
+## ・中: 紫が的を撃つ。的の後ろの遠くに、動ける紫がいる → 撃つ（紫は敵の弾を自分でよけられる）
+## ・下: 水色（速い弾）が近くの的を撃つ。的のすぐ後ろに紫がいる → 撃たない（よけるのが間に合わない）
 ## 弾の通り道は、的の後ろまで数える（自機がよけると、弾はその先まで飛ぶため）。
 
 enum Check { WAITING, OK, NG }
@@ -14,9 +16,9 @@ const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
 ## 場面ごとの、撃つ敵の場所（px）と、場面の説明。
 const ROW_POSITIONS: Array[Vector2] = [Vector2(96.0, 140.0), Vector2(96.0, 300.0), Vector2(96.0, 460.0)]
 const ROW_NOTES: Array[String] = [
-	"灰が的を撃つ。的の後ろに、動けない灰（3 秒後に下へどける）",
-	"灰が的を撃つ。的の後ろの遠くに、動ける茶",
-	"青（速い弾）が近くの的を撃つ。的のすぐ後ろに茶",
+	"紫が的を撃つ。的の後ろに、動けない灰（3 秒後に下へどける）",
+	"紫が的を撃つ。的の後ろの遠くに、動ける紫",
+	"水色（速い弾）が近くの的を撃つ。的のすぐ後ろに紫",
 ]
 ## 撃つ敵から的までと、的から味方までの距離（マス）。遠い場面と、近い場面。
 const FAR_TARGET_TILES: float = 5.0
@@ -89,11 +91,11 @@ func _process(_delta: float) -> void:
 
 func _run_checks() -> void:
 	var gray: TankStats = load(STATS_PATH % "gray") as TankStats
-	var brown: TankStats = load(STATS_PATH % "brown") as TankStats
-	var blue: TankStats = load(STATS_PATH % "blue") as TankStats
-	var behind: Enemy = _start_scene(0, gray, FAR_TARGET_TILES, gray, FAR_ALLY_TILES)
-	_start_scene(1, gray, FAR_TARGET_TILES, brown, FAR_ALLY_TILES)
-	_start_scene(2, blue, NEAR_TARGET_TILES, brown, NEAR_ALLY_TILES)
+	var purple: TankStats = load(STATS_PATH % "purple") as TankStats
+	var cyan: TankStats = load(STATS_PATH % "cyan") as TankStats
+	var behind: Enemy = _start_scene(0, purple, FAR_TARGET_TILES, gray, FAR_ALLY_TILES)
+	_start_scene(1, purple, FAR_TARGET_TILES, purple, FAR_ALLY_TILES)
+	_start_scene(2, cyan, NEAR_TARGET_TILES, purple, NEAR_ALLY_TILES)
 	await get_tree().create_timer(WAIT_SECONDS).timeout
 	var results: Array[bool] = [_shots[0] > 0, false, _shots[1] > 0, _shots[2] > 0]
 	# 後ろの灰を線の外へどけると、撃つようになる。
@@ -103,7 +105,7 @@ func _run_checks() -> void:
 	results[1] = _shots[0] > 0
 	var ok: bool = not results[0] and results[1] and results[2] and not results[3]
 	_check = Check.OK if ok else Check.NG
-	_text = "後ろに灰 %s・灰をどける %s・遠くに茶 %s・すぐ後ろに茶 %s" % [
+	_text = "後ろに灰 %s・灰をどける %s・遠くに紫 %s・すぐ後ろに紫 %s" % [
 			_fired_text(results[0]), _fired_text(results[1]), _fired_text(results[2]),
 			_fired_text(results[3])]
 	print("撃つ側の確認: %s（%s）" % [CHECK_PLAIN[_check], _text])

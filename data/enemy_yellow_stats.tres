@@ -21,3 +21,5 @@ watch_turn_speed_deg = 60.0
 watch_sweep_deg = 60.0
 aim_fire_rate = 0.4
 dodge_rate = 0.1
+enemy_bullet_dodge_rate = 0.0
+avoid_ally_fire = false
