@@ -30,6 +30,10 @@ const ENEMY_SCENES: Dictionary[String, PackedScene] = {
 
 var player: Player = null
 var enemies_left: int = 0
+## 撃破された敵の開始マス（撃破された順）。ミスのあと同じ面をやり直すときに、倒れた敵を置かないよう
+## game.gd が読む（仕様書 4-2）。開始マスで見分けられるのは、ローダーが開始マスの重なりをエラーに
+## していて、面の中で1台に決まるから。
+var destroyed_enemy_cells: Array[Vector2i] = []
 ## この面の道探し（敵が自機へ近づく道に使う）。
 var nav: NavGrid = NavGrid.new()
 
@@ -127,9 +131,10 @@ func remove_bullets_and_mines() -> void:
 
 
 ## 敵（本物でも仮の敵でも）を cell に置き、全滅の数に入れる。
+## 撃破されたときにどの敵か分かるよう、開始マスをシグナルのつなぎに添えておく。
 func _add_enemy(enemy: Tank, cell: Vector2i) -> void:
 	enemy.position = StageData.cell_to_position(cell)
-	enemy.destroyed.connect(_on_enemy_destroyed)
+	enemy.destroyed.connect(_on_enemy_destroyed.bind(cell))
 	add_child(enemy)
 	enemies_left += 1
 
@@ -138,6 +143,8 @@ func _on_player_destroyed(_tank: Tank) -> void:
 	player_destroyed.emit()
 
 
-func _on_enemy_destroyed(_tank: Tank) -> void:
+func _on_enemy_destroyed(_tank: Tank, cell: Vector2i) -> void:
+	# 先に記録してから知らせる（受け取った game.gd が、その場で正しい記録を読めるように）。
+	destroyed_enemy_cells.append(cell)
 	enemies_left -= 1
 	enemy_destroyed.emit(enemies_left)
