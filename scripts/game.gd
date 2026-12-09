@@ -26,6 +26,8 @@ const MISS_TEXT: String = "MISS"
 const BONUS_LIFE_TEXT: String = "残機 +1"
 ## 難易度ごとの、ねらい撃ち率の倍率（仕様書 4-5）。
 const DIFFICULTY_DATA: Difficulty = preload("res://data/difficulty.tres")
+## 確認用の無敵が入っているときに、画面上部の表示の後ろに足す。ふつうに遊んでいると思いこまないように出す。
+const INVINCIBLE_STATUS_TEXT: String = "    無敵（F2）"
 
 ## セーブのファイル。確認用シーンでは、本物の記録を書きかえないよう別のファイルにする。
 var save_path: String = SaveData.DEFAULT_PATH
@@ -46,6 +48,8 @@ var _stats: GameStats = GameStats.new()
 ## ミスが決まる前に倒れた敵の開始マス。ミスのあと同じ面をやり直すときだけ、この敵を置かない（仕様書 4-2）。
 ## 次の面・新しいゲーム・確認用の面の切り替えでは空にして、すべての敵を置く。
 var _defeated_cells: Array[Vector2i] = []
+## 確認用の無敵（F2 キーで入れる・切る）。面を作り直すと自機も作り直されるので、ここで覚えておいて引きつぐ。
+var _invincible: bool = false
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
@@ -82,6 +86,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_debug_change_stage(1)
 		KEY_PAGEUP:
 			_debug_change_stage(-1)
+		KEY_F2:
+			_debug_toggle_invincible()
 
 
 func _process(delta: float) -> void:
@@ -142,6 +148,22 @@ func _debug_change_stage(step: int) -> void:
 	_start_stage(wrapi(_stage_number + step, 1, _stage_count + 1))
 
 
+## 確認用: エディタから実行したときだけ、自機の無敵を入れる・切る（倒れずに面の最後まで確かめるため）。
+## 書き出したゲームでは何もしないので、仕様書 4-2 の一撃ルールは変わらない。
+func _debug_toggle_invincible() -> void:
+	if not OS.has_feature("editor"):
+		return
+	_invincible = not _invincible
+	_apply_invincible()
+	_update_status()
+
+
+## いまの自機に、無敵の入・切を伝える。面を作り直したときも呼んで、新しい自機に引きつぐ。
+func _apply_invincible() -> void:
+	if _world != null and is_instance_valid(_world.player):
+		_world.player.invincible = _invincible
+
+
 ## 面を最初から作り直し、開始表示を出す。keep_defeated が true（ミスのあとのやり直し）のときだけ、
 ## ミスが決まる前に倒れた敵を置かない（仕様書 4-2）。残りの敵は、ステージファイルの最初の位置から始める。
 func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
@@ -175,6 +197,7 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_world.name = "World"
 	add_child(_world)
 	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty))
+	_apply_invincible()
 	_world.player_destroyed.connect(_on_player_destroyed)
 	_world.enemy_destroyed.connect(_on_enemy_destroyed)
 	# 開始表示の間は、面の中身をまるごと止める。
@@ -323,3 +346,5 @@ func _update_status() -> void:
 		mines_available = _world.player.get_mines_available()
 	_status_label.text = "STAGE %d    残機 %d    敵 %d    地雷 %d" % [
 			_stage_number, _lives.count, enemies_left, mines_available]
+	if _invincible:
+		_status_label.text += INVINCIBLE_STATUS_TEXT
