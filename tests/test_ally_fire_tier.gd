@@ -1,7 +1,7 @@
 extends Node2D
 ## 同士討ちの色分けの確認用。灰・茶・青・黄は、これまでどおり味方ごしでも撃ち、敵の弾もよけない
-## （同士討ちが起きる色）。黄緑から上の色は、よけきれない味方に当たる線では撃たずに待つ
-## （TankStats.avoid_ally_fire・enemy_bullet_dodge_rate）。自動で調べ、結果を画面の上と出力に出す。
+## （同士討ちが起きる色）。黄緑から上の色は、よけきれない味方に当たる線では撃たない
+## （TankStats.avoid_ally_fire・enemy_bullet_dodge_rate。線の選び方は test_ally_line_choice で調べる）。自動で調べ、結果を画面の上と出力に出す。
 ## 自機の代わりに「壊れない的」を置き、撃つ敵は調べやすいように、ねらい撃ち率を 100% にしてある:
 ## ・1段目: avoid_ally_fire を false にした灰。的の後ろに動けない灰 → 撃つ（しくみ）
 ## ・2段目: avoid_ally_fire を true にした灰。同じ場面 → 撃たない（しくみ）
