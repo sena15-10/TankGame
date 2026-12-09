@@ -1,0 +1,66 @@
+{
+ "stage": 37,
+ "terrain": "T4",
+ "player_starts": [
+  [
+   2,
+   8
+  ],
+  [
+   2,
+   5
+  ],
+  [
+   2,
+   11
+  ],
+  [
+   2,
+   2
+  ]
+ ],
+ "enemies": {
+  "normal": [
+   {
+    "type": "white",
+    "x": 21,
+    "y": 1
+   },
+   {
+    "type": "purple",
+    "x": 23,
+    "y": 2
+   },
+   {
+    "type": "lime",
+    "x": 24,
+    "y": 7
+   },
+   {
+    "type": "black",
+    "x": 22,
+    "y": 8
+   },
+   {
+    "type": "black",
+    "x": 22,
+    "y": 10
+   },
+   {
+    "type": "lime",
+    "x": 24,
+    "y": 11
+   },
+   {
+    "type": "purple",
+    "x": 23,
+    "y": 15
+   },
+   {
+    "type": "white",
+    "x": 21,
+    "y": 16
+   }
+  ]
+ }
+}
