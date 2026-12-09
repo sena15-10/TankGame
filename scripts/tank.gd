@@ -128,6 +128,13 @@ func take_hit() -> void:
 	queue_free()
 
 
+## origin から direction（長さ1）へ length だけ飛ぶ弾（速さ speed）を、よけきれるか。
+## 味方の敵が、撃つ前にたずねる（FireLineGuard.is_helpless_ally_near_path）。
+## 土台の Tank はよけないので false（敵は Enemy で、自分のよけ方にあわせて答えなおす）。
+func can_dodge_bullet_line(_origin: Vector2, _direction: Vector2, _length: float, _speed: float) -> bool:
+	return false
+
+
 ## 射撃の間隔を数える。毎フレーム（_physics_process から）呼ぶ。
 func update_fire_cooldown(delta: float) -> void:
 	_fire_cooldown = maxf(_fire_cooldown - delta, 0.0)
@@ -160,6 +167,8 @@ func try_fire() -> bool:
 		return false
 	var bullet: Bullet = BULLET_SCENE.instantiate() as Bullet
 	bullet.setup(_muzzle.global_position, shoot_dir, stats.max_bounces, stats.bullet_speed)
+	# 敵の撃った弾かを覚えさせる（敵は、敵の弾を自機の弾とは別の率でよけるため）。
+	bullet.from_enemy = (collision_layer & Constants.LAYER_ENEMY) != 0
 	bullet.tree_exited.connect(_on_bullet_removed)
 	get_parent().add_child(bullet)
 	Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)

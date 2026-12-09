@@ -1,7 +1,8 @@
 class_name EnemyAim
 extends EnemyPatrol
 ## 敵の戦車の土台（狙いの部分）。0.25 秒ごとに、跳ね返りも含めて自機に当たる線を探し、
-## 「ねらい撃ち率」のくじを引く。撃つ直前の確かめもここにある。弾の道のりの計算は RicochetTracer。
+## 「ねらい撃ち率」のくじを引く。撃つ直前の確かめ（当たるか・よけきれない味方に当たらないか）もここにある。
+## 弾の道のりの計算は RicochetTracer。
 ## 敵のスクリプトは、長くなりすぎないように、土台から順に4つに分けてある:
 ## Tank → EnemyPath（道をたどる・下がる）→ EnemyPatrol（その場のまわりの巡回）
 ## → EnemyAim（当たる線さがし・ねらい撃ち率）→ Enemy（状態の切りかえ・回避）。
@@ -122,6 +123,22 @@ func _recalculate_ricochet_aim() -> void:
 				_has_ricochet_aim = true
 				_ricochet_aim_angle = angle_rad
 				return
+
+
+## 撃つ直前に、弾の通り道（壁で跳ね返って消える所まで。自機の後ろも数える）のそばに、よけきれない味方
+## （動けない敵や、近すぎてよけるのが間に合わない敵）がいないかを調べ、いれば撃たない
+## （FireLineGuard.is_helpless_ally_near_path）。動ける味方は自分でよけるので数えない。
+## 狙いはそのままにして、線が空くのを待つ。それ以外は Tank と同じ。
+func try_fire() -> bool:
+	if not can_fire():
+		return false
+	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
+	var path: PackedVector2Array = FireLineGuard.get_bullet_path(self, _tracer,
+			get_world_2d().direct_space_state, _turret.global_rotation, muzzle_distance,
+			stats.max_bounces)
+	if FireLineGuard.is_helpless_ally_near_path(self, path, muzzle_distance, stats.bullet_speed):
+		return false
+	return super()
 
 
 ## いまの砲台の向き（わざとずらした分は除く）に撃つと、弾が自機に当たるか（弾の太さで調べる）。
