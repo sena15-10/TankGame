@@ -2,8 +2,8 @@ class_name FireLineGuard
 extends RefCounted
 ## 撃つ前に、弾の通り道のそばに、味方や、爆発すると巻きこまれる地雷がないかを調べる
 ## （白の EnemyGhost と、橙の EnemyShotgun が使う）。
-## よけきれない味方がいるかどうか（is_helpless_ally_near_path）は、どの色の敵も撃つ直前に調べる
-## （EnemyAim.try_fire）。
+## よけきれない味方がいるかどうか（is_helpless_ally_near_path）は、味方を撃たないようにする色
+## （TankStats.avoid_ally_fire。灰・茶・青・黄のほか）が撃つ直前に調べる（EnemyAim.try_fire）。
 ## 通り道は、戦車の中心から砲口を通り、壁で跳ね返りながら、最後に壁に当たって消える所までの折れ線。
 ## 自機に当たって止まる所より先も数える（自機がよけると、弾はその先まで飛ぶため）。
 

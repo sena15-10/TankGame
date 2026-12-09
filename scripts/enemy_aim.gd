@@ -129,15 +129,17 @@ func _recalculate_ricochet_aim() -> void:
 ## （動けない敵や、近すぎてよけるのが間に合わない敵）がいないかを調べ、いれば撃たない
 ## （FireLineGuard.is_helpless_ally_near_path）。動ける味方は自分でよけるので数えない。
 ## 狙いはそのままにして、線が空くのを待つ。それ以外は Tank と同じ。
+## 調べるのは、味方を撃たないようにする色（stats.avoid_ally_fire）だけ。灰・茶・青・黄は調べずに撃つ。
 func try_fire() -> bool:
 	if not can_fire():
 		return false
-	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
-	var path: PackedVector2Array = FireLineGuard.get_bullet_path(self, _tracer,
-			get_world_2d().direct_space_state, _turret.global_rotation, muzzle_distance,
-			stats.max_bounces)
-	if FireLineGuard.is_helpless_ally_near_path(self, path, muzzle_distance, stats.bullet_speed):
-		return false
+	if stats.avoid_ally_fire:
+		var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
+		var path: PackedVector2Array = FireLineGuard.get_bullet_path(self, _tracer,
+				get_world_2d().direct_space_state, _turret.global_rotation, muzzle_distance,
+				stats.max_bounces)
+		if FireLineGuard.is_helpless_ally_near_path(self, path, muzzle_distance, stats.bullet_speed):
+			return false
 	return super()
 
 

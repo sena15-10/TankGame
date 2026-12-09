@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/test_ally_fire_tier.gd" id="1"]
+
+[node name="TestAllyFireTier" type="Node2D"]
+script = ExtResource("1")
