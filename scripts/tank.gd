@@ -169,6 +169,8 @@ func try_fire() -> bool:
 	bullet.setup(_muzzle.global_position, shoot_dir, stats.max_bounces, stats.bullet_speed)
 	# 敵の撃った弾かを覚えさせる（敵は、敵の弾を自機の弾とは別の率でよけるため）。
 	bullet.from_enemy = (collision_layer & Constants.LAYER_ENEMY) != 0
+	# 黄緑から上の色の弾かも覚えさせる（茶・青・黄は、その弾の通り道にだけ入らないため）。
+	BulletPathAvoid.mark_shot(bullet, stats)
 	bullet.tree_exited.connect(_on_bullet_removed)
 	get_parent().add_child(bullet)
 	Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
