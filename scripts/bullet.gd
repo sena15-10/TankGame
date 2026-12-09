@@ -44,6 +44,9 @@ const FLAME_BULGE_POSITION: float = 0.35
 const FLAME_BULGE_WIDTH: float = 1.2
 
 var direction: Vector2 = Vector2.RIGHT
+## 敵が撃った弾か（自機の弾なら false）。敵は、敵の弾（自分の弾もふくむ）を、自機の弾とは別の率でよける
+## （TankStats.enemy_bullet_dodge_rate）。撃った戦車が、ツリーに入れる前に設定する。
+var from_enemy: bool = false
 var _speed: float = SPEED
 var _bounces_left: int = MAX_BOUNCES
 var _flame_time: float = 0.0
