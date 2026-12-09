@@ -1,12 +1,11 @@
 class_name Stage
 extends Node2D
-## 床・木の壁・穴を図形で描き、木の壁と穴の当たり判定を作る。
+## 床（FloorPainter の板模様）・木の壁・穴を図形で描き、木の壁と穴の当たり判定を作る。
 ## 穴は戦車だけが止まり、弾は通り抜ける（穴だけ別のレイヤーにしてある）。
 ## 赤い壁は1マスずつ壊れるので、World が BreakableWall として別に置く。
 ## ただし見た目は、木の壁とつなげて立体に見せるため、赤い壁もここでまとめて描く（WallPainter）。
 ## 赤い壁が壊れたら、そのマスを描くのをやめて、まわりの壁の横の面や影を描き直す。
 
-const FLOOR_COLOR: Color = Color(0.80, 0.72, 0.56)
 const GRID_COLOR: Color = Color(0.0, 0.0, 0.0, 0.06)
 ## 穴は、床の上の暗い丸（●）で「くぼみ」に見せる。1マスに1つ描く。
 const HOLE_COLOR: Color = Color(0.10, 0.09, 0.08)
@@ -21,6 +20,8 @@ var _hole_cells: Array[Vector2i] = []
 var _breakable_cells: Array[Vector2i] = []
 ## 木の壁と赤い壁を合わせた「壁があるマス」。となりに壁があるかを調べるのに使う。
 var _solid_cells: Dictionary[Vector2i, bool] = {}
+## 床の板模様。面ごとに1回だけ作り、描き直しでは同じ模様を使う。
+var _floor: FloorPainter = FloorPainter.new()
 
 
 func _enter_tree() -> void:
@@ -40,6 +41,8 @@ func build(data: StageData) -> void:
 	_wall_cells = data.wall_cells.duplicate()
 	_hole_cells = data.hole_cells.duplicate()
 	_breakable_cells = data.breakable_cells.duplicate()
+	# 面の番号を種にして、同じ面ならいつも同じ床の模様にする。
+	_floor = FloorPainter.new(data.stage_number)
 	_update_solid_cells()
 	_rebuild_body($Walls as StaticBody2D, Constants.LAYER_WALL, _wall_cells)
 	# 弾のマスクには穴のレイヤーを入れていないので、弾は穴の上を通り抜ける。
@@ -105,7 +108,7 @@ static func merge_wall_cells(cells: Array[Vector2i]) -> Array[Rect2i]:
 func _draw() -> void:
 	var tile: float = float(Constants.TILE_SIZE)
 	var stage_size: Vector2 = Vector2(Constants.STAGE_COLS, Constants.STAGE_ROWS) * tile
-	draw_rect(Rect2(Vector2.ZERO, stage_size), FLOOR_COLOR)
+	_floor.draw(self)
 	for col: int in range(1, Constants.STAGE_COLS):
 		draw_line(Vector2(col * tile, 0.0), Vector2(col * tile, stage_size.y), GRID_COLOR)
 	for row: int in range(1, Constants.STAGE_ROWS):
