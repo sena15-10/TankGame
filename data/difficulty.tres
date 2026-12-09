@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="Difficulty" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/difficulty.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+easy_aim_fire_rate_scale = 0.5
+normal_aim_fire_rate_scale = 1.0
+hard_aim_fire_rate_scale = 1.5
