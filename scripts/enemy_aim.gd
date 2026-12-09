@@ -2,7 +2,7 @@ class_name EnemyAim
 extends EnemyPatrol
 ## 敵の戦車の土台（狙いの部分）。0.25 秒ごとに、跳ね返りも含めて自機に当たる線を探し、
 ## 「ねらい撃ち率」のくじを引く。撃つ直前の確かめ（当たるか・よけきれない味方に当たらないか）もここにある。
-## 弾の道のりの計算は RicochetTracer。
+## 弾の道のりの計算は RicochetTracer、当たる線の選び方（味方のそばを通らない線を先に選ぶ）は FireLineChoice。
 ## 敵のスクリプトは、長くなりすぎないように、土台から順に4つに分けてある:
 ## Tank → EnemyPath（道をたどる・下がる）→ EnemyPatrol（その場のまわりの巡回）
 ## → EnemyAim（当たる線さがし・ねらい撃ち率）→ Enemy（状態の切りかえ・回避）。
@@ -38,6 +38,8 @@ var _has_direct_aim: bool = false
 var _aim_approved: bool = false
 var _aim_error_rad: float = 0.0
 var _tracer: RicochetTracer = RicochetTracer.new()
+## 当たる線さがしと、味方のそばを通らない線の選び方（黄緑から上の色）。
+var _line_choice: FireLineChoice = FireLineChoice.new()
 
 
 func _has_aim_target() -> bool:
@@ -88,47 +90,33 @@ func _roll_aim_fire() -> void:
 
 
 ## 自機へまっすぐ撃てるか（弾の太さの円でなぞって、途中に壁や味方がないか）を調べ直す。
+## 黄緑から上の色は、味方のそばを通るまっすぐの線より、そばを通らない跳ね返りの線を使う
+## （跳ね返りの線を先に調べてある。FireLineChoice.accept_direct）。
 func _recalculate_direct_aim() -> void:
+	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
 	var angle: float = (target.global_position - global_position).angle()
 	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
-	_has_direct_aim = _trace_ricochet_path(
-			get_world_2d().direct_space_state, angle, muzzle_distance, 0, true) >= 0.0
+	_has_direct_aim = _trace_ricochet_path(space, angle, muzzle_distance, 0, true) >= 0.0
+	if _has_direct_aim and FireLineChoice.is_guarded(stats):
+		_has_direct_aim = _line_choice.accept_direct(self, _tracer, space, angle, muzzle_distance)
 
 
-## 砲口から 360 度を 2 度刻み（180 本）でレイキャストを飛ばして壁での反射をなぞり、
-## 自機に当たる角度のうち道のりが一番短いものを選ぶ。
-## レイキャストは細い線なので、実際の弾（太さがある）が壁の角に引っかかる道のりも
-## 「当たる」と読んでしまう。そこで、道のりが短い順に、弾と同じ太さの円でなぞり直して
-## 確かめ、最初に合格した角度を使う（だめなら、その近くの角度も試す）。
+## 自機に当たる線のうち道のりが短いものを選ぶ（細い線で 360 度を探し、短い順に弾の太さで確かめる）。
+## 黄緑から上の色は、味方のそばを通らない線を先に選ぶ。くわしくは FireLineChoice.find_ricochet。
 func _recalculate_ricochet_aim() -> void:
-	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
 	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
-
-	# x に道のりの長さ、y に角度を入れる（sort() は x の小さい順に並べる）。
-	var candidates: Array[Vector2] = []
-	for i: int in RICOCHET_RAY_COUNT:
-		var angle_rad: float = deg_to_rad(float(i) * RICOCHET_ANGLE_STEP_DEG)
-		var distance: float = _trace_ricochet_path(
-				space, angle_rad, muzzle_distance, stats.max_bounces, false)
-		if distance >= 0.0:
-			candidates.append(Vector2(distance, angle_rad))
-	candidates.sort()
-
-	_has_ricochet_aim = false
-	for index: int in mini(candidates.size(), RICOCHET_MAX_VERIFY):
-		for offset_deg: float in RICOCHET_VERIFY_OFFSETS_DEG:
-			var angle_rad: float = candidates[index].y + deg_to_rad(offset_deg)
-			if _trace_ricochet_path(
-					space, angle_rad, muzzle_distance, stats.max_bounces, true) >= 0.0:
-				_has_ricochet_aim = true
-				_ricochet_aim_angle = angle_rad
-				return
+	_line_choice.find_ricochet(self, _tracer, get_world_2d().direct_space_state, _trace_ricochet_path,
+			muzzle_distance, _has_ricochet_aim, _ricochet_aim_angle)
+	_has_ricochet_aim = _line_choice.has_line
+	if _has_ricochet_aim:
+		_ricochet_aim_angle = _line_choice.angle
 
 
 ## 撃つ直前に、弾の通り道（壁で跳ね返って消える所まで。自機の後ろも数える）のそばに、よけきれない味方
 ## （動けない敵や、近すぎてよけるのが間に合わない敵）がいないかを調べ、いれば撃たない
 ## （FireLineGuard.is_helpless_ally_near_path）。動ける味方は自分でよけるので数えない。
-## 狙いはそのままにして、線が空くのを待つ。それ以外は Tank と同じ。
+## 狙いはそのままにして、線が空くのを待つ。それ以外は Tank と同じ。線は 0.25 秒ごとの線さがし
+## （FireLineChoice）で先に選んであるので、ここは、その間に味方が入ってきたときの最後の止め役。
 ## 調べるのは、味方を撃たないようにする色（stats.avoid_ally_fire）だけ。灰・茶・青・黄は調べずに撃つ。
 func try_fire() -> bool:
 	if not can_fire():
