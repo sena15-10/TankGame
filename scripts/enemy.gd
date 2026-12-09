@@ -1,7 +1,9 @@
 class_name Enemy
 extends EnemyAim
 ## 敵の戦車。状態遷移で動く: 巡回・待機 → 照準 → 射撃。自機を見失うと巡回・待機に戻る。
-## 飛んでくる弾が当たりそうなとき、回避率（stats.dodge_rate）のくじに当たると「回避」に移ってよける。
+## 飛んでくる弾が当たりそうなとき、回避率のくじに当たると「回避」に移ってよける。くじの率は、自機の弾なら
+## stats.dodge_rate、敵の弾（自分の弾もふくむ）なら stats.enemy_bullet_dodge_rate（ふつうは必ずよける）。
+## 敵の弾をよける敵は、敵の弾がこれから通る道へ、自分から入らない（BulletPathAvoid）。
 ## 灰・茶・黄緑・水色などの違いは、stats（data/ の .tres）の数値だけで決まる。
 ## stats.use_ricochet_aim が true の敵は、壁での反射を計算して、壁の向こうの自機も狙う。
 ## stats.patrol_while_ricochet_aim も true の敵（茶・青・黄）は、狙っている間も止まらずに動き続け、
@@ -60,16 +62,33 @@ func _physics_process(delta: float) -> void:
 			_process_evade(delta)
 
 
-## Tank の move_tank に、「よけ終わった弾が通り過ぎるまでは、その弾の通り道へ入らない」を足す。
+## Tank の move_tank に、弾の通り道へ入らない動きを足す。よけ終わった弾は、通り過ぎるまで
+## （BulletDodge.limit_move）。敵の弾は、敵の弾をよける敵なら、いつでも（BulletPathAvoid）。
 func move_tank(direction: Vector2, delta: float) -> void:
-	super(_dodge.limit_move(self, direction), delta)
+	var limited: Vector2 = _dodge.limit_move(self, direction)
+	if stats.enemy_bullet_dodge_rate > 0.0 and stats.enemy_bullet_dodge_speed_scale > 0.0:
+		limited = BulletPathAvoid.limit(self, limited)
+	super(limited, delta)
 
 
-## 回避率のくじ（BulletDodge）を見て、よけ始める・よけ終わる。動かない敵と、回避率 0 の敵はよけない。
+## origin から direction へ length だけ飛ぶ敵の弾（速さ speed）を、よけきれるか（撃つ前の味方がたずねる）。
+## 当たらない線なら true。動かない敵と、敵の弾をよけない設定の敵は、当たる線なら false。
+func can_dodge_bullet_line(origin: Vector2, direction: Vector2, length: float, speed: float) -> bool:
+	var dodge_speed: float = 0.0
+	if stats.enemy_bullet_dodge_rate > 0.0:
+		dodge_speed = stats.move_speed * stats.enemy_bullet_dodge_speed_scale
+	return _dodge.can_escape(self, origin, direction, length, speed, dodge_speed)
+
+
+## 回避率のくじ（BulletDodge）を見て、よけ始める・よけ終わる。動かない敵はよけない。
+## 自機の弾と敵の弾で、別々の率を使う（どちらも、よける速さが 0 の弾はよけない）。
 func _update_dodge() -> void:
-	if stats.dodge_rate <= 0.0 or stats.move_speed <= 0.0 or stats.dodge_speed_scale <= 0.0:
+	var player_bullet_rate: float = stats.dodge_rate if stats.dodge_speed_scale > 0.0 else 0.0
+	var enemy_bullet_rate: float = (stats.enemy_bullet_dodge_rate
+			if stats.enemy_bullet_dodge_speed_scale > 0.0 else 0.0)
+	if stats.move_speed <= 0.0 or (player_bullet_rate <= 0.0 and enemy_bullet_rate <= 0.0):
 		return
-	_dodge_direction = _dodge.update(self, stats.dodge_rate)
+	_dodge_direction = _dodge.update(self, player_bullet_rate, enemy_bullet_rate)
 	if not _dodge_direction.is_zero_approx():
 		_state = State.EVADE
 	elif _state == State.EVADE:
@@ -81,10 +100,13 @@ func _update_dodge() -> void:
 
 
 ## 回避の1フレームぶん。弾の進む向きと直角の方向へ動く。
-## よける速さは色ごとに変えられる（stats.dodge_speed_scale。遅い色は、近くからの弾をよけきれない）。
+## よける速さは色ごとに変えられる（自機の弾は stats.dodge_speed_scale。遅い色は、近くからの弾を
+## よけきれない。敵の弾は stats.enemy_bullet_dodge_speed_scale）。
 ## 壁などにぶつかったら、それ以上はよけられないので、よけるのをやめる。
 func _process_evade(delta: float) -> void:
-	move_tank(_dodge_direction * stats.dodge_speed_scale, delta)
+	var speed_scale: float = (stats.enemy_bullet_dodge_speed_scale
+			if _dodge.is_dodging_enemy_bullet() else stats.dodge_speed_scale)
+	move_tank(_dodge_direction * speed_scale, delta)
 	if not _is_destroyed and get_slide_collision_count() > 0:
 		_dodge.give_up()
 

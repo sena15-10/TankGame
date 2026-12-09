@@ -3,8 +3,10 @@ extends RefCounted
 ## 敵が、飛んでくる弾をよけるかどうかを決める（回避率のくじ）。
 ## 弾がこのままだと当たるとき、その弾について1回だけくじを引き、当たったら
 ## 弾の進む向きと直角の方向へよける。外れた弾は、もうよけない。
+## くじの率は、自機の弾と敵の弾（自分の弾もふくむ。Bullet.from_enemy）で分ける。
 ## よけ終わっても、その弾が通り過ぎるまでは覚えておき、弾の通り道へ入る動きだけを止める
 ## （limit_move。すぐ元の場所へ戻って当たらないように。それ以外の向きへは動き続けてよい）。
+## 撃つ前の味方の敵に「この線を飛んでくる弾を、よけきれるか」も答える（can_escape）。
 ## Enemy が1台につき1つ持ち、毎フレーム update() を呼ぶ。
 
 ## 何秒先までに当たる弾を「このままだと当たる」とみなすか。
@@ -21,6 +23,9 @@ const STEP_LOOKAHEAD_SECONDS: float = 0.1
 const ROOM_MARGIN: float = 2.0
 ## 戦車の当たり判定の半径（px）。scenes/tank.tscn の円と同じ。
 const TANK_RADIUS: float = 15.0
+## よけきれるかを見積もるときの、よけ始めるまでの遅れ（秒）。弾が出た・跳ね返ったのに気づくのは
+## 次のフレームなので、1〜2フレームぶん（60 フレーム/秒）を見込む。
+const REACTION_SECONDS: float = 0.05
 
 ## もうくじを引いた弾（インスタンスID → くじに当たったか）。同じ弾で何度も引かないために覚えておく。
 ## 当たった弾は、壁で跳ね返って戻ってきたときも、くじを引き直さずによける。
@@ -34,8 +39,9 @@ var _room_query: PhysicsShapeQueryParameters2D = null
 
 
 ## よけ終わった弾が通り過ぎるまでの間、弾の通り道へ入らないように direction（長さ1以下）を直して返す。
-## 入らない動きはそのまま返す。入る動きは、弾の進む向きと平行な分だけを残す（通り道の横をすべる。
-## まっすぐ通り道へ向かう動きなら、ほぼ止まる）。
+## 入らない動きはそのまま返す。入る動きは、自機の弾なら、弾の進む向きと平行な分だけを残す（通り道の横を
+## すべる）。敵の弾なら止まる（BulletPathAvoid と同じく、すべらせると、マスの中心を結ぶ線から外れて、
+## 赤などが向きを選び直せなくなるため）。
 func limit_move(tank: Tank, direction: Vector2) -> Vector2:
 	if _bullet == null or not is_instance_valid(_bullet) or direction.is_zero_approx():
 		return direction
@@ -44,11 +50,14 @@ func limit_move(tank: Tank, direction: Vector2) -> Vector2:
 	# いま通り道の中にいる（よけている最中）なら、外へ出る動きをじゃましない。
 	if _is_threat(tank, _bullet, SAFE_MARGIN) or not _is_threat_at(tank, next, _bullet, SAFE_MARGIN):
 		return direction
+	if _bullet.from_enemy:
+		return Vector2.ZERO
 	return _bullet.direction * direction.dot(_bullet.direction)
 
 
 ## 1フレームぶん。よける向き（長さ1）を返す。よけないときと、よけ終わったあとは Vector2.ZERO。
-func update(tank: Tank, dodge_rate: float) -> Vector2:
+## くじの率は、自機の弾なら player_bullet_rate、敵の弾なら enemy_bullet_rate。
+func update(tank: Tank, player_bullet_rate: float, enemy_bullet_rate: float) -> Vector2:
 	if _bullet != null:
 		if not _gave_up and is_instance_valid(_bullet) and _is_threat(tank, _bullet, SAFE_MARGIN):
 			return _direction
@@ -68,7 +77,7 @@ func update(tank: Tank, dodge_rate: float) -> Vector2:
 		if not _is_threat(tank, bullet, HIT_MARGIN):
 			continue
 		if not _rolled.has(id):
-			_rolled[id] = randf() < dodge_rate
+			_rolled[id] = randf() < (enemy_bullet_rate if bullet.from_enemy else player_bullet_rate)
 		if not _rolled[id]:
 			continue
 		var direction: Vector2 = _choose_direction(tank, bullet)
@@ -91,6 +100,34 @@ func stop() -> void:
 	_bullet = null
 	_direction = Vector2.ZERO
 	_gave_up = false
+
+
+## いまよけている弾が、敵の弾か（よける速さを、自機の弾と敵の弾で変えるため）。
+func is_dodging_enemy_bullet() -> bool:
+	return _bullet != null and is_instance_valid(_bullet) and _bullet.from_enemy
+
+
+## origin から direction（長さ1）へ length だけ飛ぶ弾（速さ bullet_speed）を、tank が dodge_speed（px/秒）で
+## 横へ動いてよけきれるか。当たらない線なら true。撃つ前の味方の敵がたずねる（FireLineGuard）。
+## 弾がこの線を飛び始めた瞬間（撃った・跳ね返った瞬間）によけ始めるとして数える。よける向きと、
+## その先のすき間の調べ方は、ふだんのよけ方（_choose_side）と同じ。
+func can_escape(tank: Tank, origin: Vector2, direction: Vector2, length: float,
+		bullet_speed: float, dodge_speed: float) -> bool:
+	var offset: Vector2 = tank.global_position - origin
+	var along: float = offset.dot(direction)
+	var lateral: float = offset.dot(direction.orthogonal())
+	var threat_distance: float = TANK_RADIUS + Bullet.RADIUS + HIT_MARGIN
+	if along <= 0.0 or along > length + TANK_RADIUS or absf(lateral) >= threat_distance:
+		return true
+	if dodge_speed <= 0.0 or bullet_speed <= 0.0:
+		return false
+	var side: Vector2 = _choose_side(tank, direction, lateral)
+	if side.is_zero_approx():
+		return false
+	# 弾の線から threat_distance まで離れるのに動く距離と、弾が当たる近さまで来るまでの時間をくらべる。
+	var move: float = threat_distance - lateral * side.dot(direction.orthogonal())
+	var time_left: float = (along - TANK_RADIUS - Bullet.RADIUS) / bullet_speed - REACTION_SECONDS
+	return move / dodge_speed <= time_left
 
 
 ## bullet がこのまままっすぐ進むと、LOOKAHEAD_SECONDS 秒以内に tank に当たるか。
@@ -116,11 +153,17 @@ func _is_threat_at(tank: Tank, point: Vector2, bullet: Bullet, margin: float) ->
 	return tank.get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
 
-## 弾の進む向きと直角の2つの向きのうち、よける向きを選ぶ。弾の線から見て戦車がいる側を先に試し
-## （動く距離が短い）、そちらにすき間が無ければ反対側を試す。どちらも無ければ Vector2.ZERO。
+## 弾の進む向きと直角の2つの向きのうち、よける向きを選ぶ（_choose_side）。
 func _choose_direction(tank: Tank, bullet: Bullet) -> Vector2:
-	var side_axis: Vector2 = bullet.direction.orthogonal()
-	var lateral: float = (tank.global_position - bullet.global_position).dot(side_axis)
+	var offset: Vector2 = tank.global_position - bullet.global_position
+	return _choose_side(tank, bullet.direction, offset.dot(bullet.direction.orthogonal()))
+
+
+## direction の向きに飛ぶ弾の線から、横に lateral（px。符号は direction.orthogonal() の向き）だけ
+## 離れている tank の、よける向きを選ぶ。弾の線から見て戦車がいる側を先に試し（動く距離が短い）、
+## そちらにすき間が無ければ反対側を試す。どちらも無ければ Vector2.ZERO。
+func _choose_side(tank: Tank, direction: Vector2, lateral: float) -> Vector2:
+	var side_axis: Vector2 = direction.orthogonal()
 	var first_sign: float = signf(lateral)
 	if is_zero_approx(first_sign):
 		first_sign = 1.0 if randf() < 0.5 else -1.0
