@@ -66,7 +66,8 @@ extends Resource
 ## 敵の撃った弾（自分の弾もふくむ）をよける率（0〜1）。くじの引き方は dodge_rate と同じ。
 ## 敵の弾で敵がやられないように、ふつうは 1（必ずよけようとする）にする。赤のように自機の弾を
 ## よけない色も、敵の弾はよける。動かない敵（move_speed が 0）は、この値でもよけられない。
-## 同士討ちが起きる色（灰・茶・青・黄。avoid_ally_fire が false の色）は 0 にする。
+## 同士討ちが起きる色（灰・茶・青・黄。avoid_ally_fire が false の色）は 0 にする。0 の色も、動くなら、
+## 黄緑から上の色（avoid_ally_fire が true）が撃った弾の通り道へは、自分から入らない（BulletPathAvoid）。
 @export_range(0.0, 1.0) var enemy_bullet_dodge_rate: float = 1.0
 ## 敵の弾をよけるときの速さの倍率（move_speed に掛ける）。dodge_speed_scale とは別にする
 ## （橙は自機の弾をゆっくりよけるが、敵の弾までゆっくりだと、よけきれずにやられてしまうため）。

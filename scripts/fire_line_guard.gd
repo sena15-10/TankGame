@@ -151,8 +151,10 @@ static func is_risky_mine_near_path(
 	return false
 
 
-## ally が、敵の弾の通り道に入らないように動く味方か（Enemy.move_tank の BulletPathAvoid と同じ条件）。
+## ally が、敵の弾をよけて、通り道にも入らないように動く味方か（Enemy.move_tank の BulletPathAvoid）。
 ## そういう味方は撃ったあとに通り道へ入ってこないので、FireLineChoice は先読みしない。
+## 茶・青・黄も、黄緑から上の色の弾の通り道へは入らないが、ここでは数えない（弾のいまの向きの道しか
+## 見ないので、跳ね返ったあとの道へは、跳ね返るまで入ってしまう。よけもしないので、先読みを続ける）。
 static func stays_out_of_enemy_bullets(ally: Tank) -> bool:
 	var s: TankStats = ally.stats
 	return (ally is Enemy and s != null and s.move_speed > 0.0
