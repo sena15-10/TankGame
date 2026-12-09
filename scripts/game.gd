@@ -25,6 +25,9 @@ const MISS_TEXT: String = "MISS"
 ## 5 面クリアして残機が増えたときに、「CLEAR」の下に出す。
 const BONUS_LIFE_TEXT: String = "残機 +1"
 
+## セーブのファイル。確認用シーンでは、本物の記録を書きかえないよう別のファイルにする。
+var save_path: String = SaveData.DEFAULT_PATH
+
 var _phase: Phase = Phase.INTRO
 var _stage_number: int = 1
 ## 面の数。stages/ にあるステージファイルを数えて決める。
@@ -43,14 +46,19 @@ var _stats: GameStats = GameStats.new()
 @onready var _phase_timer: Timer = $PhaseTimer
 @onready var _stage_intro: StageIntro = $Hud/StageIntro
 @onready var _result_screen: ResultScreen = $Hud/ResultScreen
+@onready var _pause_menu: PauseMenu = $Hud/PauseMenu
 
 
 func _ready() -> void:
 	_phase_timer.timeout.connect(_on_phase_timer_timeout)
 	_result_screen.retry_selected.connect(_start_new_game)
 	_result_screen.title_selected.connect(_on_title_selected)
+	_pause_menu.resume_selected.connect(_resume)
+	_pause_menu.title_selected.connect(_on_title_selected)
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = Bgm.VOLUME_DB
+	# 設定画面の「BGM」の音量が効くよう、BGM の通り道（BGM バス）に流す。
+	_bgm_player.bus = GameSettings.BUS_BGM
 	add_child(_bgm_player)
 	_stage_count = StageLoader.count_stages()
 	_start_new_game()
@@ -61,6 +69,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key_event == null or not key_event.pressed or key_event.echo:
 		return
 	match key_event.physical_keycode:
+		KEY_ESCAPE:
+			_pause()
 		KEY_PAGEDOWN:
 			_debug_change_stage(1)
 		KEY_PAGEUP:
@@ -74,12 +84,32 @@ func _process(delta: float) -> void:
 	_update_status()
 
 
-## 新しくゲームを始める。ふだんは1面から。タイトルの「面をえらぶ（テスト用）」で選んだときは、
-## その面から始める（リザルトの「やり直す」も、同じ面から）。面が無い番号なら、近いほうの端の面にする。
+## 新しくゲームを始める（リザルトの「やり直す」も、ここから同じ始め方で始め直す）。残機は 3 から。
 func _start_new_game() -> void:
 	_lives.reset()
 	_stats.reset()
-	_start_stage(clampi(GameStart.stage_number, 1, maxi(_stage_count, 1)))
+	_start_stage(_first_stage())
+
+
+## このゲームを始める面。ふだんは、タイトルが GameStart に入れた面（「はじめから」は 1面、「面をえらぶ（テスト用）」は
+## 選んだ面。面が無い番号なら、近いほうの端の面）。「つづきから」は、セーブしてあるいちばん先の面
+## （「やり直す」のときも読み直すので、このゲームで先に進んでいれば、その面から）。
+func _first_stage() -> int:
+	if GameStart.mode == GameStart.Mode.CONTINUE:
+		var save: SaveData = SaveData.new(save_path)
+		save.read()
+		return save.continue_stage(_stage_count)
+	return clampi(GameStart.stage_number, GameStart.FIRST_STAGE, maxi(_stage_count, GameStart.FIRST_STAGE))
+
+
+## 面 stage にたどり着いたことをセーブする。セーブしない始め方（確認用シーンや面えらび）のときは書かない。
+func _save_progress(stage: int) -> void:
+	if not GameStart.saves_progress():
+		return
+	var save: SaveData = SaveData.new(save_path)
+	save.read()
+	if save.record_reached(stage) != OK:
+		push_warning("セーブできなかった: " + save_path)
 
 
 ## 確認用: エディタから実行したときだけ、前後の面へ切り替える（最後の面の次は1面に戻る）。
@@ -172,6 +202,8 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	else:
 		# 5 面クリアするごとに残機が 1 増える（仕様書 4-2）。増えたことは「CLEAR」の下に出して知らせる。
 		var got_bonus_life: bool = _lives.add_clear()
+		# 次の面から「つづきから」で始められるよう、クリアしたその場でセーブする（仕様書 F-18）。
+		_save_progress(_stage_number + 1)
 		_phase = Phase.CLEARED
 		_show_message("CLEAR", BONUS_LIFE_TEXT if got_bonus_life else "")
 		_phase_timer.start(CLEAR_SECONDS)
@@ -214,7 +246,25 @@ func _show_result() -> void:
 	_result_screen.show_result(_stats)
 
 
+## 一時停止（仕様書 4-1）。面もタイマーも音もまとめて止まり、記録の時間も進まない
+## （止めている間は、このノードの _process も呼ばれないため）。
+## GAME OVER やリザルトの間は、止めても意味がないので止めない。
+func _pause() -> void:
+	if not _is_game_running():
+		return
+	get_viewport().set_input_as_handled()
+	get_tree().paused = true
+	_pause_menu.open()
+
+
+func _resume() -> void:
+	_pause_menu.close()
+	get_tree().paused = false
+
+
 func _on_title_selected() -> void:
+	# 一時停止の画面から来たときは、止めたままだとタイトル画面のボタンも効かないので、先に動かす。
+	get_tree().paused = false
 	get_tree().change_scene_to_file(TITLE_SCENE_PATH)
 
 

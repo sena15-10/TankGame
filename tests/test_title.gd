@@ -1,7 +1,7 @@
 extends Node
 ## タイトル画面の確認用。タイトル画面を出し、次のことを自動で調べて OK / NG を出す:
 ## ・ボタンが「はじめから」「つづきから」「ステージメイク」「設定」の順に4つある
-## ・「はじめから」だけが押せて、ほかの3つは灰色（押せない）
+## ・「はじめから」「設定」は押せて、「つづきから」（記録がないとき）と「ステージメイク」は灰色（押せない）
 ## ・最初から「はじめから」が選ばれている（Enter ですぐ始められる）
 ## ・「はじめから」を押すと start_selected が出る
 ## 確認用なので、「はじめから」を押してもゲームには移らない。自分でクリックや Enter も試せる。
@@ -14,6 +14,13 @@ const EXPECTED_BUTTONS: Array[String] = [
 	"StartButton", "ContinueButton", "StageMakeButton", "SettingsButton",
 ]
 const EXPECTED_TEXTS: Array[String] = ["はじめから", "つづきから", "ステージメイク", "設定"]
+## 上から順に、押せない（灰色）はずか。
+const EXPECTED_DISABLED: Array[bool] = [false, true, true, false]
+## 本物の設定を書きかえないよう、確認用のファイルを使う（読むだけで、書くことはない）。
+const TEST_SETTINGS_PATH: String = "user://test_title_settings.cfg"
+## セーブも、本物の記録の有る無しで結果が変わらないよう、作らないファイルを読ませる（「つづきから」は灰色）。
+## セーブがあるときの「つづきから」は test_save で調べる。
+const TEST_SAVE_PATH: String = "user://test_title_save.cfg"
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
@@ -37,6 +44,8 @@ func _ready() -> void:
 	_title = TITLE_SCENE.instantiate() as Title
 	# 確認用シーンに残って結果を見られるよう、ゲームへは移らない設定にする。
 	_title.game_scene_path = ""
+	_title.settings_path = TEST_SETTINGS_PATH
+	_title.save_path = TEST_SAVE_PATH
 	add_child(_title)
 	_title.start_selected.connect(_on_start_selected)
 	_make_hud()
@@ -85,8 +94,7 @@ func _check_buttons() -> void:
 		var button: Button = buttons[i]
 		if button.name != EXPECTED_BUTTONS[i] or not button.text.begins_with(EXPECTED_TEXTS[i]):
 			_order_check = Check.NG
-		# 1番目（はじめから）だけが押せる。
-		var should_be_disabled: bool = i > 0
+		var should_be_disabled: bool = EXPECTED_DISABLED[i]
 		if button.disabled != should_be_disabled:
 			_enabled_check = Check.NG
 		# 押せないボタンに Enter や矢印キーの選択が止まらないこと。
