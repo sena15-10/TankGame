@@ -60,7 +60,7 @@ func _update_rhythm(delta: float) -> void:
 	if _rest_left > 0.0 or _hold_fire_left > 0.0 \
 			or _live_bullets + stats.rhythm_shots > stats.max_bullets:
 		return
-	if randf() < stats.aim_fire_rate:
+	if randf() < get_aim_fire_rate():
 		_shots_left = stats.rhythm_shots
 		_aim_approved = true
 		# ふだんは動きながら撃つ。ときどき、この1周だけ止まって撃つ。

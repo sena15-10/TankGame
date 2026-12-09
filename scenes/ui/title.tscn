@@ -1,6 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/title.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_screen.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/ui/difficulty_select.tscn" id="3"]
 
 [node name="Title" type="Control"]
 layout_mode = 3
@@ -43,9 +45,9 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -150.0
+offset_left = -220.0
 offset_top = -40.0
-offset_right = 150.0
+offset_right = 220.0
 offset_bottom = 188.0
 grow_horizontal = 2
 grow_vertical = 2
@@ -59,12 +61,13 @@ theme_override_font_sizes/font_size = 22
 text = "はじめから"
 
 [node name="ContinueButton" type="Button" parent="Menu"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 22
 disabled = true
-text = "つづきから（準備中）"
+text = "つづきから"
 
 [node name="StageMakeButton" type="Button" parent="Menu"]
 custom_minimum_size = Vector2(0, 46)
@@ -75,12 +78,11 @@ disabled = true
 text = "ステージメイク（準備中）"
 
 [node name="SettingsButton" type="Button" parent="Menu"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-focus_mode = 0
 theme_override_font_sizes/font_size = 22
-disabled = true
-text = "設定（準備中）"
+text = "設定"
 
 [node name="StageSelectButton" type="Button" parent="."]
 unique_name_in_owner = true
@@ -151,3 +153,7 @@ theme_override_font_sizes/font_size = 16
 text = "クリック または Enter で選ぶ"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="DifficultySelect" parent="." instance=ExtResource("3")]
+
+[node name="SettingsScreen" parent="." instance=ExtResource("2")]

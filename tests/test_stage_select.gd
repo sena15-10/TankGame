@@ -3,9 +3,10 @@ extends Node
 ## ・ボタン: エディタから動かすと、左下に「面をえらぶ（テスト用）」が出る。タイトルの4つの並び（Menu）には入らない
 ## ・面のボタン: 押すと、ステージファイルの数だけ「1」「2」…のボタンが並び、最初の面が選ばれている
 ## ・もどる: 「もどる」でタイトルの4つの並びに戻る
-## ・選んだ面: 面のボタンを押すと、その面が GameStart に入る
+## ・選んだ面: 面のボタンを押して難易度を選ぶと、その面が GameStart に入る
 ## ・ゲーム: ゲームの画面が、選んだ面から始まる。リザルトの「やり直す」も、同じ面から始める
-## ・はじめから: 「はじめから」を押すと、1面に戻る
+## ・はじめから: 「はじめから」を押して難易度を選ぶと、1面に戻る
+## 難易度は「ふつう」を選ぶ（難易度をえらぶ画面のくわしい確認は test_difficulty_select）。
 ## 確認用なので、ボタンを押してもゲームの画面には移らない（ゲームは、この中に作って確かめる）。
 
 enum Check { WAITING, OK, NG }
@@ -15,6 +16,8 @@ const GAME_SCENE: PackedScene = preload("res://scenes/main.tscn")
 ## 選んでみる面。面がそれより少なければ、最後の面を選ぶ。
 const PICK_STAGE: int = 25
 const MENU_BUTTONS: int = 4
+## 面や「はじめから」のあとに選ぶ難易度のボタンの文字（仕様書 4-5）。
+const NORMAL_LABEL: String = "ふつう"
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
@@ -77,6 +80,7 @@ func _run_checks() -> void:
 	var pick: int = mini(PICK_STAGE, stage_count)
 	select_button.pressed.emit()
 	(grid.get_child(pick - 1) as Button).pressed.emit()
+	_press_difficulty(NORMAL_LABEL)
 	_record("選んだ面", GameStart.stage_number == pick and _selected_signal == pick,
 			"%d面を押した" % pick)
 
@@ -91,6 +95,7 @@ func _run_checks() -> void:
 	_record("ゲーム", first == pick and retried == pick, "始まった面 %d・やり直した面 %d" % [first, retried])
 
 	(_title.get_node("%StartButton") as Button).pressed.emit()
+	_press_difficulty(NORMAL_LABEL)
 	_record("はじめから", GameStart.stage_number == GameStart.FIRST_STAGE,
 			"はじめからのあと %d面" % GameStart.stage_number)
 
@@ -98,6 +103,13 @@ func _run_checks() -> void:
 	for key: String in _checks:
 		lines.append("%s %s" % [key, CHECK_PLAIN[_checks[key]]])
 	print("面えらびの確認: %s（%s）" % [" / ".join(lines), _note_text()])
+
+
+## 難易度をえらぶ画面で、text の文字のボタンを押す（見つからなければ何もしない。そのときは確認が NG になる）。
+func _press_difficulty(text: String) -> void:
+	for node: Node in _title.get_node("DifficultySelect").find_children("*", "Button", true, false):
+		if (node as Button).text == text:
+			(node as Button).pressed.emit()
 
 
 func _record(key: String, ok: bool, note: String) -> void:

@@ -1,10 +1,11 @@
 extends Node
 ## タイトル画面の確認用。タイトル画面を出し、次のことを自動で調べて OK / NG を出す:
 ## ・ボタンが「はじめから」「つづきから」「ステージメイク」「設定」の順に4つある
-## ・「はじめから」だけが押せて、ほかの3つは灰色（押せない）
+## ・「はじめから」「設定」は押せて、「つづきから」（記録がないとき）と「ステージメイク」は灰色（押せない）
 ## ・最初から「はじめから」が選ばれている（Enter ですぐ始められる）
-## ・「はじめから」を押すと start_selected が出る
-## 確認用なので、「はじめから」を押してもゲームには移らない。自分でクリックや Enter も試せる。
+## ・「はじめから」を押すと難易度をえらぶ画面が出て、難易度を選ぶと start_selected が出る
+##   （難易度をえらぶ画面のくわしい確認は test_difficulty_select）
+## 確認用なので、難易度を選んでもゲームには移らない。自分でクリックや Enter も試せる。
 
 enum Check { WAITING, OK, NG }
 
@@ -14,6 +15,15 @@ const EXPECTED_BUTTONS: Array[String] = [
 	"StartButton", "ContinueButton", "StageMakeButton", "SettingsButton",
 ]
 const EXPECTED_TEXTS: Array[String] = ["はじめから", "つづきから", "ステージメイク", "設定"]
+## 上から順に、押せない（灰色）はずか。
+const EXPECTED_DISABLED: Array[bool] = [false, true, true, false]
+## 「はじめから」のあとに選んでみる難易度のボタンの文字（仕様書 4-5）。
+const NORMAL_LABEL: String = "ふつう"
+## 本物の設定を書きかえないよう、確認用のファイルを使う（読むだけで、書くことはない）。
+const TEST_SETTINGS_PATH: String = "user://test_title_settings.cfg"
+## セーブも、本物の記録の有る無しで結果が変わらないよう、作らないファイルを読ませる（「つづきから」は灰色）。
+## セーブがあるときの「つづきから」は test_save で調べる。
+const TEST_SAVE_PATH: String = "user://test_title_save.cfg"
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
@@ -28,7 +38,7 @@ var _order_check: Check = Check.WAITING
 var _enabled_check: Check = Check.WAITING
 var _focus_check: Check = Check.WAITING
 var _signal_check: Check = Check.WAITING
-## 自分でクリック / Enter した回数（自動の確認で押した1回は数えない）。
+## 自分でクリック / Enter して、難易度まで選んだ回数（自動の確認で選んだ1回は数えない）。
 var _manual_presses: int = 0
 var _auto_pressing: bool = false
 
@@ -37,6 +47,8 @@ func _ready() -> void:
 	_title = TITLE_SCENE.instantiate() as Title
 	# 確認用シーンに残って結果を見られるよう、ゲームへは移らない設定にする。
 	_title.game_scene_path = ""
+	_title.settings_path = TEST_SETTINGS_PATH
+	_title.save_path = TEST_SAVE_PATH
 	add_child(_title)
 	_title.start_selected.connect(_on_start_selected)
 	_make_hud()
@@ -48,7 +60,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_label.text = ("タイトル画面の確認   クリック / Enter で「はじめから」（%d 回押された）\n"
+	_label.text = ("タイトル画面の確認   クリック / Enter で「はじめから」→ 難易度（%d 回選ばれた）\n"
 			+ "ボタンの並び %s   押せる・押せない %s   最初の選択 %s   はじめからの合図 %s") % [
 			_manual_presses, CHECK_BBCODE[_order_check], CHECK_BBCODE[_enabled_check],
 			CHECK_BBCODE[_focus_check], CHECK_BBCODE[_signal_check]]
@@ -85,8 +97,7 @@ func _check_buttons() -> void:
 		var button: Button = buttons[i]
 		if button.name != EXPECTED_BUTTONS[i] or not button.text.begins_with(EXPECTED_TEXTS[i]):
 			_order_check = Check.NG
-		# 1番目（はじめから）だけが押せる。
-		var should_be_disabled: bool = i > 0
+		var should_be_disabled: bool = EXPECTED_DISABLED[i]
 		if button.disabled != should_be_disabled:
 			_enabled_check = Check.NG
 		# 押せないボタンに Enter や矢印キーの選択が止まらないこと。
@@ -101,11 +112,17 @@ func _check_focus() -> void:
 
 func _check_signal() -> void:
 	var start_button: Button = _title.get_node("Menu/StartButton") as Button
+	var difficulty_select: Control = _title.get_node("DifficultySelect") as Control
 	_auto_pressing = true
 	start_button.pressed.emit()
+	# 難易度を選ぶ前に合図が出ていたら NG（「はじめから」は、難易度を選んでから始める）。
+	var opened_first: bool = difficulty_select.visible and _signal_check == Check.WAITING
+	for node: Node in difficulty_select.find_children("*", "Button", true, false):
+		if (node as Button).text == NORMAL_LABEL:
+			(node as Button).pressed.emit()
 	_auto_pressing = false
 	# _on_start_selected で OK になっていなければ、合図が出なかった。
-	if _signal_check == Check.WAITING:
+	if not opened_first or _signal_check == Check.WAITING:
 		_signal_check = Check.NG
 
 

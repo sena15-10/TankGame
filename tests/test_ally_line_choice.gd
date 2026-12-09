@@ -95,6 +95,13 @@ class WalkerAlly:
 	var walk_velocity: Vector2 = Vector2.ZERO
 	var walk_left: float = 0.0
 
+	## 歩き始める。速さは置いたときから入れておく（最初の物理フレームより先に撃つ敵が線を調べても、
+	## 歩いている味方として先読みされるように）。
+	func start_walk(walk: Vector2, distance: float) -> void:
+		walk_velocity = walk
+		walk_left = distance
+		velocity = walk
+
 	func _physics_process(delta: float) -> void:
 		if walk_left <= 0.0:
 			velocity = Vector2.ZERO
@@ -217,15 +224,13 @@ func _run() -> void:
 	_walker_lime = _make_probe(6, StillEnemy, lime, true, Vector2.ZERO)
 	var walker: WalkerAlly = _spawn(WalkerAlly, load(STATS_PATH % "gray") as TankStats,
 			_walker_lime.shooter.position + WALKER_START, _walker_lime.root) as WalkerAlly
-	walker.walk_velocity = WALKER_VELOCITY
-	walker.walk_left = WALKER_DISTANCE
+	walker.start_walk(WALKER_VELOCITY, WALKER_DISTANCE)
 	_walker_lime.ally = walker
 	_side_lime = _make_probe(7, StillEnemy, lime, false, Vector2.ZERO)
 	_side_lime.target.position = _side_lime.shooter.position + SIDE_TARGET_OFFSET
 	var side_walker: WalkerAlly = _spawn(WalkerAlly, load(STATS_PATH % "gray") as TankStats,
 			_side_lime.shooter.position + SIDE_WALKER_START, _side_lime.root) as WalkerAlly
-	side_walker.walk_velocity = SIDE_WALKER_VELOCITY
-	side_walker.walk_left = SIDE_WALKER_DISTANCE
+	side_walker.start_walk(SIDE_WALKER_VELOCITY, SIDE_WALKER_DISTANCE)
 	_side_lime.ally = side_walker
 	_start_time = _elapsed
 

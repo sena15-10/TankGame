@@ -34,8 +34,9 @@ var enemies_left: int = 0
 var nav: NavGrid = NavGrid.new()
 
 
-## シーンツリーに入れた後で呼ぶ。
-func build(data: StageData) -> void:
+## シーンツリーに入れた後で呼ぶ。aim_fire_rate_scale は、難易度によるねらい撃ち率の倍率（仕様書 4-5）で、
+## 置く敵すべてに渡す。
+func build(data: StageData, aim_fire_rate_scale: float = 1.0) -> void:
 	var stage: Stage = STAGE_SCENE.instantiate() as Stage
 	add_child(stage)
 	stage.build(data)
@@ -63,6 +64,7 @@ func build(data: StageData) -> void:
 			var enemy: Enemy = ENEMY_SCENES[type].instantiate() as Enemy
 			enemy.target = player
 			enemy.nav = nav
+			enemy.aim_fire_rate_scale = aim_fire_rate_scale
 			_add_enemy(enemy, cell)
 		else:
 			var placeholder: PlaceholderEnemy = (
