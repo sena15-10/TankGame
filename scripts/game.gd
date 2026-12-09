@@ -15,7 +15,7 @@ const INTRO_SECONDS: float = 2.0
 ## じゅんびタイム（秒）。開始表示が終わってからこの時間は、敵は弾を撃たない（仕様書 4-2）。
 const PREPARE_SECONDS: float = 1.5
 const CLEAR_SECONDS: float = 2.0
-## 自機が撃破されてから、やり直し（または GAME OVER）までの時間。爆発を見せるため。
+## 自機が撃破されてから、やり直し（または GAME OVER）までの時間。面を止めたまま、爆発を見せるため。
 const MISS_SECONDS: float = 1.5
 ## 「GAME OVER」「ALL CLEAR」を見せてから、リザルト画面を出すまでの時間。
 const RESULT_DELAY_SECONDS: float = 2.0
@@ -239,8 +239,11 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 func _on_player_destroyed() -> void:
 	if _phase != Phase.PLAYING:
 		return
-	# ミスが決まった時点までに倒れた敵だけを覚える。MISS 表示の間に倒れた敵は、やり直すと出てくる。
-	# そうしないと、この間に最後の1台が倒れたとき、敵が0台の面になってクリアできなくなるため。
+	# ミスが決まったら、敵・弾・地雷をその場で止める（自機の爆発だけは最後まで見せる）。
+	# 止めないと、MISS 表示の間に敵が動いたり倒れたりして、何が起きたか分かりにくいため。
+	_world.freeze()
+	# ミスが決まった時点までに倒れた敵だけを覚える。同じフレームで自機より後に倒れた敵は、やり直すと出てくる。
+	# そうしないと、そこで最後の1台が倒れたとき、敵が0台の面になってクリアできなくなるため。
 	_defeated_cells.append_array(_world.destroyed_enemy_cells)
 	_lives.lose_one()
 	_stats.misses += 1
