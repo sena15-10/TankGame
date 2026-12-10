@@ -179,6 +179,16 @@ func get_enemies() -> Array[Enemy]:
 	return enemies
 
 
+## 面の中身をまるごと止める（自機が撃破されてミスが決まったとき。仕様書 4-2）。
+## 敵・弾・地雷は止めるが、いま出ている爆発だけは最後まで見せる。何が起きたか分かるようにするため。
+## 爆発は、親が止まっていても動くよう PAUSABLE にする（一時停止メニューの間は、ほかと同じく止まる）。
+func freeze() -> void:
+	process_mode = Node.PROCESS_MODE_DISABLED
+	for child: Node in get_children():
+		if child is Explosion:
+			child.process_mode = Node.PROCESS_MODE_PAUSABLE
+
+
 ## 画面にある弾と地雷をすべて消す（地雷は爆発させずに消す）。
 func remove_bullets_and_mines() -> void:
 	for child: Node in get_children():

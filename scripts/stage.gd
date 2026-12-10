@@ -3,12 +3,11 @@ extends Node2D
 ## 床・木の壁・穴を図形で描き、木の壁と穴の当たり判定を作る。
 ## 穴は戦車だけが止まり、弾は通り抜ける（穴だけ別のレイヤーにしてある）。
 ## 赤い壁は1マスずつ壊れるので、World が BreakableWall として別に置く。
+## ただし見た目は、木の壁とつなげて立体に見せるため、赤い壁もここでまとめて描く（WallPainter）。
+## 赤い壁が壊れたら、そのマスを描くのをやめて、まわりの壁の横の面や影を描き直す。
 
 const FLOOR_COLOR: Color = Color(0.80, 0.72, 0.56)
 const GRID_COLOR: Color = Color(0.0, 0.0, 0.0, 0.06)
-const WALL_COLOR: Color = Color(0.30, 0.36, 0.44)
-const WALL_EDGE_COLOR: Color = Color(0.18, 0.22, 0.28)
-const WALL_EDGE_WIDTH: float = 2.0
 ## 穴は、床の上の暗い丸（●）で「くぼみ」に見せる。1マスに1つ描く。
 const HOLE_COLOR: Color = Color(0.10, 0.09, 0.08)
 const HOLE_EDGE_COLOR: Color = Color(0.36, 0.31, 0.24)
@@ -18,12 +17,30 @@ const HOLE_EDGE_WIDTH: float = 2.5
 
 var _wall_cells: Array[Vector2i] = []
 var _hole_cells: Array[Vector2i] = []
+## まだ壊れていない赤い壁のマス。
+var _breakable_cells: Array[Vector2i] = []
+## 木の壁と赤い壁を合わせた「壁があるマス」。となりに壁があるかを調べるのに使う。
+var _solid_cells: Dictionary[Vector2i, bool] = {}
+
+
+func _enter_tree() -> void:
+	# 赤い壁は World があとから置くので、木に入ってきた BreakableWall を見つけて、
+	# 壊れて消えるときの合図（tree_exiting）につなぐ。World のコードを変えずにすむ。
+	if not get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.connect(_on_node_added)
+
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.disconnect(_on_node_added)
 
 
 ## StageData から壁と穴を作り直す。
 func build(data: StageData) -> void:
 	_wall_cells = data.wall_cells.duplicate()
 	_hole_cells = data.hole_cells.duplicate()
+	_breakable_cells = data.breakable_cells.duplicate()
+	_update_solid_cells()
 	_rebuild_body($Walls as StaticBody2D, Constants.LAYER_WALL, _wall_cells)
 	# 弾のマスクには穴のレイヤーを入れていないので、弾は穴の上を通り抜ける。
 	_rebuild_body($Holes as StaticBody2D, Constants.LAYER_HOLE, _hole_cells)
@@ -97,7 +114,38 @@ func _draw() -> void:
 		var hole_center: Vector2 = StageData.cell_to_position(cell)
 		draw_circle(hole_center, HOLE_RADIUS, HOLE_EDGE_COLOR, true, -1.0, true)
 		draw_circle(hole_center, HOLE_RADIUS - HOLE_EDGE_WIDTH, HOLE_COLOR, true, -1.0, true)
+	# 影は床と穴の上、壁の下に描く。先に全部の影を描いてから壁を重ねる。
+	WallPainter.draw_shadows(self, _wall_cells)
+	WallPainter.draw_shadows(self, _breakable_cells)
 	for cell: Vector2i in _wall_cells:
-		var cell_rect: Rect2 = Rect2(Vector2(cell) * tile, Vector2(tile, tile))
-		draw_rect(cell_rect, WALL_EDGE_COLOR)
-		draw_rect(cell_rect.grow(-WALL_EDGE_WIDTH), WALL_COLOR)
+		WallPainter.draw_block(self, cell, _solid_cells, WallPainter.Style.WOOD)
+	for cell: Vector2i in _breakable_cells:
+		WallPainter.draw_block(self, cell, _solid_cells, WallPainter.Style.BRICK)
+
+
+func _update_solid_cells() -> void:
+	_solid_cells.clear()
+	for cell: Vector2i in _wall_cells:
+		_solid_cells[cell] = true
+	for cell: Vector2i in _breakable_cells:
+		_solid_cells[cell] = true
+
+
+func _on_node_added(node: Node) -> void:
+	var wall: BreakableWall = node as BreakableWall
+	if wall == null:
+		return
+	wall.tree_exiting.connect(_on_breakable_wall_exiting.bind(_position_to_cell(wall.position)))
+
+
+## 赤い壁が壊れたら、そのマスを描くのをやめる。上の壁に横の面が出るなど、まわりも変わるので全部描き直す。
+func _on_breakable_wall_exiting(cell: Vector2i) -> void:
+	if not is_inside_tree() or is_queued_for_deletion():
+		return
+	_breakable_cells.erase(cell)
+	_update_solid_cells()
+	queue_redraw()
+
+
+static func _position_to_cell(pos: Vector2) -> Vector2i:
+	return Vector2i((pos / float(Constants.TILE_SIZE)).floor())

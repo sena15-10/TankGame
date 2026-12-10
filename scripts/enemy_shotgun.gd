@@ -92,6 +92,7 @@ func _fire_fan_bullet(is_center: bool, bullets: Array[Bullet]) -> bool:
 	bullet.setup(_muzzle.global_position, shoot_dir, stats.max_bounces, stats.bullet_speed)
 	# 橙は敵なので、ほかの敵がよけられるように、敵の弾として撃つ（Tank の try_fire と同じ）。
 	bullet.from_enemy = true
+	BulletPathAvoid.mark_shot(bullet, stats)
 	bullet.tree_exited.connect(_on_bullet_removed)
 	get_parent().add_child(bullet)
 	Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)

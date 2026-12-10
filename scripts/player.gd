@@ -24,6 +24,11 @@ const NUMBER_LABEL_FONT_SIZE: int = 12
 ## ネットから届いた操作を入れる別の PlayerInput をここに入れる。
 var input: PlayerInput = null
 
+## 確認用の無敵。true のあいだは、弾や地雷の爆発が当たっても撃破されない。
+## 面の最後まで倒れずに確かめるためのもので、エディタから動かしたときだけ game.gd の F2 キーで入れる
+## （書き出したゲームでは入らないので、仕様書 4-2 の一撃ルールは変わらない）。
+var invincible: bool = false
+
 
 func _ready() -> void:
 	super()
@@ -33,6 +38,9 @@ func _ready() -> void:
 			| Constants.LAYER_HOLE)
 	if input == null:
 		input = PlayerInput.for_player(player_number)
+	# エイム線はマウスカーソルまでのびる線なので、マウスで狙う人だけに出す。
+	# パッドで動かす 2P などに出すと、その人の狙いと関係のない、1P のカーソルへの線になってしまうため。
+	$AimLine.visible = input.device == PlayerInput.KEYBOARD_MOUSE
 	if PLAYER_COLORS.has(player_number):
 		_body_sprite.modulate = PLAYER_COLORS[player_number]
 		_turret_sprite.modulate = PLAYER_COLORS[player_number]
@@ -66,3 +74,11 @@ func _add_number_label() -> void:
 	label.add_theme_color_override(&"font_outline_color", Color.BLACK)
 	label.add_theme_constant_override(&"outline_size", 3)
 	add_child(label)
+
+
+## 無敵のときは撃破されない。当たった弾は弾の側（自分からぶつかったときは move_tank）で消すので、
+## ここでは何もしなくてよい。
+func take_hit() -> void:
+	if invincible:
+		return
+	super()

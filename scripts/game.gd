@@ -15,7 +15,7 @@ const INTRO_SECONDS: float = 2.0
 ## じゅんびタイム（秒）。開始表示が終わってからこの時間は、敵は弾を撃たない（仕様書 4-2）。
 const PREPARE_SECONDS: float = 1.5
 const CLEAR_SECONDS: float = 2.0
-## 自機が撃破されてから、やり直し（または GAME OVER）までの時間。爆発を見せるため。
+## 自機が撃破されてから、やり直し（または GAME OVER）までの時間。面を止めたまま、爆発を見せるため。
 const MISS_SECONDS: float = 1.5
 ## 「GAME OVER」「ALL CLEAR」を見せてから、リザルト画面を出すまでの時間。
 const RESULT_DELAY_SECONDS: float = 2.0
@@ -26,6 +26,8 @@ const MISS_TEXT: String = "MISS"
 const BONUS_LIFE_TEXT: String = "残機 +1"
 ## 難易度ごとの、ねらい撃ち率の倍率（仕様書 4-5）。
 const DIFFICULTY_DATA: Difficulty = preload("res://data/difficulty.tres")
+## 確認用の無敵が入っているときに、画面上部の表示の後ろに足す。ふつうに遊んでいると思いこまないように出す。
+const INVINCIBLE_STATUS_TEXT: String = "    無敵（F2）"
 
 ## セーブのファイル。確認用シーンでは、本物の記録を書きかえないよう別のファイルにする。
 var save_path: String = SaveData.DEFAULT_PATH
@@ -46,6 +48,8 @@ var _stats: GameStats = GameStats.new()
 ## ミスが決まる前に倒れた敵の開始マス。ミスのあと同じ面をやり直すときだけ、この敵を置かない（仕様書 4-2）。
 ## 次の面・新しいゲーム・確認用の面の切り替えでは空にして、すべての敵を置く。
 var _defeated_cells: Array[Vector2i] = []
+## 確認用の無敵（F2 キーで入れる・切る）。面を作り直すと自機も作り直されるので、ここで覚えておいて引きつぐ。
+var _invincible: bool = false
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
@@ -82,6 +86,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_debug_change_stage(1)
 		KEY_PAGEUP:
 			_debug_change_stage(-1)
+		KEY_F2:
+			_debug_toggle_invincible()
 
 
 ## ゲームパッドのスタートボタンでも一時停止する（仕様書 4-1。2P からはパッドで遊ぶため）。
@@ -149,6 +155,25 @@ func _debug_change_stage(step: int) -> void:
 	_start_stage(wrapi(_stage_number + step, 1, _stage_count + 1))
 
 
+## 確認用: エディタから実行したときだけ、自機の無敵を入れる・切る（倒れずに面の最後まで確かめるため）。
+## 書き出したゲームでは何もしないので、仕様書 4-2 の一撃ルールは変わらない。
+func _debug_toggle_invincible() -> void:
+	if not OS.has_feature("editor"):
+		return
+	_invincible = not _invincible
+	_apply_invincible()
+	_update_status()
+
+
+## いまの自機（協力プレイでは全員）に、無敵の入・切を伝える。面を作り直したときも呼んで、新しい自機に引きつぐ。
+func _apply_invincible() -> void:
+	if _world == null:
+		return
+	for each_player: Player in _world.players:
+		if is_instance_valid(each_player):
+			each_player.invincible = _invincible
+
+
 ## 面を最初から作り直し、開始表示を出す。keep_defeated が true（ミスのあとのやり直し）のときだけ、
 ## ミスが決まる前に倒れた敵を置かない（仕様書 4-2）。残りの敵は、ステージファイルの最初の位置から始める。
 func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
@@ -183,6 +208,7 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	add_child(_world)
 	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty),
 			clampi(GameStart.player_count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS))
+	_apply_invincible()
 	# 協力プレイでは、全員撃破されたときだけミスにする（仕様書 8-1）。1人がやられても、残りの人で続けられ、
 	# やられた人は次の面（ミスしたときは、やり直しの面）で復帰する。残機も、ミスのときに1つだけ減る。
 	_world.all_players_destroyed.connect(_on_player_destroyed)
@@ -249,8 +275,11 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 func _on_player_destroyed() -> void:
 	if _phase != Phase.PLAYING:
 		return
-	# ミスが決まった時点までに倒れた敵だけを覚える。MISS 表示の間に倒れた敵は、やり直すと出てくる。
-	# そうしないと、この間に最後の1台が倒れたとき、敵が0台の面になってクリアできなくなるため。
+	# ミスが決まったら、敵・弾・地雷をその場で止める（自機の爆発だけは最後まで見せる）。
+	# 止めないと、MISS 表示の間に敵が動いたり倒れたりして、何が起きたか分かりにくいため。
+	_world.freeze()
+	# ミスが決まった時点までに倒れた敵だけを覚える。同じフレームで自機より後に倒れた敵は、やり直すと出てくる。
+	# そうしないと、そこで最後の1台が倒れたとき、敵が0台の面になってクリアできなくなるため。
 	_defeated_cells.append_array(_world.destroyed_enemy_cells)
 	_lives.lose_one()
 	_stats.misses += 1
@@ -334,3 +363,5 @@ func _update_status() -> void:
 	# 地雷の数は 1P のもの。協力プレイで全員ぶん並べると、上部の表示が長くなりすぎるため。
 	_status_label.text = "STAGE %d    残機 %d    敵 %d    地雷 %d" % [
 			_stage_number, _lives.count, enemies_left, mines_available]
+	if _invincible:
+		_status_label.text += INVINCIBLE_STATUS_TEXT

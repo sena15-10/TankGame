@@ -1,0 +1,51 @@
+{
+ "stage": 34,
+ "terrain": "T4",
+ "player_starts": [
+  [
+   2,
+   8
+  ],
+  [
+   2,
+   5
+  ],
+  [
+   2,
+   11
+  ],
+  [
+   2,
+   2
+  ]
+ ],
+ "enemies": {
+  "normal": [
+   {
+    "type": "orange",
+    "x": 23,
+    "y": 7
+   },
+   {
+    "type": "orange",
+    "x": 22,
+    "y": 8
+   },
+   {
+    "type": "orange",
+    "x": 23,
+    "y": 9
+   },
+   {
+    "type": "orange",
+    "x": 22,
+    "y": 10
+   },
+   {
+    "type": "orange",
+    "x": 23,
+    "y": 11
+   }
+  ]
+ }
+}

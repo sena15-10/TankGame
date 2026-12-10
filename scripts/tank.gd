@@ -45,6 +45,8 @@ func _ready() -> void:
 		_turret_sprite.texture = stats.turret_texture
 	_body_sprite.modulate = stats.body_color
 	_turret_sprite.modulate = stats.body_color
+	# 影と明るい縁取り（仕様書 11-4）。画像を決めたあとに置き、同じ画像の写しを使う。
+	TankDecoration.attach(self, _body, _body_sprite, _turret, _turret_sprite)
 	if stats.move_speed > 0.0:
 		_move_sfx = Sfx.create_loop_player(self, Sfx.TANK_MOVE, stats.move_sound_volume_db)
 
@@ -169,6 +171,8 @@ func try_fire() -> bool:
 	bullet.setup(_muzzle.global_position, shoot_dir, stats.max_bounces, stats.bullet_speed)
 	# 敵の撃った弾かを覚えさせる（敵は、敵の弾を自機の弾とは別の率でよけるため）。
 	bullet.from_enemy = (collision_layer & Constants.LAYER_ENEMY) != 0
+	# 黄緑から上の色の弾かも覚えさせる（茶・青・黄は、その弾の通り道にだけ入らないため）。
+	BulletPathAvoid.mark_shot(bullet, stats)
 	bullet.tree_exited.connect(_on_bullet_removed)
 	get_parent().add_child(bullet)
 	Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)

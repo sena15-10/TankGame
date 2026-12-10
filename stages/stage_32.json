@@ -1,0 +1,51 @@
+{
+ "stage": 32,
+ "terrain": "T9",
+ "player_starts": [
+  [
+   2,
+   4
+  ],
+  [
+   5,
+   4
+  ],
+  [
+   2,
+   7
+  ],
+  [
+   5,
+   7
+  ]
+ ],
+ "enemies": {
+  "normal": [
+   {
+    "type": "graybrown",
+    "x": 21,
+    "y": 3
+   },
+   {
+    "type": "black",
+    "x": 23,
+    "y": 5
+   },
+   {
+    "type": "lime",
+    "x": 18,
+    "y": 6
+   },
+   {
+    "type": "black",
+    "x": 22,
+    "y": 12
+   },
+   {
+    "type": "graybrown",
+    "x": 19,
+    "y": 14
+   }
+  ]
+ }
+}
