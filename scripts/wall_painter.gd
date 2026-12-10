@@ -3,8 +3,16 @@ extends RefCounted
 ## 壁（木の壁・赤い壁）を「上の面」「手前の横の面」「床に落ちる影」に分けて描く。
 ## 2D の見下ろしでも、積み木を少しななめ上から見たように高さが見えるようにする（仕様書 11-4）。
 ## 描くだけの道具で、当たり判定には関わらない。壁の当たり判定は今までどおり1マスの四角のまま。
+## VisualStyle.use_images が true なら、上の面と横の面に表面の画像（tools/make_wall_textures.py で作る）を貼る。
+## 形・高さ・影・ふちは画像のときも図形で描くので、画像を外しても見た目の作りは変わらない。
 
 enum Style { WOOD, BRICK }
+
+## 上の面の表面の画像（256×256、つなぎ目なし）。マスの位置で切り出すので、つながった壁は模様もつながる。
+const WOOD_TEXTURE: Texture2D = preload("res://assets/textures/wall_wood.png")
+const BRICK_TEXTURE: Texture2D = preload("res://assets/textures/wall_brick.png")
+## 横の面は、上の面と同じ画像を暗くして貼る（光が当たらない面に見せる）。
+const SIDE_TEXTURE_SHADE: Color = Color(0.62, 0.62, 0.66)
 
 ## 手前の横の面の高さ（px）。マス（32px）の下側をこの高さだけ暗く塗る。
 ## 当たり判定（1マス）からはみ出さないよう、マスの中に収める。
@@ -55,6 +63,9 @@ static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vec
 	var side_color: Color = WOOD_SIDE_COLOR if is_wood else BRICK_SIDE_COLOR
 	var edge_color: Color = WOOD_EDGE_COLOR if is_wood else BRICK_EDGE_COLOR
 	var highlight_color: Color = WOOD_HIGHLIGHT_COLOR if is_wood else BRICK_HIGHLIGHT_COLOR
+	var texture: Texture2D = null
+	if VisualStyle.use_images:
+		texture = WOOD_TEXTURE if is_wood else BRICK_TEXTURE
 
 	# 下が床のときだけ、マスの下側を「手前の横の面」にする。下も壁なら上の面が続いて見える。
 	var top_rect: Rect2 = rect
@@ -62,13 +73,18 @@ static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vec
 		top_rect.size.y -= SIDE_HEIGHT
 		var side_rect: Rect2 = Rect2(rect.position.x, top_rect.end.y, rect.size.x, SIDE_HEIGHT)
 		canvas.draw_rect(side_rect, side_color)
+		if texture != null:
+			_draw_surface(canvas, texture, side_rect, SIDE_TEXTURE_SHADE)
 		# 上の面と横の面の境目（角）を暗い線で強調する。
 		canvas.draw_line(Vector2(rect.position.x, top_rect.end.y), Vector2(rect.end.x, top_rect.end.y),
 				edge_color, SEAM_WIDTH)
 	canvas.draw_rect(top_rect, top_color)
+	if texture != null:
+		_draw_surface(canvas, texture, top_rect, Color.WHITE)
 	if is_wood:
 		_draw_seams(canvas, rect, top_rect, open_up, open_left)
-	else:
+	elif texture == null:
+		# 画像のレンガには模様が入っているので、図形のレンガ模様は図形のときだけ描く。
 		_draw_bricks(canvas, top_rect)
 
 	# 上が床なら、上の面の上ふちに明るい線を入れて「光が当たっている角」に見せる。
@@ -86,6 +102,15 @@ static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vec
 	if open_right:
 		canvas.draw_rect(Rect2(rect.end.x - EDGE_WIDTH, rect.position.y, EDGE_WIDTH, rect.size.y),
 				edge_color)
+
+
+## area に texture を、その場所（ステージ上の位置）に当たる部分だけ切り出して貼る。
+## 画像の大きさは 32 の倍数なので、1マスぶんが画像のはしをまたぐことはない。
+static func _draw_surface(canvas: CanvasItem, texture: Texture2D, area: Rect2, shade: Color) -> void:
+	var texture_size: Vector2 = texture.get_size()
+	var source: Rect2 = Rect2(Vector2(fposmod(area.position.x, texture_size.x),
+			fposmod(area.position.y, texture_size.y)), area.size)
+	canvas.draw_texture_rect_region(texture, area, source, shade)
 
 
 ## 木の壁どうしの継ぎ目（上と左の辺）を細い線で描く。積み木を並べたように見せるため。
