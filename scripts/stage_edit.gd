@@ -10,6 +10,8 @@ extends RefCounted
 ## ・敵も1マスに1台で、スタート位置と同じマスには置けない。壁や穴で上書きされず、壁や穴のマスに置くと床になる
 ## ・敵のいるマスに別の色を置くと、色だけが置きかわる（台数は増えない）
 ## ・敵は上限の台数まで（上限は呼ぶ側が決める。進み具合で変えられるように）
+## ・まわり（外周）の木の壁は変えられない。外周が開いていると、戦車や弾が画面の外へ出てしまうため
+##   （本編のステージを読むときの決まりと同じ。scripts/stage_loader.gd）
 ##
 ## StageData.player_starts は、編集中はいつも4つぶん持ち、まだ置いていない番号は NO_CELL にしておく。
 
@@ -49,9 +51,20 @@ static func is_inside(cell: Vector2i) -> bool:
 			and cell.y >= 0 and cell.y < Constants.STAGE_ROWS)
 
 
+## まわり（外周）のマスなら true。
+static func is_border(cell: Vector2i) -> bool:
+	return (cell.x == 0 or cell.x == Constants.STAGE_COLS - 1
+			or cell.y == 0 or cell.y == Constants.STAGE_ROWS - 1)
+
+
+## 置いたり消したりできるマス（ステージの中で、外周ではないマス）なら true。
+static func can_edit(cell: Vector2i) -> bool:
+	return is_inside(cell) and not is_border(cell)
+
+
 ## cell に part を置く。ステージが変わったら true（同じものがもうあるときや、置けないときは false）。
 static func place(data: StageData, part: Part, cell: Vector2i) -> bool:
-	if not is_inside(cell):
+	if not can_edit(cell):
 		return false
 	var start_index: int = START_PARTS.find(part)
 	if start_index >= 0:
@@ -77,7 +90,7 @@ static func place(data: StageData, part: Part, cell: Vector2i) -> bool:
 ## cell に type（"gray" など）の敵を置く。ステージが変わったら true。
 ## 敵が limit 台いるときは、新しい敵は置けない（色の置きかえはできる）。
 static func place_enemy(data: StageData, type: String, cell: Vector2i, limit: int) -> bool:
-	if not is_inside(cell) or not Constants.ENEMY_LABELS.has(type) or data.player_starts.has(cell):
+	if not can_edit(cell) or not Constants.ENEMY_LABELS.has(type) or data.player_starts.has(cell):
 		return false
 	var index: int = data.enemy_cells.find(cell)
 	if index >= 0:
@@ -101,6 +114,8 @@ static func enemy_at(data: StageData, cell: Vector2i) -> String:
 
 ## cell にあるもの（壁・赤い壁・穴・スタート位置・敵）を消す。何か消したら true。
 static func erase(data: StageData, cell: Vector2i) -> bool:
+	if not can_edit(cell):
+		return false
 	if data.enemy_cells.has(cell):
 		data.remove_enemies_at([cell] as Array[Vector2i])
 		return true

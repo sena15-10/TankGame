@@ -7,6 +7,7 @@ extends Control
 ## ・ドラッグ: 押したまま動かすと、通ったマスに続けて壁が並ぶ（速く動かしても飛ばない）。右ドラッグで続けて消える
 ## ・置きかえ: 木の壁の上に穴を置くと穴になる。スタート位置を壁の上に置くと、そこは床になる
 ## ・スタート位置: 同じ番号は1つだけ（置き直すと移る）。壁のドラッグでは消えない
+## ・外周: まわりの木の壁は、消せないし、ほかの部品に置きかえられない（外周が開くと、戦車や弾が画面の外へ出るため）
 ## ・欄の上: 下の部品の欄をクリックしても、ステージには何も置かれない（欄のボタンは部品が選ばれる）
 ## ・タイトル: タイトルの「ステージメイク」ボタンが押せて、押すと合図が出る。編集画面の Esc で「もどる」の合図が出る
 ## 調べ終わると、新しいステージの編集画面を手でさわれる（「もどる」を押しても、タイトルへは移らない）。
@@ -27,13 +28,15 @@ const PART_CELLS: Array[Vector2i] = [
 const DRAG_ROW: int = 6
 const DRAG_FROM_COL: int = 5
 const DRAG_TO_COL: int = 9
+## 外周を調べる列。
+const BORDER_COL: int = 12
 ## 入力を送ってから、画面が受け取るまでに待つフレーム数。
 const INPUT_FRAMES: int = 2
 const FONT_SIZE: int = 13
 const TEXT_MARGIN: float = 8.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.75)
 const CHECK_NAMES: Array[String] = [
-	"はじめ", "置く", "消す", "ドラッグ", "置きかえ", "スタート位置", "欄の上", "タイトル",
+	"はじめ", "置く", "消す", "ドラッグ", "置きかえ", "スタート位置", "外周", "欄の上", "タイトル",
 ]
 const CHECK_TEXT: Array[String] = ["確認中", "OK", "NG"]
 
@@ -62,8 +65,9 @@ func _ready() -> void:
 	_set_check(3, await _check_drag())
 	_set_check(4, await _check_replace())
 	_set_check(5, await _check_starts())
-	_set_check(6, await _check_bar())
-	_set_check(7, await _check_title())
+	_set_check(6, await _check_border())
+	_set_check(7, await _check_bar())
+	_set_check(8, await _check_title())
 	var parts: PackedStringArray = PackedStringArray()
 	var failed: PackedStringArray = PackedStringArray()
 	for index: int in CHECK_NAMES.size():
@@ -174,6 +178,37 @@ func _check_starts() -> bool:
 	return moved and kept and walls == DRAG_TO_COL - DRAG_FROM_COL and not_stacked
 
 
+func _check_border() -> bool:
+	var data: StageData = _maker.data
+	var border: int = (Constants.STAGE_COLS + Constants.STAGE_ROWS - 2) * 2
+	# 上・左・右下のかどの3か所で、消す・穴に置きかえる・スタート位置を置く、をためす。
+	var cells: Array[Vector2i] = [
+		Vector2i(BORDER_COL, 0), Vector2i(0, DRAG_ROW), Vector2i(Constants.STAGE_COLS - 1, Constants.STAGE_ROWS - 1),
+	]
+	for cell: Vector2i in cells:
+		await _click(cell, MOUSE_BUTTON_RIGHT)
+		_maker.select_part(StageEdit.Part.HOLE)
+		await _click(cell, MOUSE_BUTTON_LEFT)
+		_maker.select_part(StageEdit.Part.START_4)
+		await _click(cell, MOUSE_BUTTON_LEFT)
+	# 外周から内側へ右ドラッグしても、外周の壁は残ること（内側の壁は消える）。
+	var inner: Vector2i = Vector2i(BORDER_COL, 1)
+	_maker.select_part(StageEdit.Part.WALL)
+	await _click(inner, MOUSE_BUTTON_LEFT)
+	await _drag(Vector2i(BORDER_COL, 0), inner, MOUSE_BUTTON_RIGHT)
+	var kept: int = 0
+	for col: int in Constants.STAGE_COLS:
+		for row: int in Constants.STAGE_ROWS:
+			var cell: Vector2i = Vector2i(col, row)
+			if StageEdit.is_border(cell) and StageEdit.part_at(data, cell) == StageEdit.Part.WALL:
+				kept += 1
+	var inner_erased: bool = StageEdit.part_at(data, inner) == -1
+	_notes[6] = "外周 %d マスのうち %d マスが木の壁のまま・内側の壁は%s・4P は%s" % [
+			border, kept, "消えた" if inner_erased else "残った",
+			"置かれない" if data.player_starts[3] == StageEdit.NO_CELL else "置かれた"]
+	return kept == border and inner_erased and data.player_starts[3] == StageEdit.NO_CELL and data.hole_cells.is_empty()
+
+
 func _check_bar() -> bool:
 	var data: StageData = _maker.data
 	var before: int = data.wall_cells.size() + data.breakable_cells.size() + data.hole_cells.size()
@@ -187,7 +222,7 @@ func _check_bar() -> bool:
 	# 数字キーでも選べること。
 	await _press_key(KEY_2)
 	var by_key: bool = _maker.selected_part == StageEdit.Part.BREAKABLE
-	_notes[6] = "欄の「穴」をクリック → 部品 %d → %d マス、選ぶ部品は%s、数字キー 2 → %s" % [
+	_notes[7] = "欄の「穴」をクリック → 部品 %d → %d マス、選ぶ部品は%s、数字キー 2 → %s" % [
 			before, after, "穴になる" if selected else "変わらない", "赤い壁" if by_key else "変わらない"]
 	return after == before and selected and by_key
 
@@ -208,7 +243,7 @@ func _check_title() -> bool:
 	var enabled: bool = button != null and not button.disabled and button.focus_mode != Control.FOCUS_NONE
 	if button != null:
 		button.pressed.emit()
-	_notes[7] = "Esc → もどるの合図 %d 回、タイトルのボタン: %s・押すと合図 %d 回・移る先のシーン%s" % [
+	_notes[8] = "Esc → もどるの合図 %d 回、タイトルのボタン: %s・押すと合図 %d 回・移る先のシーン%s" % [
 			_back_count, "押せる" if enabled else "押せない", _stage_make_count,
 			"あり" if scene_set else "なし"]
 	remove_child(title)

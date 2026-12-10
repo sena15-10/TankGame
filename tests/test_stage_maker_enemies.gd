@@ -6,7 +6,7 @@ extends Control
 ## ・色の置きかえ: 青の上に赤を置くと赤になり、台数は変わらない
 ## ・上限: はじめの上限（8台）の次は置けない。1台消すと、また置ける。ドラッグでも上限で止まる。
 ##   上限を 12 台にすると 12 台まで置けて、13 台目は置けない
-## ・重ならない: スタート位置のマスに敵は置けない。敵のマスにスタート位置は置けない
+## ・重ならない: スタート位置のマスに敵は置けない。敵のマスにスタート位置は置けない。外周の壁の上にも置けない
 ## ・壁で消えない: 壁のドラッグで敵は残る。敵を壁のマスに置くと、そこは床になる
 ## ・欄と台数: 欄の色のボタンで敵が選べる。部品を選ぶと敵の選択は外れる。台数の表示が合っていて、上限で赤くなる
 ## 調べ終わると、新しいステージの編集画面を手でさわれる（上限は 8 台。「もどる」を押しても、タイトルへは移らない）。
@@ -158,9 +158,15 @@ func _check_overlap() -> bool:
 	await _click(enemy_cell, MOUSE_BUTTON_LEFT)
 	var start_on_enemy: bool = data.player_starts[1] == enemy_cell
 	var kept: bool = StageEdit.enemy_at(data, enemy_cell) == "gray" and data.player_cell == start_cell
-	_notes[4] = "1P のマスに敵 → %s、敵のマスに 2P → %s" % [
-			"置けた" if enemy_on_start else "置けない", "置けた" if start_on_enemy else "置けない"]
-	return not enemy_on_start and not start_on_enemy and kept
+	# まわり（外周）の壁の上には、敵を置けないこと（外周が開くと、戦車や弾が画面の外へ出るため）。
+	var border_cell: Vector2i = Vector2i(FIRST_COL, 0)
+	_maker.select_enemy("gray")
+	await _click(border_cell, MOUSE_BUTTON_LEFT)
+	var on_border: bool = data.enemy_cells.has(border_cell) or not data.wall_cells.has(border_cell)
+	_notes[4] = "1P のマスに敵 → %s、敵のマスに 2P → %s、外周の壁に敵 → %s" % [
+			"置けた" if enemy_on_start else "置けない", "置けた" if start_on_enemy else "置けない",
+			"置けた" if on_border else "置けない"]
+	return not enemy_on_start and not start_on_enemy and kept and not on_border
 
 
 func _check_walls() -> bool:
