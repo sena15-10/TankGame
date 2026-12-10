@@ -7,6 +7,9 @@ extends RefCounted
 ## ・スタート位置は番号ごとに1つ。同じ番号をもう一度置くと、前の場所から移る
 ## ・スタート位置は、壁や穴で上書きされない（壁をドラッグして、うっかり消さないように）。消すのは erase だけ
 ## ・スタート位置を壁や穴のマスに置くと、そこは床になる（戦車は床にしか置けないため）
+## ・敵も1マスに1台で、スタート位置と同じマスには置けない。壁や穴で上書きされず、壁や穴のマスに置くと床になる
+## ・敵のいるマスに別の色を置くと、色だけが置きかわる（台数は増えない）
+## ・敵は上限の台数まで（上限は呼ぶ側が決める。進み具合で変えられるように）
 ##
 ## StageData.player_starts は、編集中はいつも4つぶん持ち、まだ置いていない番号は NO_CELL にしておく。
 
@@ -18,6 +21,12 @@ const NO_CELL: Vector2i = StageLoader.INVALID_CELL
 const START_PARTS: Array[Part] = [Part.START_1, Part.START_2, Part.START_3, Part.START_4]
 ## 新しいステージの 1P のスタート位置（本編のほとんどの地形と同じ場所）。
 const DEFAULT_START: Vector2i = Vector2i(2, 8)
+## 置ける敵の台数の上限。はじめは仕様書 8-2 の 8 台。MAX_ENEMIES_FULL は、本編でいちばん敵の多い面（40面）と
+## 同じ台数で、本編を進めると使えるようにする上限（切りかえは、あとの手順で作る）。
+const MAX_ENEMIES: int = 8
+const MAX_ENEMIES_FULL: int = 12
+## 「敵がいない」ときの種類の名前。
+const NO_ENEMY: String = ""
 
 
 ## 新しいステージ: まわりを木の壁で囲み、1P のスタート位置だけを置く。
@@ -48,14 +57,14 @@ static func place(data: StageData, part: Part, cell: Vector2i) -> bool:
 	if start_index >= 0:
 		if data.player_starts[start_index] == cell:
 			return false
-		# ほかの番号のスタート位置があるマスには置かない（1マスに1つだけ）。
-		if data.player_starts.has(cell):
+		# ほかの番号のスタート位置や、敵があるマスには置かない（1マスに1つだけ）。
+		if data.player_starts.has(cell) or data.enemy_cells.has(cell):
 			return false
 		_clear_terrain(data, cell)
 		_set_start(data, start_index, cell)
 		return true
-	# スタート位置は、壁や穴で上書きしない。
-	if data.player_starts.has(cell):
+	# スタート位置と敵は、壁や穴で上書きしない。
+	if data.player_starts.has(cell) or data.enemy_cells.has(cell):
 		return false
 	var cells: Array[Vector2i] = _terrain_cells(data, part)
 	if cells.has(cell):
@@ -65,8 +74,36 @@ static func place(data: StageData, part: Part, cell: Vector2i) -> bool:
 	return true
 
 
-## cell にあるもの（壁・赤い壁・穴・スタート位置）を消す。何か消したら true。
+## cell に type（"gray" など）の敵を置く。ステージが変わったら true。
+## 敵が limit 台いるときは、新しい敵は置けない（色の置きかえはできる）。
+static func place_enemy(data: StageData, type: String, cell: Vector2i, limit: int) -> bool:
+	if not is_inside(cell) or not Constants.ENEMY_LABELS.has(type) or data.player_starts.has(cell):
+		return false
+	var index: int = data.enemy_cells.find(cell)
+	if index >= 0:
+		if data.enemy_types[index] == type:
+			return false
+		data.enemy_types[index] = type
+		return true
+	if data.enemy_cells.size() >= limit:
+		return false
+	_clear_terrain(data, cell)
+	data.enemy_types.append(type)
+	data.enemy_cells.append(cell)
+	return true
+
+
+## cell にいる敵の種類。いなければ NO_ENEMY。
+static func enemy_at(data: StageData, cell: Vector2i) -> String:
+	var index: int = data.enemy_cells.find(cell)
+	return data.enemy_types[index] if index >= 0 else NO_ENEMY
+
+
+## cell にあるもの（壁・赤い壁・穴・スタート位置・敵）を消す。何か消したら true。
 static func erase(data: StageData, cell: Vector2i) -> bool:
+	if data.enemy_cells.has(cell):
+		data.remove_enemies_at([cell] as Array[Vector2i])
+		return true
 	var start_index: int = data.player_starts.find(cell)
 	if start_index >= 0:
 		_set_start(data, start_index, NO_CELL)
@@ -74,7 +111,7 @@ static func erase(data: StageData, cell: Vector2i) -> bool:
 	return _clear_terrain(data, cell)
 
 
-## cell にある部品。何もない（床）なら -1。
+## cell にある部品（壁・赤い壁・穴・スタート位置）。何もない（床や、敵だけのマス）なら -1。
 static func part_at(data: StageData, cell: Vector2i) -> int:
 	var start_index: int = data.player_starts.find(cell)
 	if start_index >= 0:
