@@ -15,6 +15,9 @@ enum Mode {
 }
 
 const FIRST_STAGE: int = 1
+## 遊べる人数（仕様書 8-1: 同じ画面で2〜4人）。今は協力プレイの土台として、確認用シーンから人数を入れて使う。
+const MIN_PLAYERS: int = 1
+const MAX_PLAYERS: int = 4
 
 ## 新しくゲームを始めるときの面。リザルトの「やり直す」も、この面からやり直す。
 static var stage_number: int = FIRST_STAGE
@@ -22,6 +25,8 @@ static var mode: Mode = Mode.TRIAL
 ## 難易度をえらぶ画面で選んだ難易度。タイトルを通らずに動かしたときは、ふつう。
 ## 次に難易度をえらぶ画面を開くときも、この難易度を選んだ状態で開く。
 static var difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
+## 遊ぶ人数。2人以上なら協力プレイ（全員撃破されたらミス、残機は全員で共有）。タイトルを通らずに動かしたときは 1人。
+static var player_count: int = MIN_PLAYERS
 
 
 ## この始め方で遊んだとき、どこまで進んだかをセーブするか。「はじめから」と「つづきから」だけセーブする

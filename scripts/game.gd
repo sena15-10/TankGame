@@ -90,6 +90,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_debug_toggle_invincible()
 
 
+## ゲームパッドのスタートボタンでも一時停止する（仕様書 4-1。2P からはパッドで遊ぶため）。
+func _unhandled_input(event: InputEvent) -> void:
+	var button_event: InputEventJoypadButton = event as InputEventJoypadButton
+	if button_event != null and button_event.pressed and button_event.button_index == JOY_BUTTON_START:
+		_pause()
+
+
 func _process(delta: float) -> void:
 	if _is_game_running():
 		_stats.add_time(delta, _phase == Phase.PLAYING)
@@ -158,10 +165,13 @@ func _debug_toggle_invincible() -> void:
 	_update_status()
 
 
-## いまの自機に、無敵の入・切を伝える。面を作り直したときも呼んで、新しい自機に引きつぐ。
+## いまの自機（協力プレイでは全員）に、無敵の入・切を伝える。面を作り直したときも呼んで、新しい自機に引きつぐ。
 func _apply_invincible() -> void:
-	if _world != null and is_instance_valid(_world.player):
-		_world.player.invincible = _invincible
+	if _world == null:
+		return
+	for each_player: Player in _world.players:
+		if is_instance_valid(each_player):
+			each_player.invincible = _invincible
 
 
 ## 面を最初から作り直し、開始表示を出す。keep_defeated が true（ミスのあとのやり直し）のときだけ、
@@ -196,9 +206,12 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_world = World.new()
 	_world.name = "World"
 	add_child(_world)
-	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty))
+	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty),
+			clampi(GameStart.player_count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS))
 	_apply_invincible()
-	_world.player_destroyed.connect(_on_player_destroyed)
+	# 協力プレイでは、全員撃破されたときだけミスにする（仕様書 8-1）。1人がやられても、残りの人で続けられ、
+	# やられた人は次の面（ミスしたときは、やり直しの面）で復帰する。残機も、ミスのときに1つだけ減る。
+	_world.all_players_destroyed.connect(_on_player_destroyed)
 	_world.enemy_destroyed.connect(_on_enemy_destroyed)
 	# 開始表示の間は、面の中身をまるごと止める。
 	_world.process_mode = Node.PROCESS_MODE_DISABLED
@@ -347,6 +360,7 @@ func _update_status() -> void:
 	var mines_available: int = 0
 	if _world != null and is_instance_valid(_world.player):
 		mines_available = _world.player.get_mines_available()
+	# 地雷の数は 1P のもの。協力プレイで全員ぶん並べると、上部の表示が長くなりすぎるため。
 	_status_label.text = "STAGE %d    残機 %d    敵 %d    地雷 %d" % [
 			_stage_number, _lives.count, enemies_left, mines_available]
 	if _invincible:
