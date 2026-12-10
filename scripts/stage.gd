@@ -6,6 +6,9 @@ extends Node2D
 ## ただし見た目は、木の壁とつなげて立体に見せるため、赤い壁もここでまとめて描く（WallPainter）。
 ## 赤い壁が壊れたら、そのマスを描くのをやめて、まわりの壁の横の面や影を描き直す。
 
+## 床の地の色（板模様の元の色）。床そのものは FloorPainter が描くが、ほかのシーン（tests/test_fast_bullet など）が
+## 背景の色として使っているので、名前を残しておく。
+const FLOOR_COLOR: Color = FloorPainter.BASE_COLOR
 const GRID_COLOR: Color = Color(0.0, 0.0, 0.0, 0.06)
 ## 穴は、床の上の暗い丸（●）で「くぼみ」に見せる。1マスに1つ描く。
 const HOLE_COLOR: Color = Color(0.10, 0.09, 0.08)
