@@ -70,12 +70,11 @@ disabled = true
 text = "つづきから"
 
 [node name="StageMakeButton" type="Button" parent="Menu"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-focus_mode = 0
 theme_override_font_sizes/font_size = 22
-disabled = true
-text = "ステージメイク（準備中）"
+text = "ステージメイク"
 
 [node name="SettingsButton" type="Button" parent="Menu"]
 unique_name_in_owner = true
