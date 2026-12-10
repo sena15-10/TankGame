@@ -20,11 +20,30 @@
   ]
  ],
  "enemies": {
+  "easy": [
+   {
+    "type": "gray",
+    "x": 22,
+    "y": 9
+   }
+  ],
   "normal": [
    {
     "type": "gray",
     "x": 22,
     "y": 9
+   }
+  ],
+  "hard": [
+   {
+    "type": "gray",
+    "x": 22,
+    "y": 9
+   },
+   {
+    "type": "gray",
+    "x": 22,
+    "y": 6
    }
   ]
  }
