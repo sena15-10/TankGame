@@ -1,6 +1,7 @@
 class_name GameSettings
 extends RefCounted
-## 音量の設定（仕様書 F-17）。BGM と効果音の音量を、0〜100%（10% きざみ）で持つ。
+## 音量の設定（仕様書 F-17）とキー配置。BGM と効果音の音量を、0〜100%（10% きざみ）で持つ。
+## キー配置（どの操作をどのキーで行うか）の中身は scripts/key_bindings.gd にまとめてある。
 ## ゲームを閉じても残るよう、user://settings.cfg に保存する（Windows なら %APPDATA%/Godot/app_userdata/Tank/）。
 ## 音量は、default_bus_layout.tres の「BGM」「SFX」バス（音の通り道）の大きさとして反映する。
 ## BGM は game.gd、効果音は sfx.gd が、それぞれのバスに流している。
@@ -20,6 +21,7 @@ const VOLUME_STEP: int = 10
 
 var bgm_volume: int = MAX_VOLUME
 var sfx_volume: int = MAX_VOLUME
+var keys: KeyBindings = KeyBindings.new()
 var _path: String = DEFAULT_PATH
 
 
@@ -35,6 +37,7 @@ func read() -> void:
 		return
 	bgm_volume = _read_volume(file, KEY_BGM)
 	sfx_volume = _read_volume(file, KEY_SFX)
+	keys.read(file)
 
 
 ## いまの設定を保存する。
@@ -42,13 +45,15 @@ func write() -> Error:
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value(SECTION, KEY_BGM, bgm_volume)
 	file.set_value(SECTION, KEY_SFX, sfx_volume)
+	keys.write(file)
 	return file.save(_path)
 
 
-## いまの音量を、BGM と SFX のバスに反映する。
+## いまの音量を BGM と SFX のバスに、キー配置をゲームの操作に反映する。
 func apply() -> void:
 	_apply_to_bus(BUS_BGM, bgm_volume)
 	_apply_to_bus(BUS_SFX, sfx_volume)
+	keys.apply()
 
 
 ## 音量（0〜100%）を、バスの大きさ（dB）に直す。例: 100% → 0 dB、50% → 約 -6 dB。

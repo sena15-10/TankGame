@@ -29,12 +29,12 @@ anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -230.0
-offset_top = -150.0
+offset_top = -270.0
 offset_right = 230.0
-offset_bottom = 150.0
+offset_bottom = 270.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="HeadingLabel" type="Label" parent="Content"]
@@ -42,7 +42,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
 theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 40
+theme_override_font_sizes/font_size = 32
 text = "設定"
 horizontal_alignment = 1
 
@@ -50,7 +50,7 @@ horizontal_alignment = 1
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_constants/h_separation = 16
-theme_override_constants/v_separation = 18
+theme_override_constants/v_separation = 10
 columns = 3
 
 [node name="BgmName" type="Label" parent="Content/Volumes"]
@@ -95,9 +95,31 @@ theme_override_font_sizes/font_size = 22
 text = "100%"
 horizontal_alignment = 2
 
+[node name="KeysHeading" type="Label" parent="Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "操作（えらんで Enter → 新しいキーを押す）"
+horizontal_alignment = 1
+
+[node name="Keys" type="GridContainer" parent="Content"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/h_separation = 12
+theme_override_constants/v_separation = 6
+columns = 4
+
+[node name="ResetKeysButton" type="Button" parent="Content"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 36)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 18
+text = "操作をはじめの配置にもどす"
+
 [node name="BackButton" type="Button" parent="Content"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 46)
+custom_minimum_size = Vector2(200, 40)
 layout_mode = 2
 size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 22

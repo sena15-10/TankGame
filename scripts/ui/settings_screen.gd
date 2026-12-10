@@ -1,6 +1,8 @@
 class_name SettingsScreen
 extends Control
 ## 設定画面（仕様書 F-17「音量を設定できる」）。BGM と効果音の音量を 0〜100%（10% きざみ）で変える。
+## キー配置も変えられる。操作のボタンを押すと「キーを押す…」と出て、次に押したキーかマウスのボタンが
+## その操作に割り当たる（Esc でやめる）。ほかの操作と同じキーなら、2つを入れかえる（scripts/key_bindings.gd）。
 ## スライダーを動かすと、すぐに音量が変わる。保存は「もどる」か Esc で閉じるときに 1 回だけ行う
 ## （動かしている間に、何度もファイルへ書かないため）。
 ## タイトル画面と一時停止の画面の両方の上に重ねて出すので、閉じたことはシグナルで知らせるだけにする。
@@ -11,15 +13,28 @@ signal closed
 const PERCENT_FORMAT: String = "%d%%"
 ## 効果音の大きさを確かめるために鳴らす音。
 const PREVIEW_SOUND: AudioStream = Sfx.FIRE
+## キーを待っている間、操作のボタンに出す文字。
+const WAITING_TEXT: String = "キーを押す…"
+## 操作の名前の欄と、キーのボタンの大きさ（px）、文字の大きさ。
+const KEY_LABEL_WIDTH: float = 64.0
+const KEY_BUTTON_SIZE: Vector2 = Vector2(150.0, 30.0)
+const KEY_FONT_SIZE: int = 18
+## 「どの操作のキーも待っていない」。
+const NOT_WAITING: int = -1
 
 var _settings: GameSettings = null
 var _preview_player: AudioStreamPlayer = null
+## 操作ごとのボタン（KeyBindings.SLOTS と同じ順番）と、いまキーを待っている操作の番号。
+var _key_buttons: Array[Button] = []
+var _waiting_slot: int = NOT_WAITING
 
 @onready var _bgm_slider: HSlider = %BgmSlider
 @onready var _sfx_slider: HSlider = %SfxSlider
 @onready var _bgm_value: Label = %BgmValue
 @onready var _sfx_value: Label = %SfxValue
 @onready var _back_button: Button = %BackButton
+@onready var _keys_grid: GridContainer = %Keys
+@onready var _reset_keys_button: Button = %ResetKeysButton
 
 
 func _ready() -> void:
@@ -30,14 +45,41 @@ func _ready() -> void:
 	_bgm_slider.value_changed.connect(_on_bgm_slider_changed)
 	_sfx_slider.value_changed.connect(_on_sfx_slider_changed)
 	_back_button.pressed.connect(close)
+	_reset_keys_button.pressed.connect(_on_reset_keys_pressed)
+	_make_key_buttons()
 	# 後ろの画面（タイトルや一時停止）のボタンへ選択が移らないよう、上下の移動をこの画面の中で回す。
-	var focus_order: Array[Control] = [_bgm_slider, _sfx_slider, _back_button]
+	var focus_order: Array[Control] = [_bgm_slider, _sfx_slider]
+	focus_order.append_array(_key_buttons)
+	focus_order.append_array([_reset_keys_button, _back_button])
 	_link_focus(focus_order)
 	# 一時停止の上で開いても鳴るよう、この画面の子にする（この画面は一時停止の画面と同じく止まらない）。
 	_preview_player = AudioStreamPlayer.new()
 	_preview_player.stream = PREVIEW_SOUND
 	_preview_player.bus = GameSettings.BUS_SFX
 	add_child(_preview_player)
+
+
+## キーを待っている間は、押されたキー・マウスのボタンを、ほかのどこよりも先に受け取る
+## （ボタンや後ろの画面が、同じ入力で動かないように）。
+func _input(event: InputEvent) -> void:
+	if not visible or _waiting_slot == NOT_WAITING:
+		return
+	var is_key: bool = event is InputEventKey
+	if not is_key and not event is InputEventMouseButton:
+		return
+	get_viewport().set_input_as_handled()
+	if not event.is_pressed() or event.is_echo():
+		return
+	var is_escape: bool = is_key and (event as InputEventKey).physical_keycode == KEY_ESCAPE
+	var code: String = KeyBindings.event_to_code(event)
+	if not is_escape and code.is_empty():
+		# 割り当てられないボタン（ホイールの回転など）は、押されなかったことにして待ち続ける。
+		return
+	if not is_escape:
+		_settings.keys.assign(_waiting_slot, code)
+		_settings.keys.apply()
+	_waiting_slot = NOT_WAITING
+	_update_key_buttons()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -59,6 +101,8 @@ func open(settings: GameSettings) -> void:
 	_bgm_slider.set_value_no_signal(float(settings.bgm_volume))
 	_sfx_slider.set_value_no_signal(float(settings.sfx_volume))
 	_update_labels()
+	_waiting_slot = NOT_WAITING
+	_update_key_buttons()
 	show()
 	_bgm_slider.grab_focus()
 
@@ -67,6 +111,7 @@ func open(settings: GameSettings) -> void:
 func close() -> void:
 	if not visible:
 		return
+	_waiting_slot = NOT_WAITING
 	hide()
 	if _settings != null:
 		_settings.write()
@@ -88,6 +133,49 @@ func _on_sfx_slider_changed(value: float) -> void:
 	_settings.apply()
 	_update_labels()
 	_preview_player.play()
+
+
+## 操作ごとに、名前とボタンを1組ずつ並べる（数が多いので、シーンではなくここで作る）。
+func _make_key_buttons() -> void:
+	for index: int in KeyBindings.SLOTS.size():
+		var label: Label = Label.new()
+		label.text = KeyBindings.SLOTS[index]["label"] as String
+		label.custom_minimum_size = Vector2(KEY_LABEL_WIDTH, 0.0)
+		label.add_theme_font_size_override(&"font_size", KEY_FONT_SIZE)
+		_keys_grid.add_child(label)
+		var button: Button = Button.new()
+		button.name = "KeyButton%d" % index
+		button.custom_minimum_size = KEY_BUTTON_SIZE
+		button.add_theme_font_size_override(&"font_size", KEY_FONT_SIZE)
+		button.pressed.connect(_on_key_button_pressed.bind(index))
+		_keys_grid.add_child(button)
+		_key_buttons.append(button)
+
+
+func _on_key_button_pressed(slot: int) -> void:
+	if _settings == null:
+		return
+	# 待ち始めるのは次のフレームから。ボタンを押した Enter やクリックを、新しいキーとして受け取らないため。
+	_start_waiting.call_deferred(slot)
+
+
+func _start_waiting(slot: int) -> void:
+	_waiting_slot = slot
+	_update_key_buttons()
+
+
+func _on_reset_keys_pressed() -> void:
+	if _settings == null:
+		return
+	_settings.keys.reset()
+	_settings.keys.apply()
+	_update_key_buttons()
+
+
+func _update_key_buttons() -> void:
+	for index: int in _key_buttons.size():
+		_key_buttons[index].text = (WAITING_TEXT if index == _waiting_slot
+				else KeyBindings.code_to_text(_settings.keys.codes[index]))
 
 
 func _update_labels() -> void:
