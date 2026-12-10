@@ -20,6 +20,33 @@
   ]
  ],
  "enemies": {
+  "easy": [
+   {
+    "type": "purple",
+    "x": 21,
+    "y": 15
+   },
+   {
+    "type": "gray",
+    "x": 15,
+    "y": 4
+   },
+   {
+    "type": "gray",
+    "x": 15,
+    "y": 14
+   },
+   {
+    "type": "yellow",
+    "x": 21,
+    "y": 8
+   },
+   {
+    "type": "brown",
+    "x": 14,
+    "y": 2
+   }
+  ],
   "normal": [
    {
     "type": "purple",
@@ -38,6 +65,48 @@
    },
    {
     "type": "gray",
+    "x": 15,
+    "y": 14
+   },
+   {
+    "type": "yellow",
+    "x": 21,
+    "y": 8
+   },
+   {
+    "type": "yellow",
+    "x": 11,
+    "y": 13
+   },
+   {
+    "type": "brown",
+    "x": 14,
+    "y": 2
+   },
+   {
+    "type": "brown",
+    "x": 11,
+    "y": 15
+   }
+  ],
+  "hard": [
+   {
+    "type": "purple",
+    "x": 21,
+    "y": 2
+   },
+   {
+    "type": "purple",
+    "x": 21,
+    "y": 15
+   },
+   {
+    "type": "gray",
+    "x": 15,
+    "y": 4
+   },
+   {
+    "type": "brown",
     "x": 15,
     "y": 14
    },

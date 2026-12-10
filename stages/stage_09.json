@@ -20,6 +20,23 @@
   ]
  ],
  "enemies": {
+  "easy": [
+   {
+    "type": "lime",
+    "x": 22,
+    "y": 7
+   },
+   {
+    "type": "gray",
+    "x": 18,
+    "y": 2
+   },
+   {
+    "type": "gray",
+    "x": 20,
+    "y": 6
+   }
+  ],
   "normal": [
    {
     "type": "lime",
@@ -40,6 +57,33 @@
     "type": "gray",
     "x": 20,
     "y": 6
+   }
+  ],
+  "hard": [
+   {
+    "type": "lime",
+    "x": 22,
+    "y": 7
+   },
+   {
+    "type": "gray",
+    "x": 18,
+    "y": 2
+   },
+   {
+    "type": "gray",
+    "x": 16,
+    "y": 15
+   },
+   {
+    "type": "gray",
+    "x": 20,
+    "y": 6
+   },
+   {
+    "type": "gray",
+    "x": 19,
+    "y": 9
    }
   ]
  }
