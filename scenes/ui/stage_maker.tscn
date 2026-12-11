@@ -1,0 +1,104 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/stage_maker.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/stage.tscn" id="2"]
+[ext_resource type="Script" path="res://scripts/ui/stage_maker_overlay.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/ui/stage_maker_hint.gd" id="4"]
+
+[node name="StageMaker" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.18, 0.16, 0.13, 1)
+
+[node name="View" type="Node2D" parent="."]
+position = Vector2(71, 4)
+scale = Vector2(0.83, 0.83)
+
+[node name="Stage" parent="View" instance=ExtResource("2")]
+
+[node name="Overlay" type="Node2D" parent="View"]
+script = ExtResource("3")
+
+[node name="Bar" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_top = -92.0
+offset_right = -8.0
+offset_bottom = -4.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 2
+
+[node name="Row" type="HBoxContainer" parent="Bar"]
+layout_mode = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="Parts" type="HBoxContainer" parent="Bar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BackButton" type="Button" parent="Bar/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(86, 34)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 16
+text = "もどる"
+
+[node name="EnemyRow" type="HBoxContainer" parent="Bar"]
+layout_mode = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="Enemies" type="HBoxContainer" parent="Bar/EnemyRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="EnemyCount" type="Label" parent="Bar/EnemyRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(84, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "敵 0 / 8"
+horizontal_alignment = 2
+
+[node name="HintLabel" type="Label" parent="Bar"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.85, 0.85, 0.85, 1)
+theme_override_font_sizes/font_size = 14
+text = "左クリック: 置く ・ 右クリック: 消す ・ 押したまま動かす: 続けて置く（消す） ・ 数字キー: 部品をえらぶ ・ Esc: もどる"
+horizontal_alignment = 1
+script = ExtResource("4")
+
+[node name="BackDialog" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+title = "もどる"
+initial_position = 1
+size = Vector2i(420, 120)
+ok_button_text = "消してもどる"
+dialog_text = "作りかけのステージは消えます。
+タイトルへもどりますか？"
+cancel_button_text = "つづける"

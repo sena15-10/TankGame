@@ -1,0 +1,46 @@
+class_name StageMakerHint
+extends Label
+## ステージメイクの編集画面の、いちばん下の1行。
+## ふだんは操作の説明を出し、置けなかった・消せなかったときは、その理由を目立つ色でしばらく出す。
+
+## 理由を出しておく時間（秒）。読める長さで、次の操作のじゃまにならない長さ。
+@export var problem_seconds: float = 3.0
+@export var problem_color: Color = Color(1.0, 0.5, 0.4)
+
+## いま出している理由。出していないときは空。
+var problem: String = ""
+
+var _hint_text: String = ""
+var _hint_color: Color = Color.WHITE
+var _time_left: float = 0.0
+
+
+func _ready() -> void:
+	_hint_text = text
+	_hint_color = get_theme_color(&"font_color")
+	set_process(false)
+
+
+func _process(delta: float) -> void:
+	_time_left -= delta
+	if _time_left <= 0.0:
+		clear_problem()
+
+
+## 置けない・消せない理由を出す。
+func show_problem(message: String) -> void:
+	problem = message
+	text = message
+	add_theme_color_override(&"font_color", problem_color)
+	_time_left = problem_seconds
+	set_process(true)
+
+
+## 理由を消して、操作の説明に戻す（置けた・消せたときにも呼ぶ。古い理由が残らないように）。
+func clear_problem() -> void:
+	if problem.is_empty():
+		return
+	problem = ""
+	text = _hint_text
+	add_theme_color_override(&"font_color", _hint_color)
+	set_process(false)

@@ -16,6 +16,8 @@ extends Control
 signal start_selected
 ## 「つづきから」が押された。
 signal continue_selected
+## 「ステージメイク」が押された。
+signal stage_make_selected
 ## 「面をえらぶ（テスト用）」で、面と難易度が選ばれた（GameStart に始め方を入れたあと）。
 signal stage_selected(stage_number: int)
 
@@ -28,6 +30,8 @@ const STAGE_BUTTON_FONT_SIZE: int = 18
 ## ボタンを押して移るゲームのシーン。今は人数・モードを選ばず、1人で遊ぶ。
 ## 空にすると、シーンを切り替えずに合図（start_selected など）だけを出す（確認用シーンがタイトルに残るため）。
 @export_file("*.tscn") var game_scene_path: String = "res://scenes/main.tscn"
+## 「ステージメイク」を押して移る編集画面のシーン。空にすると、シーンを切り替えずに合図だけを出す。
+@export_file("*.tscn") var stage_maker_scene_path: String = "res://scenes/ui/stage_maker.tscn"
 ## 音量の設定のファイル。確認用シーンでは、本物の設定を書きかえないよう別のファイルにする。
 var settings_path: String = GameSettings.DEFAULT_PATH
 ## セーブのファイル。確認用シーンでは、本物の記録を使わないよう別のファイルにする。
@@ -41,6 +45,7 @@ var _pending_players: int = GameStart.MIN_PLAYERS
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
 @onready var _continue_button: Button = %ContinueButton
+@onready var _stage_make_button: Button = %StageMakeButton
 @onready var _settings_button: Button = %SettingsButton
 @onready var _settings_screen: SettingsScreen = $SettingsScreen
 @onready var _stage_select_button: Button = %StageSelectButton
@@ -56,6 +61,7 @@ var _pending_players: int = GameStart.MIN_PLAYERS
 func _ready() -> void:
 	_start_button.pressed.connect(_on_start_button_pressed)
 	_continue_button.pressed.connect(_on_continue_button_pressed)
+	_stage_make_button.pressed.connect(_on_stage_make_button_pressed)
 	_settings_button.pressed.connect(_on_settings_button_pressed)
 	_update_continue_button()
 	# 設定画面を閉じたら、選択を「設定」に戻す（Enter で続けて開け閉めできるように）。
@@ -173,6 +179,12 @@ func _update_continue_button() -> void:
 	if can_continue:
 		_continue_button.text = CONTINUE_TEXT_FORMAT % [
 				save.continue_stage(StageLoader.count_stages()), Difficulty.LABELS[save.difficulty]]
+
+
+func _on_stage_make_button_pressed() -> void:
+	stage_make_selected.emit()
+	if not stage_maker_scene_path.is_empty():
+		get_tree().change_scene_to_file(stage_maker_scene_path)
 
 
 func _on_settings_button_pressed() -> void:
