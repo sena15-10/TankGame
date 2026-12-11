@@ -142,6 +142,8 @@ func _add_players(data: StageData, player_count: int) -> void:
 		var new_player: Player = PLAYER_SCENE.instantiate() as Player
 		new_player.player_number = index + 1
 		new_player.show_number_label = count > 1
+		# 1人のときの 1P は、キーボード＋マウスと1台目のパッドの両方で動かせる（仕様書 4-1）。
+		new_player.input = PlayerInput.for_player(index + 1, count)
 		var cell: Vector2i = data.player_cell if index == 0 else data.player_starts[index]
 		new_player.position = StageData.cell_to_position(cell)
 		new_player.destroyed.connect(_on_player_destroyed)
