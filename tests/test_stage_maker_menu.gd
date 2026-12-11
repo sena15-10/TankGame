@@ -200,6 +200,8 @@ func _new_maker() -> void:
 	_maker.title_scene_path = ""
 	_maker.back_selected.connect(func() -> void: _back_count += 1)
 	add_child(_maker)
+	# 進み具合に関係なく 12 色を置けるようにする（上限は、はじめの 8 台のまま。色の解放は test_stage_maker_unlock で調べる）。
+	_maker.apply_unlocks(StageMakerUnlocks.new(StageMakerUnlocks.EVERY_STAGE, false))
 	move_child(_maker, 0)
 	_menu = _maker.find_child("EnemyMenu", true, false) as StageMakerEnemyMenu
 	_list = _maker.find_child("EnemyPanel", true, false) as Control

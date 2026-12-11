@@ -240,8 +240,11 @@ func _new_maker(limit: int) -> void:
 		_maker.queue_free()
 	_maker = STAGE_MAKER_SCENE.instantiate() as StageMaker
 	_maker.title_scene_path = ""
-	_maker.max_enemies = limit
 	add_child(_maker)
+	# 進み具合に関係なく 12 色を置けるようにする（色の解放は test_stage_maker_unlock で調べる）。
+	# 上限は、開いたときに進み具合から決め直されるので、そのあとで limit にする。
+	_maker.apply_unlocks(StageMakerUnlocks.new(StageMakerUnlocks.EVERY_STAGE, false))
+	_maker.max_enemies = limit
 	move_child(_maker, 0)
 
 

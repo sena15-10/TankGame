@@ -144,6 +144,17 @@ func _save_progress(stage: int) -> void:
 		push_warning("セーブできなかった: " + save_path)
 
 
+## 最後の面をクリアしたことをセーブする（ステージメイクで、敵を 12 台まで置けるようにするため）。
+## セーブしない始め方（確認用シーンや面えらび）のときは書かない。
+func _save_all_clear() -> void:
+	if not GameStart.saves_progress():
+		return
+	var save: SaveData = SaveData.new(save_path)
+	save.read()
+	if save.record_all_clear() != OK:
+		push_warning("セーブできなかった: " + save_path)
+
+
 ## 確認用: エディタから実行したときだけ、前後の面へ切り替える（最後の面の次は1面に戻る）。
 func _debug_change_stage(step: int) -> void:
 	if not OS.has_feature("editor") or _stage_count <= 0:
@@ -260,6 +271,7 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	if _stage_number >= _stage_count:
 		# 最後の面ではゲームが終わるので、残機は増やさない（増やしても使う面がない）。
 		_stats.cleared_all = true
+		_save_all_clear()
 		_finish_game(Phase.ALL_CLEAR, ResultScreen.HEADING_ALL_CLEAR)
 	else:
 		# 5 面クリアするごとに残機が 1 増える（仕様書 4-2）。増えたことは「CLEAR」の下に出して知らせる。

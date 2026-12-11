@@ -228,6 +228,8 @@ func _new_maker() -> void:
 	_menu = _maker.find_child("FileMenu", true, false) as StageMakerFileMenu
 	_menu.folder = TEST_FOLDER
 	add_child(_maker)
+	# 進み具合に関係なく 12 色を置けるようにする（上限は、はじめの 8 台のまま。色の解放は test_stage_maker_unlock で調べる）。
+	_maker.apply_unlocks(StageMakerUnlocks.new(StageMakerUnlocks.EVERY_STAGE, false))
 	move_child(_maker, 0)
 	_hint = _maker.find_child("HintLabel", true, false) as StageMakerHint
 	await _wait()

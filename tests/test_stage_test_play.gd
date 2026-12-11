@@ -259,6 +259,8 @@ func _new_maker(with_enemies: bool, short_wait: bool = true) -> void:
 	_maker.back_selected.connect(func() -> void: _back_count += 1)
 	_maker.test_play_finished.connect(func(result: StageTestPlay.Result) -> void: _results.append(result))
 	add_child(_maker)
+	# 進み具合に関係なく 12 色を置けるようにする（上限は、はじめの 8 台のまま。色の解放は test_stage_maker_unlock で調べる）。
+	_maker.apply_unlocks(StageMakerUnlocks.new(StageMakerUnlocks.EVERY_STAGE, false))
 	move_child(_maker, 0)
 	_play = _maker.get_node("TestPlay") as StageTestPlay
 	if short_wait:

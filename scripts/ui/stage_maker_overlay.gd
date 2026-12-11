@@ -36,14 +36,22 @@ static var _enemy_colors: Dictionary[String, Array] = {}
 
 
 ## 敵の種類の絵を作る（部品の欄のボタンにも同じ絵を使う）。
-static func make_enemy_icon(type: String, icon_size: Vector2) -> Control:
+## gray なら白黒にする（ステージメイクで、まだ使えない色を表すため）。
+static func make_enemy_icon(type: String, icon_size: Vector2, gray: bool = false) -> Control:
 	if not _enemy_colors.has(type):
 		_enemy_colors[type] = [World.get_enemy_color(type), World.get_enemy_rear_color(type)]
 	var colors: Array = _enemy_colors[type]
-	var icon: Control = StageIntro.TankIcon.new(colors[0] as Color, colors[1] as Color)
+	var front: Color = _to_gray(colors[0] as Color) if gray else colors[0] as Color
+	var rear: Color = _to_gray(colors[1] as Color) if gray else colors[1] as Color
+	var icon: Control = StageIntro.TankIcon.new(front, rear)
 	icon.custom_minimum_size = icon_size
 	icon.size = icon_size
 	return icon
+
+
+## 色を、同じ明るさの灰色にする。
+static func _to_gray(color: Color) -> Color:
+	return Color(color.get_luminance(), color.get_luminance(), color.get_luminance(), color.a)
 
 
 ## data の今の中身に合わせて、印を出し直す。

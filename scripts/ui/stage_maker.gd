@@ -5,6 +5,8 @@ extends Control
 ## 左クリックで置く、右クリックで消す、押したまま動かすと続けて置く（消す）。数字キー 1〜7 でも部品を選べる。
 ## 敵の色は、「敵」のボタン（E キー）で開く一覧から選ぶ（scripts/ui/stage_maker_enemy_menu.gd）。
 ## 「テストプレイ」（Enter キー）で、作っている途中のステージをその場で遊べる（scripts/ui/stage_test_play.gd）。
+## 置ける敵の色と台数の上限は、本編の進み具合（セーブ）で増える（scripts/stage_maker_unlocks.gd）。
+## エディタから動かしたときだけ、F9 で「全部使える」と「進み具合どおり」を切りかえられる（本編のステージを作るため）。
 ## 置く・消すときの決まりは scripts/stage_edit.gd にまとめてある。置けなかったときは、理由を下の行に出す。
 ## 「メニュー」から保存（Ctrl+S）・読み込み（Ctrl+O）・タイトルへもどる（Esc）ができる（scripts/ui/stage_maker_file_menu.gd）。
 ## 保存していない変更があるときは、もどる・読み込む前に確かめる（うっかり消さないように）。
@@ -25,12 +27,15 @@ const NO_CELL: Vector2i = StageEdit.NO_CELL
 
 ## 「もどる」で移るシーン。空にすると、シーンを切り替えずに back_selected だけを出す（確認用シーンのため）。
 @export_file("*.tscn") var title_scene_path: String = "res://scenes/ui/title.tscn"
-## 置ける敵の台数の上限。はじめは 8 台（仕様書 8-2）。本編を進めると増やす（切りかえは、あとの手順で作る）。
+## 置ける敵の台数の上限。開いたときに、進み具合から決め直す（はじめは 8 台、最後の面をクリアすると 12 台）。
 @export_range(1, StageEdit.MAX_ENEMIES_FULL) var max_enemies: int = StageEdit.MAX_ENEMIES:
 	set(value):
 		max_enemies = value
 		if is_node_ready():
 			_update_count()
+
+## 進み具合を読むセーブのファイル。
+@export var save_path: String = SaveData.DEFAULT_PATH
 
 ## 編集中のステージ。本編と同じ StageData で持つ。
 var data: StageData = StageEdit.make_new()
@@ -47,6 +52,9 @@ var _last_cell: Vector2i = NO_CELL
 ## 保存していない変更があるか（開いたとき・保存したとき・読み込んだときから、1回でも変えたか）。
 ## 変えていなければ、確かめずにもどる・読み込む。
 var _changed: bool = false
+## いま使えるもの（色と上限）と、開発用の「全部使える」にしているか。
+var _unlocks: StageMakerUnlocks = null
+var _unlock_all: bool = false
 
 @onready var _view: Node2D = $View
 @onready var _stage: Stage = $View/Stage
@@ -64,6 +72,7 @@ var _changed: bool = false
 func _ready() -> void:
 	_make_buttons()
 	_enemy_menu.enemy_selected.connect(select_enemy)
+	_enemy_menu.locked_selected.connect(_on_locked_selected)
 	_file_menu.item_chosen.connect(_on_file_item_chosen)
 	_file_menu.saved.connect(_on_saved)
 	_file_menu.loaded.connect(_on_loaded)
@@ -71,6 +80,7 @@ func _ready() -> void:
 	_test_play_button.pressed.connect(start_test_play)
 	_test_play.finished.connect(_on_test_play_finished)
 	_back_dialog.confirmed.connect(_go_back)
+	apply_unlocks(StageMakerUnlocks.from_save(save_path))
 	_refresh()
 
 
@@ -105,6 +115,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key_event.ctrl_pressed:
 		_on_ctrl_key(key_event)
 		return
+	if key_event.physical_keycode == KEY_F9 and OS.has_feature("editor"):
+		toggle_unlock_all()
+		return
 	if key_event.physical_keycode == KEY_E:
 		_enemy_menu.pressed.emit()
 		return
@@ -126,9 +139,12 @@ func select_part(part: StageEdit.Part) -> void:
 	_update_buttons()
 
 
-## 敵の種類（"gray" など）を選ぶ。
+## 敵の種類（"gray" など）を選ぶ。まだ使えない色なら選ばずに、使えるようになる面を下の行に出す。
 func select_enemy(type: String) -> void:
 	if not Constants.ENEMY_LABELS.has(type):
+		return
+	if _enemy_menu.is_locked(type):
+		_on_locked_selected(type)
 		return
 	selected_enemy = type
 	_update_buttons()
@@ -163,6 +179,28 @@ func _on_test_play_finished(result: StageTestPlay.Result) -> void:
 	_view.show()
 	_bar.show()
 	test_play_finished.emit(result)
+
+
+## 使える色と上限を決める（開いたとき・開発用の切りかえ・確認用シーン）。
+func apply_unlocks(unlocks: StageMakerUnlocks) -> void:
+	_unlocks = unlocks
+	max_enemies = unlocks.max_enemies()
+	_enemy_menu.set_locked(unlocks.locked_colors())
+	# 選んでいた色が使えなくなったら、木の壁にもどす（使えない色を置けてしまわないように）。
+	if selected_enemy != StageEdit.NO_ENEMY and _enemy_menu.is_locked(selected_enemy):
+		select_part(StageEdit.Part.WALL)
+
+
+## 開発用: 「全部使える」と「進み具合どおり」を切りかえる。
+func toggle_unlock_all() -> void:
+	_unlock_all = not _unlock_all
+	apply_unlocks(StageMakerUnlocks.everything() if _unlock_all else StageMakerUnlocks.from_save(save_path))
+	_hint.show_note("開発用: 全部の色と %d 台が使えます" % max_enemies if _unlock_all
+			else "進み具合どおりにもどしました")
+
+
+func _on_locked_selected(type: String) -> void:
+	_hint.show_problem(StageEditProblem.LOCKED_COLOR % [Constants.ENEMY_LABELS[type], _enemy_menu.unlock_stage(type)])
 
 
 ## いまのステージを保存する（はじめては名前を聞く）。保存できないときは、理由を下の行に出す。
