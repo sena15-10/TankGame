@@ -61,7 +61,8 @@ func _init(seed_value: int = 0) -> void:
 	_make_planks(rng)
 	_make_stains(rng)
 	# マスの倍数だけずらすので、画像の板の継ぎ目もマスの区切りに重なったままになる。
-	var tiles_in_texture: int = FLOOR_TEXTURE.get_width() / Constants.TILE_SIZE
+	# 割り切れないときは、はみ出す分を切り捨てる（float で割ってから floori にするのは、整数の割り算の警告を出さないため）。
+	var tiles_in_texture: int = floori(float(FLOOR_TEXTURE.get_width()) / Constants.TILE_SIZE)
 	_texture_offset = Vector2(rng.randi_range(0, tiles_in_texture - 1),
 			rng.randi_range(0, tiles_in_texture - 1)) * float(Constants.TILE_SIZE)
 
