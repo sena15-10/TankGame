@@ -10,6 +10,8 @@ const BORDER: String = "まわりの壁は変えられません"
 const ON_START: String = "スタート位置の上には置けません（先に右クリックで消してください）"
 const ON_ENEMY: String = "敵の上には置けません（先に右クリックで消してください）"
 const ENEMY_LIMIT: String = "敵は %d 台までです"
+const PLAY_NO_START: String = "テストプレイには、1P のスタート位置が必要です"
+const PLAY_NO_ENEMY: String = "テストプレイには、敵が 1 台以上必要です"
 
 
 ## cell に part を置けない理由。
@@ -38,6 +40,13 @@ static func for_enemy(data: StageData, cell: Vector2i, limit: int) -> String:
 	if StageEdit.enemy_at(data, cell) == StageEdit.NO_ENEMY and data.enemy_cells.size() >= limit:
 		return ENEMY_LIMIT % limit
 	return NONE
+
+
+## テストプレイを始められない理由（1人で遊ぶので、1P のスタート位置と、倒す敵が要る）。
+static func for_play(data: StageData) -> String:
+	if data.player_starts.is_empty() or data.player_starts[0] == StageEdit.NO_CELL:
+		return PLAY_NO_START
+	return PLAY_NO_ENEMY if data.enemy_cells.is_empty() else NONE
 
 
 ## cell のものを消せない理由。

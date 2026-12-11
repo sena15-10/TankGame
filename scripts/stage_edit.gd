@@ -126,6 +126,22 @@ static func erase(data: StageData, cell: Vector2i) -> bool:
 	return _clear_terrain(data, cell)
 
 
+## 遊ぶ用の写しを作る（テストプレイで赤い壁が壊れても、編集中のステージは変わらないように）。
+## 本編の World は「置いていないスタート位置」を知らないので、置いてあるものだけを、番号の順に入れる。
+static func make_play_data(data: StageData) -> StageData:
+	var copy: StageData = StageData.new()
+	copy.wall_cells = data.wall_cells.duplicate()
+	copy.breakable_cells = data.breakable_cells.duplicate()
+	copy.hole_cells = data.hole_cells.duplicate()
+	copy.enemy_types = data.enemy_types.duplicate()
+	copy.enemy_cells = data.enemy_cells.duplicate()
+	copy.player_cell = data.player_cell
+	for cell: Vector2i in data.player_starts:
+		if cell != NO_CELL:
+			copy.player_starts.append(cell)
+	return copy
+
+
 ## cell にある部品（壁・赤い壁・穴・スタート位置）。何もない（床や、敵だけのマス）なら -1。
 static func part_at(data: StageData, cell: Vector2i) -> int:
 	var start_index: int = data.player_starts.find(cell)

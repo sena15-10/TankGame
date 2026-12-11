@@ -4,6 +4,7 @@ extends Control
 ## 今できること: 木の壁・赤い壁・穴・スタート位置（1P〜4P）・敵（色を選ぶ）を置く・消す（まわりの壁は変えられない）。
 ## 左クリックで置く、右クリックで消す、押したまま動かすと続けて置く（消す）。数字キー 1〜7 でも部品を選べる。
 ## 敵の色は、「敵」のボタン（E キー）で開く一覧から選ぶ（scripts/ui/stage_maker_enemy_menu.gd）。
+## 「テストプレイ」（Enter キー）で、作っている途中のステージをその場で遊べる（scripts/ui/stage_test_play.gd）。
 ## 置く・消すときの決まりは scripts/stage_edit.gd にまとめてある。置けなかったときは、理由を下の行に出す。
 ## 作りかけのステージがあるときは、「もどる」の前に確かめる（うっかり消さないように。保存は、あとの手順で作る）。
 ## 壁・赤い壁・穴・床は、本編と同じ Stage で描く（見た目を本編と同じにするため）。スタート位置と敵の印は Overlay が描く。
@@ -12,10 +13,12 @@ extends Control
 
 ## 「もどる」か Esc が押された（title_scene_path が空のときは、シーンを切り替えずにこの合図だけを出す）。
 signal back_selected
+## テストプレイが終わって、編集に戻った。
+signal test_play_finished(result: StageTestPlay.Result)
 
 ## 部品の欄に出す名前。StageEdit.Part と同じ順番。数字キーの番号（1 から）も、この順番。
 const PART_LABELS: Array[String] = ["木の壁", "赤い壁", "穴", "1P", "2P", "3P", "4P"]
-const PART_BUTTON_SIZE: Vector2 = Vector2(72.0, 34.0)
+const PART_BUTTON_SIZE: Vector2 = Vector2(70.0, 34.0)
 const PART_FONT_SIZE: int = 15
 const NO_CELL: Vector2i = StageEdit.NO_CELL
 
@@ -49,6 +52,9 @@ var _changed: bool = false
 @onready var _parts_box: HBoxContainer = %Parts
 @onready var _enemy_menu: StageMakerEnemyMenu = %EnemyMenu
 @onready var _back_button: Button = %BackButton
+@onready var _bar: Control = $Bar
+@onready var _test_play: StageTestPlay = $TestPlay
+@onready var _test_play_button: Button = %TestPlayButton
 @onready var _hint: StageMakerHint = %HintLabel
 @onready var _back_dialog: ConfirmationDialog = %BackDialog
 
@@ -57,11 +63,16 @@ func _ready() -> void:
 	_make_buttons()
 	_enemy_menu.enemy_selected.connect(select_enemy)
 	_back_button.pressed.connect(_ask_back)
+	_test_play_button.pressed.connect(start_test_play)
+	_test_play.finished.connect(_on_test_play_finished)
 	_back_dialog.confirmed.connect(_go_back)
 	_refresh()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# テストプレイの間は、編集の操作（置く・消す・部品を選ぶ・もどる）をしない。
+	if _test_play.is_playing():
+		return
 	var button_event: InputEventMouseButton = event as InputEventMouseButton
 	if button_event != null:
 		# 敵の一覧が開いている間のクリックは、一覧を閉じるだけにする（閉じるつもりのクリックで、部品を置かないように）。
@@ -89,6 +100,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key_event.physical_keycode == KEY_E:
 		_enemy_menu.pressed.emit()
 		return
+	if key_event.physical_keycode == KEY_ENTER or key_event.physical_keycode == KEY_KP_ENTER:
+		get_viewport().set_input_as_handled()
+		start_test_play()
+		return
 	# 数字キー 1〜7 で部品を選ぶ。
 	var number: int = key_event.physical_keycode - KEY_1
 	if number >= 0 and number < PART_LABELS.size():
@@ -109,6 +124,37 @@ func select_enemy(type: String) -> void:
 		return
 	selected_enemy = type
 	_update_buttons()
+
+
+## 作っている途中のステージを、その場で遊ぶ。始められないときは、理由を下の行に出して true を返さない。
+## 遊ぶのは写しのほうなので、遊んでいる間に赤い壁が壊れても、編集中のステージは変わらない。
+func start_test_play() -> bool:
+	if _test_play.is_playing():
+		return false
+	var problem: String = StageEditProblem.for_play(data)
+	if not problem.is_empty():
+		_hint.show_problem(problem)
+		return false
+	_enemy_menu.close()
+	_placing = false
+	_erasing = false
+	_hint.clear_problem()
+	# 本編と同じ大きさで遊べるよう、編集用のステージと欄を隠す。
+	_view.hide()
+	_bar.hide()
+	_test_play.start(StageEdit.make_play_data(data))
+	return true
+
+
+func is_test_playing() -> bool:
+	return _test_play.is_playing()
+
+
+func _on_test_play_finished(result: StageTestPlay.Result) -> void:
+	_test_play.stop()
+	_view.show()
+	_bar.show()
+	test_play_finished.emit(result)
 
 
 ## マス cell の中心の、画面の上での位置（px）。確認用シーンが、そこをクリックするのに使う。

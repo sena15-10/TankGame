@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/stage_maker.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/stage.tscn" id="2"]
 [ext_resource type="Script" path="res://scripts/ui/stage_maker_overlay.gd" id="3"]
 [ext_resource type="Script" path="res://scripts/ui/stage_maker_hint.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/ui/stage_maker_enemy_menu.gd" id="5"]
+[ext_resource type="Script" path="res://scripts/ui/stage_test_play.gd" id="6"]
 
 [node name="StageMaker" type="Control"]
 layout_mode = 3
@@ -67,9 +68,17 @@ theme_override_font_sizes/font_size = 15
 text = "敵 0/8"
 script = ExtResource("5")
 
+[node name="TestPlayButton" type="Button" parent="Bar/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 34)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 15
+text = "テストプレイ"
+
 [node name="BackButton" type="Button" parent="Bar/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(72, 34)
+custom_minimum_size = Vector2(70, 34)
 layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 15
@@ -80,9 +89,39 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.85, 0.85, 0.85, 1)
 theme_override_font_sizes/font_size = 14
-text = "左クリック: 置く ・ 右クリック: 消す ・ 押したまま動かす: 続けて置く（消す） ・ 数字キー: 部品 ・ E: 敵 ・ Esc: もどる"
+text = "左クリック: 置く ・ 右クリック: 消す ・ 押したまま動かす: 続けて ・ 数字キー: 部品 ・ E: 敵 ・ Enter: テストプレイ ・ Esc: もどる"
 horizontal_alignment = 1
 script = ExtResource("4")
+
+[node name="TestPlay" type="Node2D" parent="."]
+script = ExtResource("6")
+
+[node name="Timer" type="Timer" parent="TestPlay"]
+one_shot = true
+
+[node name="Hud" type="CanvasLayer" parent="TestPlay"]
+
+[node name="StatusLabel" type="Label" parent="TestPlay/Hud"]
+offset_left = 8.0
+offset_top = 4.0
+offset_right = 824.0
+offset_bottom = 28.0
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 16
+
+[node name="MessageLabel" type="Label" parent="TestPlay/Hud"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 48
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="BackDialog" type="ConfirmationDialog" parent="."]
 unique_name_in_owner = true
