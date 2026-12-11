@@ -24,6 +24,8 @@ const NUMBER_LABEL_FONT_SIZE: int = 12
 ## ネットから届いた操作を入れる別の PlayerInput をここに入れる。
 var input: PlayerInput = null
 
+@onready var _aim_line: AimLine = $AimLine
+
 ## 確認用の無敵。true のあいだは、弾や地雷の爆発が当たっても撃破されない。
 ## 面の最後まで倒れずに確かめるためのもので、エディタから動かしたときだけ game.gd の F2 キーで入れる
 ## （書き出したゲームでは入らないので、仕様書 4-2 の一撃ルールは変わらない）。
@@ -38,9 +40,7 @@ func _ready() -> void:
 			| Constants.LAYER_HOLE)
 	if input == null:
 		input = PlayerInput.for_player(player_number)
-	# エイム線はマウスカーソルまでのびる線なので、マウスで狙う人だけに出す。
-	# パッドで動かす 2P などに出すと、その人の狙いと関係のない、1P のカーソルへの線になってしまうため。
-	$AimLine.visible = input.device == PlayerInput.KEYBOARD_MOUSE
+	_update_aim_line()
 	if PLAYER_COLORS.has(player_number):
 		_body_sprite.modulate = PLAYER_COLORS[player_number]
 		_turret_sprite.modulate = PLAYER_COLORS[player_number]
@@ -50,6 +50,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	input.read(self)
+	_update_aim_line()
 	move_tank(input.move, delta)
 	if not input.aim_direction.is_zero_approx():
 		aim_turret_at(global_position + input.aim_direction)
@@ -59,6 +60,12 @@ func _physics_process(delta: float) -> void:
 		try_fire()
 	if input.mine_pressed:
 		try_place_mine()
+
+
+## エイム線はマウスカーソルまでのびる線なので、マウスで狙っている間だけ出す。
+## パッドで狙っている人に出すと、その人の狙いと関係のない、カーソルへの線になってしまうため。
+func _update_aim_line() -> void:
+	_aim_line.visible = input.is_aiming_with_mouse()
 
 
 ## 頭上に「1P」などを出す。だれがどの戦車か、色だけでなく文字でも分かるようにする（仕様書 8-1）。
