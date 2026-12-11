@@ -15,6 +15,9 @@ const PLAY_NO_ENEMY: String = "テストプレイには、敵が 1 台以上必�
 ## 保存にも同じ条件が要る（本編の仕組みは 1P の位置から始めるので、1P のないステージは遊べないため）。
 const SAVE_NO_START: String = "保存するには、1P のスタート位置が必要です"
 const SAVE_NO_ENEMY: String = "保存するには、敵が 1 台以上必要です"
+## 書き出しにも同じ条件が要る（もらった人が遊べないファイルを渡さないように）。
+const EXPORT_NO_START: String = "書き出すには、1P のスタート位置が必要です"
+const EXPORT_NO_ENEMY: String = "書き出すには、敵が 1 台以上必要です"
 ## まだ使えない敵の色を選ぼうとした（例: 「青は、5 面をクリアすると使えます」）。
 const LOCKED_COLOR: String = "%sは、%d 面をクリアすると使えます"
 
@@ -61,6 +64,16 @@ static func for_save(data: StageData) -> String:
 			return SAVE_NO_START
 		PLAY_NO_ENEMY:
 			return SAVE_NO_ENEMY
+	return NONE
+
+
+## data を書き出せない理由。
+static func for_export(data: StageData) -> String:
+	match for_play(data):
+		PLAY_NO_START:
+			return EXPORT_NO_START
+		PLAY_NO_ENEMY:
+			return EXPORT_NO_ENEMY
 	return NONE
 
 

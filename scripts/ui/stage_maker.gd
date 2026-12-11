@@ -9,6 +9,7 @@ extends Control
 ## エディタから動かしたときだけ、F9 で「全部使える」と「進み具合どおり」を切りかえられる（本編のステージを作るため）。
 ## 置く・消すときの決まりは scripts/stage_edit.gd にまとめてある。置けなかったときは、理由を下の行に出す。
 ## 「メニュー」から保存（Ctrl+S）・読み込み（Ctrl+O）・タイトルへもどる（Esc）ができる（scripts/ui/stage_maker_file_menu.gd）。
+## 同じメニューの「ファイルに書き出す」「ファイルを読み込む」で、ステージを1つのファイルにして友達に渡せる・もらえる。
 ## 保存していない変更があるときは、もどる・読み込む前に確かめる（うっかり消さないように）。
 ## 壁・赤い壁・穴・床は、本編と同じ Stage で描く（見た目を本編と同じにするため）。スタート位置と敵の印は Overlay が描く。
 ## 本編はステージが画面いっぱいなので、ここではステージを少し縮めて上に出し、空いた下に部品の欄を置く
@@ -76,6 +77,8 @@ func _ready() -> void:
 	_file_menu.item_chosen.connect(_on_file_item_chosen)
 	_file_menu.saved.connect(_on_saved)
 	_file_menu.loaded.connect(_on_loaded)
+	_file_menu.exported.connect(_on_exported)
+	_file_menu.imported.connect(_on_imported)
 	_file_menu.failed.connect(_hint.show_problem)
 	_test_play_button.pressed.connect(start_test_play)
 	_test_play.finished.connect(_on_test_play_finished)
@@ -219,6 +222,22 @@ func load_stage() -> void:
 	_file_menu.ask_load(_changed)
 
 
+## いまのステージを、友達に渡すファイルとして PC の好きな場所に書き出す。書き出せないときは、理由を下の行に出す。
+func export_stage() -> void:
+	var problem: String = StageEditProblem.for_export(data)
+	if not problem.is_empty():
+		_hint.show_problem(problem)
+		return
+	_enemy_menu.close()
+	_file_menu.ask_export(data)
+
+
+## 友達からもらったファイルを選んで読み込む（保存していない変更があれば、先に確かめる）。
+func import_stage() -> void:
+	_enemy_menu.close()
+	_file_menu.ask_import(_changed)
+
+
 func _on_ctrl_key(event: InputEventKey) -> void:
 	match event.physical_keycode:
 		KEY_S:
@@ -235,6 +254,10 @@ func _on_file_item_chosen(item: StageMakerFileMenu.Item) -> void:
 			save_stage()
 		StageMakerFileMenu.Item.LOAD:
 			load_stage()
+		StageMakerFileMenu.Item.EXPORT:
+			export_stage()
+		StageMakerFileMenu.Item.IMPORT:
+			import_stage()
 		StageMakerFileMenu.Item.BACK:
 			_ask_back()
 
@@ -245,11 +268,24 @@ func _on_saved(stage_name: String) -> void:
 
 
 func _on_loaded(loaded_data: StageData, stage_name: String) -> void:
+	_open_stage(loaded_data, "読み込みました: %s" % stage_name)
+
+
+func _on_exported(file_name: String) -> void:
+	_hint.show_note("書き出しました: %s" % file_name)
+
+
+func _on_imported(loaded_data: StageData, stage_name: String) -> void:
+	_open_stage(loaded_data, "ファイルを読み込みました: %s（保存したステージに入れました）" % stage_name)
+
+
+## 読みこんだステージを編集画面に出す（ファイルにあるものと同じなので、変更なしにもどす）。
+func _open_stage(loaded_data: StageData, note: String) -> void:
 	data = loaded_data
 	_changed = false
 	_last_cell = NO_CELL
 	_refresh()
-	_hint.show_note("読み込みました: %s" % stage_name)
+	_hint.show_note(note)
 
 
 ## マス cell の中心の、画面の上での位置（px）。確認用シーンが、そこをクリックするのに使う。
