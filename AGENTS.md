@@ -9,7 +9,7 @@ AIアシスタントは、作業を始める前にこのファイルを必ず読
 - 言語: GDScript のみ（C# は使わない）
 - 表示: 2D 見下ろし。レンダラーは Compatibility
 - 画面: 832×576 ピクセル（1マス = 32px、ステージは 26×18 マス）
-- 見た目: プロトタイプは図形（Polygon2D、ColorRect、_draw）だけで作る。画像ファイルは追加しない
+- 見た目: 図形（Polygon2D、ColorRect、_draw）で描ける作りを残す。床・壁などの画像は `tools/` のスクリプトで作り（AI や外部の画像は使わない）、`assets/textures/` に置く。画像と図形は `VisualStyle.use_images` で切りかえられるようにする
 - 既存作品の名前・画像・音は使わない（すべてオリジナル）
 - 作業の前に、依頼に関係する `docs/spec.md` の章を読む
 
@@ -37,7 +37,8 @@ res://
 ├─ stages/      地形ファイル（terrains/*.txt）とステージファイル（stage_XX.json）
 ├─ docs/        仕様書（spec.md）と、人間用の依頼文（requests.md）
 ├─ tests/       機能ごとの確認用シーン
-└─ assets/      画像・音（プロトタイプ中は空）
+├─ tools/       画像を作るスクリプト（Python。Godot からは使わない）
+└─ assets/      画像・音（textures/ に床・壁などの画像）
 ```
 
 ## 4. 命名規則

@@ -5,6 +5,11 @@ extends RefCounted
 ## 板の高さは1マス、板の長さはマスの整数倍にして、板の継ぎ目がマスの区切りに重なるようにする
 ## （マスの目安が分かりにくくならないように）。
 ## 模様は面の番号を種にして作り、Stage が描き直しても（赤い壁が壊れたときなど）同じ模様のままにする。
+## VisualStyle.use_images が true なら、tools/make_floor_texture.py で作った床の画像を並べて貼る。
+## 画像は上下左右につなぎ目なしで並べられるので、面ごとにずらす位置を変えて、面ごとに違う床に見せる。
+
+## 床の画像（512×512、つなぎ目なし）。作り方は tools/make_floor_texture.py。
+const FLOOR_TEXTURE: Texture2D = preload("res://assets/textures/floor_wood.png")
 
 ## 今までの床の色（ベージュ）。板の色はこの色を中心に少しずつ変える。
 const BASE_COLOR: Color = Color(0.80, 0.72, 0.56)
@@ -45,6 +50,8 @@ var _grain_lines: Array[PackedVector2Array] = []
 var _knots: PackedVector2Array = PackedVector2Array()
 var _stain_centers: PackedVector2Array = PackedVector2Array()
 var _stain_radii: PackedFloat32Array = PackedFloat32Array()
+## 床の画像をどれだけずらして貼るか（px、マスの倍数）。面ごとに変える。
+var _texture_offset: Vector2 = Vector2.ZERO
 
 
 ## seed_value が同じなら、いつも同じ模様になる。
@@ -53,10 +60,18 @@ func _init(seed_value: int = 0) -> void:
 	rng.seed = hash(seed_value)
 	_make_planks(rng)
 	_make_stains(rng)
+	# マスの倍数だけずらすので、画像の板の継ぎ目もマスの区切りに重なったままになる。
+	# 割り切れないときは、はみ出す分を切り捨てる（float で割ってから floori にするのは、整数の割り算の警告を出さないため）。
+	var tiles_in_texture: int = floori(float(FLOOR_TEXTURE.get_width()) / Constants.TILE_SIZE)
+	_texture_offset = Vector2(rng.randi_range(0, tiles_in_texture - 1),
+			rng.randi_range(0, tiles_in_texture - 1)) * float(Constants.TILE_SIZE)
 
 
 ## 床全体を描く。Stage の _draw() のいちばん最初に呼ぶ。
 func draw(canvas: CanvasItem) -> void:
+	if VisualStyle.use_images and FLOOR_TEXTURE != null:
+		_draw_texture(canvas)
+		return
 	var stage_size: Vector2 = _stage_size()
 	canvas.draw_rect(Rect2(Vector2.ZERO, stage_size), BASE_COLOR)
 	for i: int in _plank_rects.size():
@@ -76,6 +91,19 @@ func draw(canvas: CanvasItem) -> void:
 				SEAM_WIDTH)
 		canvas.draw_line(Vector2(rect.position.x, rect.end.y), rect.end, SEAM_COLOR, SEAM_WIDTH)
 		canvas.draw_line(Vector2(rect.end.x, rect.position.y), rect.end, SEAM_COLOR, SEAM_WIDTH)
+
+
+## 床の画像を、面全体をおおうまで並べて貼る。画像のはしは反対側とつながっているので、継ぎ目は見えない。
+func _draw_texture(canvas: CanvasItem) -> void:
+	var stage_size: Vector2 = _stage_size()
+	var texture_size: Vector2 = FLOOR_TEXTURE.get_size()
+	var y: float = -_texture_offset.y
+	while y < stage_size.y:
+		var x: float = -_texture_offset.x
+		while x < stage_size.x:
+			canvas.draw_texture(FLOOR_TEXTURE, Vector2(x, y))
+			x += texture_size.x
+		y += texture_size.y
 
 
 ## 1マスの高さの板を、行ごとに左から並べる。行ごとに書き出しの位置をずらし、
