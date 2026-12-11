@@ -4,9 +4,28 @@ extends Button
 ## 一覧はふだん隠しておき、ボタンを押したときだけ、欄のすぐ上に出す（12色をいつも並べると欄が2行になり、
 ## ステージを小さくしないと入らないため）。一覧から色を選ぶと、enemy_selected を出して閉じる。
 ## ボタンには、いま選んでいる（最後に選んだ）色の戦車の絵と、置いた台数を出す。
+## まだ使えない色（本編で初登場の面をクリアしていない色）は、白黒の絵に鍵の印を重ねて出し、押しても選ばない
+## （全部の色を並べておくと、「あと何色あるか」が分かって、本編を進める楽しみになるため）。
+
+## 鍵の印（図形で描く。画像は使わない）。四角い本体と、上の半円のつる。
+class LockMark:
+	extends Control
+	const BODY_COLOR: Color = Color(0.95, 0.8, 0.3)
+	const EDGE_COLOR: Color = Color(0.25, 0.2, 0.1)
+	const SHACKLE_WIDTH: float = 2.0
+	const ARC_POINTS: int = 12
+
+	func _draw() -> void:
+		var body: Rect2 = Rect2(0.0, size.y * 0.45, size.x, size.y * 0.55)
+		var center: Vector2 = Vector2(size.x * 0.5, body.position.y)
+		draw_arc(center, size.x * 0.3, PI, TAU, ARC_POINTS, EDGE_COLOR, SHACKLE_WIDTH)
+		draw_rect(body, BODY_COLOR)
+		draw_rect(body, EDGE_COLOR, false, 1.0)
 
 ## 一覧から色が選ばれた（type は "gray" など）。
 signal enemy_selected(type: String)
+## まだ使えない色が押された（理由を出すため。選びはしない）。
+signal locked_selected(type: String)
 
 ## 一覧の1段に並べる数（12色を 6 個 × 2 段にする）。
 const COLUMNS: int = 6
@@ -21,6 +40,11 @@ const PANEL_GAP: float = 6.0
 ## 台数の文字の色。上限まで置いたら、もう置けないことが分かるように赤くする。
 const COUNT_COLOR: Color = Color(0.9, 0.9, 0.9)
 const COUNT_FULL_COLOR: Color = Color(1.0, 0.4, 0.35)
+## 鍵の印の大きさと、まだ使えない色の名前の文字の色。
+const LOCK_SIZE: Vector2 = Vector2(10.0, 12.0)
+const LOCKED_TEXT_COLOR: Color = Color(0.55, 0.55, 0.55)
+const ICON_NAME: StringName = &"Icon"
+const LOCK_NAME: StringName = &"Lock"
 
 ## 最後に選んだ色。ボタンを押して一覧を開いたときは、まずこの色が選ばれる。
 var last_type: String = Constants.ENEMY_LABELS.keys()[0]
@@ -28,6 +52,8 @@ var last_type: String = Constants.ENEMY_LABELS.keys()[0]
 var _panel: PanelContainer = null
 var _items: Dictionary[String, Button] = {}
 var _icon: Control = null
+## まだ使えない色と、使えるようになる面。
+var _locked: Dictionary[String, int] = {}
 
 
 func _ready() -> void:
@@ -69,6 +95,37 @@ func set_selected(type: String) -> void:
 		_items[item_type].set_pressed_no_signal(item_type == type)
 
 
+## まだ使えない色（type → 使えるようになる面）を決めて、一覧の見た目を変える。
+func set_locked(locked: Dictionary[String, int]) -> void:
+	_locked = locked
+	for type: String in _items:
+		var item: Button = _items[type]
+		var locked_now: bool = _locked.has(type)
+		var old_icon: Node = item.get_node_or_null(NodePath(ICON_NAME))
+		if old_icon != null:
+			item.remove_child(old_icon)
+			old_icon.queue_free()
+		item.add_child(_make_item_icon(type, locked_now))
+		var lock: Control = item.get_node(NodePath(LOCK_NAME)) as Control
+		# 鍵の印が絵の下にかくれないよう、いちばん上に描く。
+		item.move_child(lock, -1)
+		lock.visible = locked_now
+		for color_name: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color"]:
+			if locked_now:
+				item.add_theme_color_override(color_name, LOCKED_TEXT_COLOR)
+			else:
+				item.remove_theme_color_override(color_name)
+
+
+func is_locked(type: String) -> bool:
+	return _locked.has(type)
+
+
+## type が使えるようになる面（使える色なら 0）。
+func unlock_stage(type: String) -> int:
+	return _locked.get(type, 0)
+
+
 ## 置いた台数と上限を出す（例: 「敵 3/8」）。
 func set_count(count: int, limit: int) -> void:
 	text = "敵 %d/%d" % [count, limit]
@@ -87,6 +144,11 @@ func _on_pressed() -> void:
 
 
 func _on_item_pressed(type: String) -> void:
+	# まだ使えない色は選ばない。一覧は開いたままにする（ほかの色をすぐ選べるように）。
+	if is_locked(type):
+		_items[type].set_pressed_no_signal(false)
+		locked_selected.emit(type)
+		return
 	close()
 	enemy_selected.emit(type)
 
@@ -120,10 +182,23 @@ func _make_panel() -> void:
 		item.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		item.custom_minimum_size = ITEM_SIZE + Vector2(float((label.length() - 1) * ITEM_FONT_SIZE), 0.0)
 		item.add_theme_font_size_override(&"font_size", ITEM_FONT_SIZE)
-		var item_icon: Control = StageMakerOverlay.make_enemy_icon(type, ICON_SIZE)
-		item_icon.position = Vector2(ICON_MARGIN, (ITEM_SIZE.y - ICON_SIZE.y) * 0.5)
-		item.add_child(item_icon)
+		item.add_child(_make_item_icon(type, false))
+		var lock: LockMark = LockMark.new()
+		lock.name = LOCK_NAME
+		lock.size = LOCK_SIZE
+		lock.position = Vector2(ICON_MARGIN + ICON_SIZE.x - LOCK_SIZE.x * 0.5, (ITEM_SIZE.y - LOCK_SIZE.y) * 0.5)
+		lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lock.visible = false
+		item.add_child(lock)
 		item.pressed.connect(_on_item_pressed.bind(type))
 		grid.add_child(item)
 		_items[type] = item
 	add_child(_panel)
+
+
+func _make_item_icon(type: String, gray: bool) -> Control:
+	var item_icon: Control = StageMakerOverlay.make_enemy_icon(type, ICON_SIZE, gray)
+	item_icon.name = ICON_NAME
+	item_icon.position = Vector2(ICON_MARGIN, (ITEM_SIZE.y - ICON_SIZE.y) * 0.5)
+	item_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return item_icon

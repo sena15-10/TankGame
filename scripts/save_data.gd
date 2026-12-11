@@ -4,16 +4,21 @@ extends RefCounted
 ## タイトル画面の「つづきから」で、その面から始められる（残機は 3 から）。
 ## 「はじめから」で遊び直しても記録は戻らない（いちばん先の面だけを覚えておく）。
 ## その面にたどり着いたときの難易度もいっしょに書き、「つづきから」はその難易度で遊ぶ。
+## 最後の面をクリアしたら、その印（cleared_all）も書く。最後の面は次の面がなく、reached_stage では
+## 「着いた」と「クリアした」を見分けられないため（ステージメイクで、敵を 12 台まで置けるようになる）。
 
 const DEFAULT_PATH: String = "user://save.cfg"
 const SECTION: String = "progress"
 const KEY_REACHED_STAGE: String = "reached_stage"
 const KEY_DIFFICULTY: String = "difficulty"
+const KEY_CLEARED_ALL: String = "cleared_all"
 
 ## たどり着いたいちばん先の面。記録がないときは 1 面で、1 面をクリアすると 2 になる。
 var reached_stage: int = GameStart.FIRST_STAGE
 ## reached_stage にたどり着いたときの難易度。記録がないときは、ふつう。
 var difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
+## 最後の面をクリアしたことがあるか。
+var cleared_all: bool = false
 var _path: String = DEFAULT_PATH
 
 
@@ -27,9 +32,13 @@ func _init(path: String = DEFAULT_PATH) -> void:
 func read() -> void:
 	reached_stage = GameStart.FIRST_STAGE
 	difficulty = Difficulty.DEFAULT_LEVEL
+	cleared_all = false
 	var file: ConfigFile = ConfigFile.new()
 	if file.load(_path) != OK:
 		return
+	# 印を書く前のセーブ（書いていない）や、手で書きかえられて true 以外になっていたら、クリアしていないとみなす。
+	var cleared_value: Variant = file.get_value(SECTION, KEY_CLEARED_ALL, false)
+	cleared_all = cleared_value is bool and cleared_value
 	var value: Variant = file.get_value(SECTION, KEY_REACHED_STAGE, GameStart.FIRST_STAGE)
 	# 手で書きかえられて数でなくなっていたら記録なしにし、1 より小さい数は 1 にそろえる。
 	if typeof(value) == TYPE_INT or typeof(value) == TYPE_FLOAT:
@@ -44,6 +53,7 @@ func write() -> Error:
 	file.set_value(SECTION, KEY_REACHED_STAGE, reached_stage)
 	# 番号ではなく名前で書く（難易度の並びを変えても、前のセーブを読めるように）。
 	file.set_value(SECTION, KEY_DIFFICULTY, Difficulty.KEYS.get(difficulty, Difficulty.KEY_NORMAL))
+	file.set_value(SECTION, KEY_CLEARED_ALL, cleared_all)
 	return file.save(_path)
 
 
@@ -67,3 +77,11 @@ func record_reached(stage: int, level: Difficulty.Level) -> Error:
 ## 「つづきから」で始める面。ステージファイルの数より先にはしない（面のファイルを減らしたときのため）。
 func continue_stage(stage_count: int) -> int:
 	return clampi(reached_stage, GameStart.FIRST_STAGE, maxi(stage_count, GameStart.FIRST_STAGE))
+
+
+## 最後の面をクリアしたことを記録する（先に read() しておくこと）。もう記録してあれば書かない。
+func record_all_clear() -> Error:
+	if cleared_all:
+		return OK
+	cleared_all = true
+	return write()

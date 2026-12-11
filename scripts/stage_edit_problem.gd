@@ -15,6 +15,8 @@ const PLAY_NO_ENEMY: String = "テストプレイには、敵が 1 台以上必�
 ## 保存にも同じ条件が要る（本編の仕組みは 1P の位置から始めるので、1P のないステージは遊べないため）。
 const SAVE_NO_START: String = "保存するには、1P のスタート位置が必要です"
 const SAVE_NO_ENEMY: String = "保存するには、敵が 1 台以上必要です"
+## まだ使えない敵の色を選ぼうとした（例: 「青は、5 面をクリアすると使えます」）。
+const LOCKED_COLOR: String = "%sは、%d 面をクリアすると使えます"
 
 
 ## cell に part を置けない理由。
