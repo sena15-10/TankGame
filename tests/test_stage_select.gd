@@ -6,7 +6,7 @@ extends Node
 ## ・選んだ面: 面のボタンを押して難易度を選ぶと、その面が GameStart に入る
 ## ・ゲーム: ゲームの画面が、選んだ面から始まる。リザルトの「やり直す」も、同じ面から始める
 ## ・はじめから: 「はじめから」を押して難易度を選ぶと、1面に戻る
-## 難易度は「ふつう」を選ぶ（難易度をえらぶ画面のくわしい確認は test_difficulty_select）。
+## 人数は「1人」、難易度は「ふつう」を選ぶ（くわしい確認は test_player_select と test_difficulty_select）。
 ## 確認用なので、ボタンを押してもゲームの画面には移らない（ゲームは、この中に作って確かめる）。
 
 enum Check { WAITING, OK, NG }
@@ -105,8 +105,10 @@ func _run_checks() -> void:
 	print("面えらびの確認: %s（%s）" % [" / ".join(lines), _note_text()])
 
 
-## 難易度をえらぶ画面で、text の文字のボタンを押す（見つからなければ何もしない。そのときは確認が NG になる）。
+## 人数をえらぶ画面で「1人」を選び、難易度をえらぶ画面で、text の文字のボタンを押す
+## （見つからなければ何もしない。そのときは確認が NG になる）。
 func _press_difficulty(text: String) -> void:
+	(_title.get_node("PlayerSelect/%CountList/Players1Button") as Button).pressed.emit()
 	for node: Node in _title.get_node("DifficultySelect").find_children("*", "Button", true, false):
 		if (node as Button).text == text:
 			(node as Button).pressed.emit()

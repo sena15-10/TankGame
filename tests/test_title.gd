@@ -3,8 +3,8 @@ extends Node
 ## ・ボタンが「はじめから」「つづきから」「ステージメイク」「設定」の順に4つある
 ## ・「はじめから」「設定」は押せて、「つづきから」（記録がないとき）と「ステージメイク」は灰色（押せない）
 ## ・最初から「はじめから」が選ばれている（Enter ですぐ始められる）
-## ・「はじめから」を押すと難易度をえらぶ画面が出て、難易度を選ぶと start_selected が出る
-##   （難易度をえらぶ画面のくわしい確認は test_difficulty_select）
+## ・「はじめから」を押すと人数をえらぶ画面が出て、1人を選ぶと難易度をえらぶ画面が出て、難易度を選ぶと
+##   start_selected が出る（人数の画面のくわしい確認は test_player_select、難易度は test_difficulty_select）
 ## 確認用なので、難易度を選んでもゲームには移らない。自分でクリックや Enter も試せる。
 
 enum Check { WAITING, OK, NG }
@@ -113,10 +113,15 @@ func _check_focus() -> void:
 func _check_signal() -> void:
 	var start_button: Button = _title.get_node("Menu/StartButton") as Button
 	var difficulty_select: Control = _title.get_node("DifficultySelect") as Control
+	var player_select: Control = _title.get_node("PlayerSelect") as Control
 	_auto_pressing = true
 	start_button.pressed.emit()
-	# 難易度を選ぶ前に合図が出ていたら NG（「はじめから」は、難易度を選んでから始める）。
-	var opened_first: bool = difficulty_select.visible and _signal_check == Check.WAITING
+	# 「はじめから」のあとは、まず人数の画面が出る（難易度の画面はまだ出ない）。
+	var opened_first: bool = (player_select.visible and not difficulty_select.visible
+			and _signal_check == Check.WAITING)
+	(player_select.get_node("%CountList/Players1Button") as Button).pressed.emit()
+	# 難易度を選ぶ前に合図が出ていたら NG（「はじめから」は、人数と難易度を選んでから始める）。
+	opened_first = opened_first and difficulty_select.visible and _signal_check == Check.WAITING
 	for node: Node in difficulty_select.find_children("*", "Button", true, false):
 		if (node as Button).text == NORMAL_LABEL:
 			(node as Button).pressed.emit()

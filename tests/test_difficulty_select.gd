@@ -3,7 +3,10 @@ extends Node
 ## ・ボタン: 最初は出ていない。開くと「やさしい」「ふつう」「むずかしい」「もどる」が上から並ぶ
 ## ・最初の選択: まだ選んでいなければ「ふつう」、前に選んだ難易度があればその難易度が選ばれている
 ## ・選択のまわり: ↑↓ と Tab で4つのボタンを回り（端から反対の端へ）、←→ では動かない（後ろへ出ない）
-## ・もどる: 「もどる」と Esc で閉じて、開いたボタン（「はじめから」や面のボタン）へ選択が戻る
+## ・もどる: 「もどる」と Esc で閉じて、ひとつ前の人数をえらぶ画面へ戻る（そこでもう一度もどると、開いたボタン
+##   （「はじめから」や面のボタン）へ選択が戻る）
+## 「はじめから」や面のボタンを押したあとは、人数をえらぶ画面で「1人」を選んでから、難易度の画面を調べる
+## （人数の画面のくわしい確認は test_player_select）
 ## ・はじめから / 面をえらぶ: 難易度を選ぶと、その難易度と面と始め方が GameStart に入り、合図が出る
 ## ・ゲーム: ゲームの画面が、選んだ難易度の倍率（やさしい ×0.5・ふつう ×1.0・むずかしい ×1.5）を敵に入れる
 ## 確認用なので、難易度を選んでもゲームの画面には移らない。調べ終わったら、自分でクリックや Enter も試せる。
@@ -16,6 +19,9 @@ const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 const EXPECTED_LABELS: Array[String] = ["やさしい", "ふつう", "むずかしい"]
 const EXPECTED_SCALES: Array[float] = [0.5, 1.0, 1.5]
 const BACK_TEXT: String = "もどる"
+## 人数をえらぶ画面で選ぶ人数のボタン（1人なら、モードの段を通らずに難易度の画面へ進む）。
+const ONE_PLAYER_BUTTON: String = "PlayerSelect/%CountList/Players1Button"
+const ONE_PLAYER_TEXT: String = "1人"
 ## 面をえらぶで押してみる面。
 const PICK_STAGE: int = 3
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
@@ -103,12 +109,12 @@ func _check_buttons() -> bool:
 ## 前に選んだ難易度があればその難易度。知らない難易度を渡されたときは、ふつう。
 func _check_first_focus() -> bool:
 	var start_button: Button = _title.get_node("%StartButton") as Button
-	start_button.pressed.emit()
+	_open_from(start_button)
 	var ok: bool = _focused_text() == EXPECTED_LABELS[Difficulty.Level.NORMAL]
 	_select.hide()
 	for level: Difficulty.Level in Difficulty.LABELS:
 		GameStart.difficulty = level
-		start_button.pressed.emit()
+		_open_from(start_button)
 		ok = ok and _focused_text() == EXPECTED_LABELS[level]
 		_select.hide()
 	GameStart.difficulty = Difficulty.DEFAULT_LEVEL
@@ -138,15 +144,20 @@ func _check_focus_loop() -> bool:
 	return ok
 
 
-## 「もどる」と Esc で閉じて cancelled が出て、開いたボタンへ選択が戻る。閉じている間の Esc や、
+## 「もどる」と Esc で閉じて cancelled が出て、人数の画面へ戻る（1人を選んだので人数の段で、「1人」が選ばれている）。
+## 人数の画面でもう一度もどると、開いたボタンへ選択が戻る。閉じている間の Esc や、
 ## Esc 以外のキー・キーでない入力・離したとき・押しっぱなしのくり返しでは、閉じない。
 func _check_back() -> bool:
 	var start_button: Button = _title.get_node("%StartButton") as Button
+	var players: PlayerSelect = _title.get_node("PlayerSelect") as PlayerSelect
 	_cancel_count = 0
-	start_button.pressed.emit()
+	_open_from(start_button)
 	(_title.get_node("DifficultySelect/%BackButton") as Button).pressed.emit()
-	var ok: bool = not _select.visible and _cancel_count == 1 and start_button.has_focus()
-	start_button.pressed.emit()
+	var ok: bool = (not _select.visible and _cancel_count == 1 and players.visible
+			and _focused_text() == ONE_PLAYER_TEXT)
+	(_title.get_node("PlayerSelect/%BackButton") as Button).pressed.emit()
+	ok = ok and not players.visible and start_button.has_focus()
+	_open_from(start_button)
 	_push_key(KEY_A)
 	_push_key(KEY_ESCAPE, false)
 	_push_key(KEY_ESCAPE, true, true)
@@ -156,7 +167,10 @@ func _check_back() -> bool:
 	_select._unhandled_key_input(click)
 	ok = ok and _select.visible and _cancel_count == 1
 	_push_key(KEY_ESCAPE)
-	ok = ok and not _select.visible and _cancel_count == 2 and start_button.has_focus()
+	ok = ok and not _select.visible and _cancel_count == 2 and players.visible
+	# 人数の画面でも Esc で閉じて、「はじめから」へ選択が戻る。
+	_push_key(KEY_ESCAPE)
+	ok = ok and not players.visible and start_button.has_focus()
 	_push_key(KEY_ESCAPE)
 	return ok and _cancel_count == 2 and _signals.is_empty()
 
@@ -165,7 +179,7 @@ func _check_back() -> bool:
 func _check_start() -> bool:
 	_set_game_start(GameStart.Mode.STAGE_SELECT, PICK_STAGE, Difficulty.Level.EASY)
 	var start_button: Button = _title.get_node("%StartButton") as Button
-	start_button.pressed.emit()
+	_open_from(start_button)
 	var waited: bool = _signals.is_empty()
 	_press_level(Difficulty.Level.HARD)
 	return (waited and _signals == ["はじめから・むずかしい"] and not _select.visible and start_button.has_focus()
@@ -181,7 +195,7 @@ func _check_stage_select() -> bool:
 	stage_button.pressed.emit()
 	_push_key(KEY_ESCAPE)
 	var back_ok: bool = stage_button.has_focus() and _signals.is_empty()
-	stage_button.pressed.emit()
+	_open_from(stage_button)
 	_press_level(Difficulty.Level.EASY)
 	var ok: bool = (back_ok and _signals == ["面 %d・やさしい" % PICK_STAGE] and stage_button.has_focus()
 			and _game_start_is(GameStart.Mode.STAGE_SELECT, PICK_STAGE, Difficulty.Level.EASY))
@@ -227,6 +241,12 @@ func _buttons() -> Array[Button]:
 func _focused_text() -> String:
 	var focused: Button = get_viewport().gui_get_focus_owner() as Button
 	return focused.text if focused != null else ""
+
+
+## opener（「はじめから」や面のボタン）を押し、出てきた人数の画面で「1人」を選んで、難易度の画面を開く。
+func _open_from(opener: Button) -> void:
+	opener.pressed.emit()
+	(_title.get_node(ONE_PLAYER_BUTTON) as Button).pressed.emit()
 
 
 ## level のボタンを押す（ボタンは、仕様書の名前で探す）。

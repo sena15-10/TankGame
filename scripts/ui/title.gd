@@ -7,9 +7,10 @@ extends Control
 ## エディタから動かしたときだけ、左下に「面をえらぶ（テスト用）」を出す。好きな面から遊んで確かめるための
 ## もので、書き出したゲームには出さない（仕様書のタイトル画面の4つの並びは変えない）。
 ## ゲームを起動すると最初に開く画面なので、保存しておいた音量もここで反映する。
-## 「はじめから」と「面をえらぶ（テスト用）」は、難易度をえらぶ画面（DifficultySelect）で難易度を選んでから始める
-## （仕様書 4-3 の 1。遊ぶ人数とモードは、まだ選ばない）。
-## どう始めるか（何面から・どのボタンで・どの難易度で）は、ゲームの画面へ移る前に GameStart に入れて渡す。
+## 「はじめから」と「面をえらぶ（テスト用）」は、人数とモードをえらぶ画面（PlayerSelect）→ 難易度をえらぶ画面
+## （DifficultySelect）の順に選んでから始める（仕様書 4-3 の 1）。難易度の画面の「もどる」は、人数の画面へ戻る。
+## 「つづきから」は、セーブに人数を書いていないので、1人で始める。
+## どう始めるか（何面から・どのボタンで・何人で・どの難易度で）は、ゲームの画面へ移る前に GameStart に入れて渡す。
 
 ## 「はじめから」のあと、難易度が選ばれた（GameStart に始め方を入れたあと）。
 signal start_selected
@@ -32,9 +33,10 @@ var settings_path: String = GameSettings.DEFAULT_PATH
 ## セーブのファイル。確認用シーンでは、本物の記録を使わないよう別のファイルにする。
 var save_path: String = SaveData.DEFAULT_PATH
 
-## 難易度をえらぶ画面で難易度を選んだあとの始め方と、始める面（開いたボタンで決まる）。
+## 難易度をえらぶ画面で難易度を選んだあとの始め方と、始める面（開いたボタンで決まる）と、人数の画面で選んだ人数。
 var _pending_mode: GameStart.Mode = GameStart.Mode.NEW_GAME
 var _pending_stage: int = GameStart.FIRST_STAGE
+var _pending_players: int = GameStart.MIN_PLAYERS
 
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
@@ -46,7 +48,8 @@ var _pending_stage: int = GameStart.FIRST_STAGE
 @onready var _stage_grid: GridContainer = %StageGrid
 @onready var _back_button: Button = %BackButton
 @onready var _difficulty_select: DifficultySelect = $DifficultySelect
-## 難易度をえらぶ画面を開いたボタン。画面を閉じたら、ここへ選択を戻す。
+@onready var _player_select: PlayerSelect = $PlayerSelect
+## 人数の画面を開いたボタン。人数の画面を閉じたときや、選び終わったときに、ここへ選択を戻す。
 @onready var _return_focus: Button = _start_button
 
 
@@ -62,6 +65,8 @@ func _ready() -> void:
 	_stage_select_button.pressed.connect(_open_stage_select)
 	_back_button.pressed.connect(_close_stage_select)
 	_stage_select_panel.hide()
+	_player_select.players_selected.connect(_on_players_selected)
+	_player_select.cancelled.connect(_on_player_select_cancelled)
 	_difficulty_select.difficulty_selected.connect(_on_difficulty_selected)
 	_difficulty_select.cancelled.connect(_on_difficulty_select_cancelled)
 	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初から「はじめから」を選んでおく。
@@ -70,12 +75,14 @@ func _ready() -> void:
 
 func _on_start_button_pressed() -> void:
 	# テスト用の面えらびのあとに、タイトルへ戻ってきた場合も、「はじめから」は 1面から始める。
-	_open_difficulty_select(GameStart.Mode.NEW_GAME, GameStart.FIRST_STAGE, _start_button)
+	_open_player_select(GameStart.Mode.NEW_GAME, GameStart.FIRST_STAGE, _start_button)
 
 
 func _on_continue_button_pressed() -> void:
 	# 何面から・どの難易度で始めるかは、ゲームの画面がセーブを読んで決める（「やり直す」のときも読み直すため）。
 	GameStart.mode = GameStart.Mode.CONTINUE
+	# セーブには人数を書いていないので、1人で始める（前に「はじめから」で選んだ人数を引きつがない）。
+	GameStart.player_count = GameStart.MIN_PLAYERS
 	continue_selected.emit()
 	_change_to_game()
 
@@ -107,23 +114,34 @@ func _close_stage_select() -> void:
 
 
 func _on_stage_button_pressed(stage_number: int, button: Button) -> void:
-	_open_difficulty_select(GameStart.Mode.STAGE_SELECT, stage_number, button)
+	_open_player_select(GameStart.Mode.STAGE_SELECT, stage_number, button)
 
 
-## 難易度をえらぶ画面を出す。難易度を選んだら、mode の始め方で stage_number の面から始める。
+## 人数の画面を出す。人数と難易度を選んだら、mode の始め方で stage_number の面から始める。
 ## opener は画面を開いたボタンで、閉じたらそこへ選択を戻す。
-func _open_difficulty_select(mode: GameStart.Mode, stage_number: int, opener: Button) -> void:
+func _open_player_select(mode: GameStart.Mode, stage_number: int, opener: Button) -> void:
 	_pending_mode = mode
 	_pending_stage = stage_number
 	_return_focus = opener
+	# 前に選んだ人数（まだ選んでいなければ、1人）を選んだ状態で開く。
+	_player_select.open(GameStart.player_count)
+
+
+func _on_players_selected(count: int) -> void:
+	_pending_players = count
 	# 前に選んだ難易度（まだ選んでいなければ、ふつう）を選んだ状態で開く。
 	_difficulty_select.open(GameStart.difficulty)
+
+
+func _on_player_select_cancelled() -> void:
+	_return_focus.grab_focus()
 
 
 func _on_difficulty_selected(level: Difficulty.Level) -> void:
 	GameStart.mode = _pending_mode
 	GameStart.stage_number = _pending_stage
 	GameStart.difficulty = level
+	GameStart.player_count = _pending_players
 	# ゲームへ移らない確認用シーンでも続けて試せるよう、開いたボタンへ選択を戻しておく。
 	_return_focus.grab_focus()
 	if _pending_mode == GameStart.Mode.STAGE_SELECT:
@@ -133,8 +151,9 @@ func _on_difficulty_selected(level: Difficulty.Level) -> void:
 	_change_to_game()
 
 
+## 難易度の画面の「もどる」は、ひとつ前の人数の画面へ戻る（2人以上ならモードの段へ）。
 func _on_difficulty_select_cancelled() -> void:
-	_return_focus.grab_focus()
+	_player_select.open(_pending_players, true)
 
 
 func _change_to_game() -> void:
