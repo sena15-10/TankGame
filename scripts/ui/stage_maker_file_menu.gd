@@ -1,10 +1,14 @@
 class_name StageMakerFileMenu
 extends MenuButton
-## ステージメイクの編集画面の「メニュー」のボタン。押すと「保存」「読み込む」「タイトルへもどる」が出る。
-## 保存と読み込みの窓（名前を聞く窓、保存したステージの一覧）もここで持つ。ファイルの読み書きは CustomStageStore がする。
+## ステージメイクの編集画面の「メニュー」のボタン。押すと「保存」「読み込む」「ファイルに書き出す」
+## 「ファイルを読み込む」「タイトルへもどる」が出る。
+## 保存と読み込みの窓（名前を聞く窓、保存したステージの一覧、PC の中のファイルを選ぶ窓）もここで持つ。
+## ファイルの読み書きは CustomStageStore がする。
 ## 1回保存したステージは、次からは名前を聞かずに、同じファイルに上書きする（保存のたびにファイルが増えないように）。
+## 「ファイルに書き出す」は、友達に渡すファイルを PC の好きな場所に作る。「ファイルを読み込む」は、もらったファイルを
+## 確かめてから、保存したステージに入れて開く（壊れたファイルは入れずに、理由を出す）。
 
-enum Item {SAVE, LOAD, BACK}
+enum Item {SAVE, LOAD, EXPORT, IMPORT, BACK}
 
 ## メニューから選ばれた（どうするかは編集画面が決める。保存にはステージ、もどるには確かめが要るため）。
 signal item_chosen(item: Item)
@@ -12,11 +16,18 @@ signal item_chosen(item: Item)
 signal saved(stage_name: String)
 ## 一覧から選んだステージを読みこめた。
 signal loaded(data: StageData, stage_name: String)
+## 友達に渡すファイルを書き出せた（file_name は、できたファイルの名前）。
+signal exported(file_name: String)
+## もらったファイルを、保存したステージに入れて読みこめた。
+signal imported(data: StageData, stage_name: String)
 ## 保存・読み込みができなかった（message は、編集画面の下の行に出す理由）。
 signal failed(message: String)
 
-## メニューの項目。Item と同じ順番。かっこの中は、同じことができるキー。
-const ITEM_LABELS: Array[String] = ["保存　Ctrl+S", "読み込む　Ctrl+O", "タイトルへもどる　Esc"]
+## メニューの項目。Item と同じ順番。横に書いてあるのは、同じことができるキー。
+const ITEM_LABELS: Array[String] = [
+	"保存　Ctrl+S", "読み込む　Ctrl+O", "ファイルに書き出す（友達に渡す）", "ファイルを読み込む（もらったファイル）",
+	"タイトルへもどる　Esc",
+]
 ## はじめて保存するときの名前の案。
 const DEFAULT_NAME: String = "わたしのステージ"
 const NO_NAME: String = "名前を入れてください"
@@ -25,6 +36,7 @@ const NOTHING_SAVED: String = "保存したステージがありません"
 const BROKEN_TEXT: String = "%s　読めません: %s"
 const BROKEN_COLOR: Color = Color(0.55, 0.55, 0.55)
 const ENTRY_TEXT: String = "%s　（%s）"
+const IMPORT_FAILED: String = "ファイルを読み込めません: %s"
 const NAME_DIALOG_SIZE: Vector2i = Vector2i(380, 110)
 const LOAD_DIALOG_SIZE: Vector2i = Vector2i(560, 320)
 const DISCARD_DIALOG_SIZE: Vector2i = Vector2i(420, 120)
@@ -36,8 +48,10 @@ const DISCARD_DIALOG_SIZE: Vector2i = Vector2i(420, 120)
 var current_path: String = ""
 var current_name: String = ""
 
-## 名前を聞いている間、保存を待っているステージ。
+## 窓（名前・書き出す場所）で聞いている間、保存・書き出しを待っているステージ。
 var _pending_data: StageData = null
+## 確かめの窓で「読み込む」を選んだあとに出すのが、ファイルを選ぶ窓か（そうでなければ、保存したステージの一覧）。
+var _discard_for_import: bool = false
 ## 一覧に出しているファイル（ItemList の行と同じ順番）。
 var _entries: Array[CustomStageStore.Entry] = []
 
@@ -46,6 +60,7 @@ var _name_edit: LineEdit = null
 var _load_dialog: ConfirmationDialog = null
 var _load_list: ItemList = null
 var _discard_dialog: ConfirmationDialog = null
+var _file_dialog: StageFileDialog = null
 
 
 func _ready() -> void:
@@ -58,12 +73,17 @@ func _ready() -> void:
 	_discard_dialog = _make_dialog("DiscardDialog", "読み込む", "読み込む", DISCARD_DIALOG_SIZE)
 	_discard_dialog.dialog_text = "保存していない変更は消えます。\nほかのステージを読み込みますか？"
 	_discard_dialog.cancel_button_text = "つづける"
-	_discard_dialog.confirmed.connect(open_load_list)
+	_discard_dialog.confirmed.connect(_on_discard_confirmed)
+	_file_dialog = StageFileDialog.new()
+	_file_dialog.name = "FileDialog"
+	add_child(_file_dialog)
+	_file_dialog.export_chosen.connect(export_to_path)
+	_file_dialog.import_chosen.connect(import_from_path)
 
 
-## 窓（名前・一覧・確かめ）のどれかが出ているか。出ている間は、編集の操作をしない。
+## 窓（名前・一覧・確かめ・ファイルを選ぶ）のどれかが出ているか。出ている間は、編集の操作をしない。
 func is_dialog_open() -> bool:
-	return _name_dialog.visible or _load_dialog.visible or _discard_dialog.visible
+	return _name_dialog.visible or _load_dialog.visible or _discard_dialog.visible or _file_dialog.visible
 
 
 ## data を保存する。はじめての保存なら名前を聞き、2回目からは同じファイルに上書きする。
@@ -80,12 +100,42 @@ func save(data: StageData) -> void:
 
 ## 保存したステージの一覧を出す。unsaved（保存していない変更がある）なら、先に確かめる。
 func ask_load(unsaved: bool) -> void:
-	if unsaved:
-		_discard_dialog.popup_centered()
-		# Enter をうっかり押しても消えないよう、はじめは「つづける」を選んでおく。
-		_discard_dialog.get_cancel_button().grab_focus()
+	_ask_discard(unsaved, false)
+
+
+## もらったファイルを選ぶ窓を出す。unsaved（保存していない変更がある）なら、先に確かめる。
+func ask_import(unsaved: bool) -> void:
+	_ask_discard(unsaved, true)
+
+
+## data を友達に渡すファイルにする。場所と名前は、ファイルを選ぶ窓で聞く。
+func ask_export(data: StageData) -> void:
+	_pending_data = data
+	_file_dialog.ask_export(CustomStageStore.suggest_file_name(_export_name()))
+
+
+## 窓で選ばれた場所 path に書き出す。
+func export_to_path(path: String) -> void:
+	if _pending_data == null:
+		return
+	var problem: String = CustomStageStore.export_to(path, _pending_data, _export_name())
+	_pending_data = null
+	if problem.is_empty():
+		exported.emit(CustomStageStore.with_extension(path).get_file())
 	else:
-		open_load_list()
+		failed.emit(problem)
+
+
+## 窓で選ばれたファイル path（もらったファイル）を確かめて、保存したステージに入れて開く。
+func import_from_path(path: String) -> void:
+	var result: CustomStageStore.Imported = CustomStageStore.new(folder).import_from(path)
+	if not result.error.is_empty():
+		failed.emit(IMPORT_FAILED % result.error)
+		return
+	# これからの保存（Ctrl+S）は、もらったファイルではなく、入れた写しのほうに上書きする。
+	current_path = result.path
+	current_name = result.stage_name
+	imported.emit(result.data, result.stage_name)
 
 
 ## 保存したステージの一覧を出す。読めないファイルは、灰色で選べないようにして、理由を出す。
@@ -128,6 +178,28 @@ func load_selected() -> void:
 	current_path = entry.path
 	current_name = parsed.stage_name
 	loaded.emit(parsed.data, parsed.stage_name)
+
+
+func _ask_discard(unsaved: bool, for_import: bool) -> void:
+	_discard_for_import = for_import
+	if unsaved:
+		_discard_dialog.popup_centered()
+		# Enter をうっかり押しても消えないよう、はじめは「つづける」を選んでおく。
+		_discard_dialog.get_cancel_button().grab_focus()
+	else:
+		_on_discard_confirmed()
+
+
+func _on_discard_confirmed() -> void:
+	if _discard_for_import:
+		_file_dialog.ask_import()
+	else:
+		open_load_list()
+
+
+## 書き出すファイルに書く名前。まだ保存していない（名前のない）ステージは、はじめての保存と同じ名前の案にする。
+func _export_name() -> String:
+	return DEFAULT_NAME if current_name.is_empty() else current_name
 
 
 func _on_name_confirmed() -> void:
