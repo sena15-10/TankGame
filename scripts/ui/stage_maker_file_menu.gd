@@ -1,0 +1,187 @@
+class_name StageMakerFileMenu
+extends MenuButton
+## ステージメイクの編集画面の「メニュー」のボタン。押すと「保存」「読み込む」「タイトルへもどる」が出る。
+## 保存と読み込みの窓（名前を聞く窓、保存したステージの一覧）もここで持つ。ファイルの読み書きは CustomStageStore がする。
+## 1回保存したステージは、次からは名前を聞かずに、同じファイルに上書きする（保存のたびにファイルが増えないように）。
+
+enum Item {SAVE, LOAD, BACK}
+
+## メニューから選ばれた（どうするかは編集画面が決める。保存にはステージ、もどるには確かめが要るため）。
+signal item_chosen(item: Item)
+## 保存できた。
+signal saved(stage_name: String)
+## 一覧から選んだステージを読みこめた。
+signal loaded(data: StageData, stage_name: String)
+## 保存・読み込みができなかった（message は、編集画面の下の行に出す理由）。
+signal failed(message: String)
+
+## メニューの項目。Item と同じ順番。かっこの中は、同じことができるキー。
+const ITEM_LABELS: Array[String] = ["保存　Ctrl+S", "読み込む　Ctrl+O", "タイトルへもどる　Esc"]
+## はじめて保存するときの名前の案。
+const DEFAULT_NAME: String = "わたしのステージ"
+const NO_NAME: String = "名前を入れてください"
+const NOTHING_SAVED: String = "保存したステージがありません"
+## 読めないファイルの、一覧での出し方（選べないので灰色）。
+const BROKEN_TEXT: String = "%s　読めません: %s"
+const BROKEN_COLOR: Color = Color(0.55, 0.55, 0.55)
+const ENTRY_TEXT: String = "%s　（%s）"
+const NAME_DIALOG_SIZE: Vector2i = Vector2i(380, 110)
+const LOAD_DIALOG_SIZE: Vector2i = Vector2i(560, 320)
+const DISCARD_DIALOG_SIZE: Vector2i = Vector2i(420, 120)
+
+## 自作ステージを入れておくフォルダ。確認用シーンは、本物の保存場所をよごさないよう、別のフォルダにする。
+@export var folder: String = CustomStageStore.DEFAULT_FOLDER
+
+## いま編集しているステージのファイルと名前（まだ保存していないときは空）。
+var current_path: String = ""
+var current_name: String = ""
+
+## 名前を聞いている間、保存を待っているステージ。
+var _pending_data: StageData = null
+## 一覧に出しているファイル（ItemList の行と同じ順番）。
+var _entries: Array[CustomStageStore.Entry] = []
+
+var _name_dialog: ConfirmationDialog = null
+var _name_edit: LineEdit = null
+var _load_dialog: ConfirmationDialog = null
+var _load_list: ItemList = null
+var _discard_dialog: ConfirmationDialog = null
+
+
+func _ready() -> void:
+	var popup: PopupMenu = get_popup()
+	for index: int in ITEM_LABELS.size():
+		popup.add_item(ITEM_LABELS[index], index)
+	popup.id_pressed.connect(func(id: int) -> void: item_chosen.emit(id as Item))
+	_make_name_dialog()
+	_make_load_dialog()
+	_discard_dialog = _make_dialog("DiscardDialog", "読み込む", "読み込む", DISCARD_DIALOG_SIZE)
+	_discard_dialog.dialog_text = "保存していない変更は消えます。\nほかのステージを読み込みますか？"
+	_discard_dialog.cancel_button_text = "つづける"
+	_discard_dialog.confirmed.connect(open_load_list)
+
+
+## 窓（名前・一覧・確かめ）のどれかが出ているか。出ている間は、編集の操作をしない。
+func is_dialog_open() -> bool:
+	return _name_dialog.visible or _load_dialog.visible or _discard_dialog.visible
+
+
+## data を保存する。はじめての保存なら名前を聞き、2回目からは同じファイルに上書きする。
+func save(data: StageData) -> void:
+	if current_path.is_empty():
+		_pending_data = data
+		_name_edit.text = DEFAULT_NAME if current_name.is_empty() else current_name
+		_name_dialog.popup_centered()
+		_name_edit.grab_focus()
+		_name_edit.select_all()
+	else:
+		_write(current_path, data, current_name)
+
+
+## 保存したステージの一覧を出す。unsaved（保存していない変更がある）なら、先に確かめる。
+func ask_load(unsaved: bool) -> void:
+	if unsaved:
+		_discard_dialog.popup_centered()
+		# Enter をうっかり押しても消えないよう、はじめは「つづける」を選んでおく。
+		_discard_dialog.get_cancel_button().grab_focus()
+	else:
+		open_load_list()
+
+
+## 保存したステージの一覧を出す。読めないファイルは、灰色で選べないようにして、理由を出す。
+func open_load_list() -> void:
+	_entries = CustomStageStore.new(folder).list()
+	if _entries.is_empty():
+		failed.emit(NOTHING_SAVED)
+		return
+	_load_list.clear()
+	var first_ok: int = -1
+	for index: int in _entries.size():
+		var entry: CustomStageStore.Entry = _entries[index]
+		if entry.error.is_empty():
+			_load_list.add_item(ENTRY_TEXT % [entry.stage_name, CustomStageStore.format_time(entry.modified)])
+			if first_ok < 0:
+				first_ok = index
+		else:
+			_load_list.add_item(BROKEN_TEXT % [entry.file_name, entry.error])
+			_load_list.set_item_disabled(index, true)
+			_load_list.set_item_custom_fg_color(index, BROKEN_COLOR)
+	if first_ok >= 0:
+		_load_list.select(first_ok)
+	_load_dialog.get_ok_button().disabled = first_ok < 0
+	_load_dialog.popup_centered()
+	_load_list.grab_focus()
+
+
+## 一覧で選んでいる行のステージを読みこむ。
+func load_selected() -> void:
+	var selected: PackedInt32Array = _load_list.get_selected_items()
+	if selected.is_empty() or _load_list.is_item_disabled(selected[0]):
+		return
+	_load_dialog.hide()
+	var entry: CustomStageStore.Entry = _entries[selected[0]]
+	# 一覧を出してから読みこむまでに、ファイルが変わっているかもしれないので、もう一度読む。
+	var parsed: CustomStageFile.Parsed = CustomStageStore.new(folder).read(entry.path)
+	if not parsed.error.is_empty():
+		failed.emit(BROKEN_TEXT % [entry.file_name, parsed.error])
+		return
+	current_path = entry.path
+	current_name = parsed.stage_name
+	loaded.emit(parsed.data, parsed.stage_name)
+
+
+func _on_name_confirmed() -> void:
+	var stage_name: String = _name_edit.text.strip_edges()
+	if stage_name.is_empty():
+		failed.emit(NO_NAME)
+		return
+	var store: CustomStageStore = CustomStageStore.new(folder)
+	_write(store.next_path(), _pending_data, stage_name)
+	_pending_data = null
+
+
+func _write(path: String, data: StageData, stage_name: String) -> void:
+	var problem: String = CustomStageStore.new(folder).write(path, data, stage_name)
+	if not problem.is_empty():
+		failed.emit(problem)
+		return
+	current_path = path
+	current_name = stage_name
+	saved.emit(stage_name)
+
+
+func _make_name_dialog() -> void:
+	_name_dialog = _make_dialog("NameDialog", "保存", "保存", NAME_DIALOG_SIZE)
+	var box: VBoxContainer = VBoxContainer.new()
+	var label: Label = Label.new()
+	label.text = "ステージの名前（%d 文字まで）" % CustomStageFile.MAX_NAME_LENGTH
+	box.add_child(label)
+	_name_edit = LineEdit.new()
+	_name_edit.name = "NameEdit"
+	_name_edit.max_length = CustomStageFile.MAX_NAME_LENGTH
+	box.add_child(_name_edit)
+	_name_dialog.add_child(box)
+	# 名前を打って Enter を押したら、そのまま保存できるように。
+	_name_dialog.register_text_enter(_name_edit)
+	_name_dialog.confirmed.connect(_on_name_confirmed)
+
+
+func _make_load_dialog() -> void:
+	_load_dialog = _make_dialog("LoadDialog", "読み込む", "開く", LOAD_DIALOG_SIZE)
+	_load_list = ItemList.new()
+	_load_list.name = "StageList"
+	_load_dialog.add_child(_load_list)
+	_load_dialog.confirmed.connect(load_selected)
+	# 行をダブルクリック（または Enter）でも開けるように。
+	_load_list.item_activated.connect(func(_index: int) -> void: load_selected())
+
+
+func _make_dialog(dialog_name: String, title_text: String, ok_text: String, dialog_size: Vector2i) -> ConfirmationDialog:
+	var dialog: ConfirmationDialog = ConfirmationDialog.new()
+	dialog.name = dialog_name
+	dialog.title = title_text
+	dialog.ok_button_text = ok_text
+	dialog.cancel_button_text = "やめる"
+	dialog.size = dialog_size
+	add_child(dialog)
+	return dialog

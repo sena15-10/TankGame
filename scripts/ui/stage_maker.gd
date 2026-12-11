@@ -6,12 +6,13 @@ extends Control
 ## 敵の色は、「敵」のボタン（E キー）で開く一覧から選ぶ（scripts/ui/stage_maker_enemy_menu.gd）。
 ## 「テストプレイ」（Enter キー）で、作っている途中のステージをその場で遊べる（scripts/ui/stage_test_play.gd）。
 ## 置く・消すときの決まりは scripts/stage_edit.gd にまとめてある。置けなかったときは、理由を下の行に出す。
-## 作りかけのステージがあるときは、「もどる」の前に確かめる（うっかり消さないように。保存は、あとの手順で作る）。
+## 「メニュー」から保存（Ctrl+S）・読み込み（Ctrl+O）・タイトルへもどる（Esc）ができる（scripts/ui/stage_maker_file_menu.gd）。
+## 保存していない変更があるときは、もどる・読み込む前に確かめる（うっかり消さないように）。
 ## 壁・赤い壁・穴・床は、本編と同じ Stage で描く（見た目を本編と同じにするため）。スタート位置と敵の印は Overlay が描く。
 ## 本編はステージが画面いっぱいなので、ここではステージを少し縮めて上に出し、空いた下に部品の欄を置く
 ## （欄をステージに重ねると、下になったマスが見えず、置けなくなるため）。
 
-## 「もどる」か Esc が押された（title_scene_path が空のときは、シーンを切り替えずにこの合図だけを出す）。
+## 「タイトルへもどる」か Esc が押された（title_scene_path が空のときは、シーンを切り替えずにこの合図だけを出す）。
 signal back_selected
 ## テストプレイが終わって、編集に戻った。
 signal test_play_finished(result: StageTestPlay.Result)
@@ -43,7 +44,8 @@ var _part_buttons: Array[Button] = []
 var _placing: bool = false
 var _erasing: bool = false
 var _last_cell: Vector2i = NO_CELL
-## 開いてから、ステージを1回でも変えたか（変えていなければ、確かめずにもどる）。
+## 保存していない変更があるか（開いたとき・保存したとき・読み込んだときから、1回でも変えたか）。
+## 変えていなければ、確かめずにもどる・読み込む。
 var _changed: bool = false
 
 @onready var _view: Node2D = $View
@@ -51,7 +53,7 @@ var _changed: bool = false
 @onready var _overlay: StageMakerOverlay = $View/Overlay
 @onready var _parts_box: HBoxContainer = %Parts
 @onready var _enemy_menu: StageMakerEnemyMenu = %EnemyMenu
-@onready var _back_button: Button = %BackButton
+@onready var _file_menu: StageMakerFileMenu = %FileMenu
 @onready var _bar: Control = $Bar
 @onready var _test_play: StageTestPlay = $TestPlay
 @onready var _test_play_button: Button = %TestPlayButton
@@ -62,7 +64,10 @@ var _changed: bool = false
 func _ready() -> void:
 	_make_buttons()
 	_enemy_menu.enemy_selected.connect(select_enemy)
-	_back_button.pressed.connect(_ask_back)
+	_file_menu.item_chosen.connect(_on_file_item_chosen)
+	_file_menu.saved.connect(_on_saved)
+	_file_menu.loaded.connect(_on_loaded)
+	_file_menu.failed.connect(_hint.show_problem)
 	_test_play_button.pressed.connect(start_test_play)
 	_test_play.finished.connect(_on_test_play_finished)
 	_back_dialog.confirmed.connect(_go_back)
@@ -71,7 +76,7 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# テストプレイの間は、編集の操作（置く・消す・部品を選ぶ・もどる）をしない。
-	if _test_play.is_playing():
+	if _test_play.is_playing() or _file_menu.is_dialog_open():
 		return
 	var button_event: InputEventMouseButton = event as InputEventMouseButton
 	if button_event != null:
@@ -96,6 +101,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_enemy_menu.close()
 		else:
 			_ask_back()
+		return
+	if key_event.ctrl_pressed:
+		_on_ctrl_key(key_event)
 		return
 	if key_event.physical_keycode == KEY_E:
 		_enemy_menu.pressed.emit()
@@ -155,6 +163,55 @@ func _on_test_play_finished(result: StageTestPlay.Result) -> void:
 	_view.show()
 	_bar.show()
 	test_play_finished.emit(result)
+
+
+## いまのステージを保存する（はじめては名前を聞く）。保存できないときは、理由を下の行に出す。
+func save_stage() -> void:
+	var problem: String = StageEditProblem.for_save(data)
+	if not problem.is_empty():
+		_hint.show_problem(problem)
+		return
+	_enemy_menu.close()
+	_file_menu.save(data)
+
+
+## 保存したステージの一覧を出す（保存していない変更があれば、先に確かめる）。
+func load_stage() -> void:
+	_enemy_menu.close()
+	_file_menu.ask_load(_changed)
+
+
+func _on_ctrl_key(event: InputEventKey) -> void:
+	match event.physical_keycode:
+		KEY_S:
+			get_viewport().set_input_as_handled()
+			save_stage()
+		KEY_O:
+			get_viewport().set_input_as_handled()
+			load_stage()
+
+
+func _on_file_item_chosen(item: StageMakerFileMenu.Item) -> void:
+	match item:
+		StageMakerFileMenu.Item.SAVE:
+			save_stage()
+		StageMakerFileMenu.Item.LOAD:
+			load_stage()
+		StageMakerFileMenu.Item.BACK:
+			_ask_back()
+
+
+func _on_saved(stage_name: String) -> void:
+	_changed = false
+	_hint.show_note("保存しました: %s" % stage_name)
+
+
+func _on_loaded(loaded_data: StageData, stage_name: String) -> void:
+	data = loaded_data
+	_changed = false
+	_last_cell = NO_CELL
+	_refresh()
+	_hint.show_note("読み込みました: %s" % stage_name)
 
 
 ## マス cell の中心の、画面の上での位置（px）。確認用シーンが、そこをクリックするのに使う。
@@ -269,7 +326,7 @@ func _make_button(button_name: String, button_size: Vector2, font_size: int) -> 
 	return button
 
 
-## 「もどる」か Esc。作りかけのステージがあるときは、もどる前に確かめる（もどると消えるため）。
+## 「タイトルへもどる」か Esc。保存していない変更があるときは、もどる前に確かめる（もどると消えるため）。
 func _ask_back() -> void:
 	if not _changed:
 		_go_back()

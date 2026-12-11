@@ -12,6 +12,9 @@ const ON_ENEMY: String = "敵の上には置けません（先に右クリック
 const ENEMY_LIMIT: String = "敵は %d 台までです"
 const PLAY_NO_START: String = "テストプレイには、1P のスタート位置が必要です"
 const PLAY_NO_ENEMY: String = "テストプレイには、敵が 1 台以上必要です"
+## 保存にも同じ条件が要る（本編の仕組みは 1P の位置から始めるので、1P のないステージは遊べないため）。
+const SAVE_NO_START: String = "保存するには、1P のスタート位置が必要です"
+const SAVE_NO_ENEMY: String = "保存するには、敵が 1 台以上必要です"
 
 
 ## cell に part を置けない理由。
@@ -47,6 +50,16 @@ static func for_play(data: StageData) -> String:
 	if data.player_starts.is_empty() or data.player_starts[0] == StageEdit.NO_CELL:
 		return PLAY_NO_START
 	return PLAY_NO_ENEMY if data.enemy_cells.is_empty() else NONE
+
+
+## data を保存できない理由。
+static func for_save(data: StageData) -> String:
+	match for_play(data):
+		PLAY_NO_START:
+			return SAVE_NO_START
+		PLAY_NO_ENEMY:
+			return SAVE_NO_ENEMY
+	return NONE
 
 
 ## cell のものを消せない理由。

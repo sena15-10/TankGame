@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/stage_maker.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/stage.tscn" id="2"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/ui/stage_maker_hint.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/ui/stage_maker_enemy_menu.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/ui/stage_test_play.gd" id="6"]
+[ext_resource type="Script" path="res://scripts/ui/stage_maker_file_menu.gd" id="7"]
 
 [node name="StageMaker" type="Control"]
 layout_mode = 3
@@ -76,20 +77,22 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 15
 text = "テストプレイ"
 
-[node name="BackButton" type="Button" parent="Bar/Row"]
+[node name="FileMenu" type="MenuButton" parent="Bar/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(70, 34)
+custom_minimum_size = Vector2(80, 34)
 layout_mode = 2
 focus_mode = 0
 theme_override_font_sizes/font_size = 15
-text = "もどる"
+text = "メニュー"
+flat = false
+script = ExtResource("7")
 
 [node name="HintLabel" type="Label" parent="Bar"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.85, 0.85, 0.85, 1)
 theme_override_font_sizes/font_size = 14
-text = "左クリック: 置く ・ 右クリック: 消す ・ 押したまま動かす: 続けて ・ 数字キー: 部品 ・ E: 敵 ・ Enter: テストプレイ ・ Esc: もどる"
+text = "左: 置く ・ 右: 消す ・ ドラッグ: 続けて ・ 1〜7: 部品 ・ E: 敵 ・ Enter: テストプレイ ・ Ctrl+S: 保存 ・ Esc: もどる"
 horizontal_alignment = 1
 script = ExtResource("4")
 
@@ -129,6 +132,6 @@ title = "もどる"
 initial_position = 1
 size = Vector2i(420, 120)
 ok_button_text = "消してもどる"
-dialog_text = "作りかけのステージは消えます。
+dialog_text = "保存していない変更は消えます。
 タイトルへもどりますか？"
 cancel_button_text = "つづける"
