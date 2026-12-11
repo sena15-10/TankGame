@@ -15,6 +15,9 @@ extends Control
 ## ・確かめる: 保存していない変更があるときは、窓の前に確かめる。「つづける」で窓は出ない。
 ##   「読み込む」で、ファイルを選ぶ窓が出る（保存したステージの一覧ではなく）。Ctrl+O のときは一覧が出る
 ## ・往復: 壁・赤い壁・穴・2P〜4P・敵を置いて書き出したファイルを、新しい編集画面で読み込むと、同じステージになる
+## ・OS の窓: OS の窓のように、窓が開いていても visible が false のままのときも、窓が出ているあつかいになり、
+##   編集の操作（Esc・敵を置く）を受けつけない。選ばれたときは、開いたときの用事（書き出し）で動く。やめると閉じたあつかい
+## ・写しの失敗: もらったファイルは正しいが、写しを入れるフォルダに書けないときは、「保存できません」と出す
 ## 本物の保存場所や PC のほかの場所はよごさないよう、確認用のフォルダ（TEST_FOLDER・OUT_FOLDER）だけを使い、終わったら消す。
 ## 調べている間は、どの PC でも同じに動くよう、OS の窓ではなく Godot の窓を使う（OS の窓は、プログラムから操作できないため）。
 ## 調べ終わると、新しいステージの編集画面を手でさわれる。そこでは OS の窓が出るので、本物の窓を手で確かめられる
@@ -33,6 +36,11 @@ const HARD_NAME: String = "星<1>:面"
 const HARD_FILE_NAME: String = "星_1__面.txt"
 const ALL_FORBIDDEN: String = "a/b\\c:d*e?f\"g<h>i|j"
 const ALL_FORBIDDEN_FILE_NAME: String = "a_b_c_d_e_f_g_h_i_j.txt"
+## Windows で使えない名前（機械の名前）と、その名前の案。
+const RESERVED_NAME: String = "con"
+const RESERVED_FILE_NAME: String = "con_.txt"
+## 写しを入れるフォルダの代わりに置く、同じ名前のファイル（フォルダを作れなくするため）。
+const BLOCKING_TEXT: String = "フォルダのじゃま"
 ## 確認に使うマス（新しいステージでは床）。
 const ENEMY_CELL: Vector2i = Vector2i(20, 8)
 const WALL_CELL: Vector2i = Vector2i(12, 6)
@@ -55,6 +63,7 @@ const TEXT_MARGIN: float = 8.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.75)
 const CHECK_NAMES: Array[String] = [
 	"書き出せない", "書き出す", "ファイルの名前", "読み込む", "壊れたファイル", "確かめる", "往復",
+	"OS の窓", "写しの失敗",
 ]
 const CHECK_TEXT: Array[String] = ["確認中", "OK", "NG"]
 
@@ -88,7 +97,9 @@ func _ready() -> void:
 	_set_check(4, await _check_broken())
 	_set_check(5, await _check_ask())
 	_set_check(6, await _check_round_trip())
-	_clear_folders()
+	_set_check(7, await _check_native_like())
+	_set_check(8, await _check_copy_failed())
+	_clear_folders(false)
 	var parts: PackedStringArray = PackedStringArray()
 	var failed: PackedStringArray = PackedStringArray()
 	for index: int in CHECK_NAMES.size():
@@ -159,12 +170,14 @@ func _check_export() -> bool:
 
 func _check_file_name() -> bool:
 	var all_replaced: String = CustomStageStore.suggest_file_name(ALL_FORBIDDEN)
+	var reserved: String = CustomStageStore.suggest_file_name(RESERVED_NAME)
+	var reserved_upper: String = CustomStageStore.suggest_file_name(RESERVED_NAME.to_upper())
 	# 前の確認の続き（同じ編集画面）。使えない文字の入った名前で保存してから、書き出す。
 	await _save_as(HARD_NAME)
 	await _choose_item(StageMakerFileMenu.Item.EXPORT)
 	var suggested: String = _dialog.current_file
 	# .txt のついていない場所は、窓を通さずに渡す（Godot の窓は自分で .txt を足すが、OS の窓は足さないことがあるため）。
-	_dialog.hide()
+	_close_dialog()
 	var bare: String = _out_path("bare")
 	_menu.export_to_path(bare)
 	await _wait()
@@ -176,15 +189,16 @@ func _check_file_name() -> bool:
 	var taken: String = _out_path("taken.txt")
 	_write_text(taken, "だいじなメモ")
 	await _choose_item(StageMakerFileMenu.Item.EXPORT)
-	_dialog.hide()
+	_close_dialog()
 	_menu.export_to_path(taken.trim_suffix(CustomStageStore.FILE_EXTENSION))
 	await _wait()
 	var refused: bool = (_hint.problem == CustomStageStore.EXPORT_EXISTS % "taken.txt"
 			and _read_text(taken) == "だいじなメモ")
-	_notes[2] = "「%s」→「%s」、「%s」→ 窓の名前「%s」・中の名前は元のまま %s、.txt なし →「%s」、足した先にファイルあり →「%s」・中身 %s" % [
-			ALL_FORBIDDEN, all_replaced, HARD_NAME, suggested, _yes(inner), note, _hint.problem,
+	_notes[2] = "「%s」→「%s」、「%s」→「%s」、「%s」→ 窓の名前「%s」・中の名前は元のまま %s、.txt なし →「%s」、足した先にファイルあり →「%s」・中身 %s" % [
+			ALL_FORBIDDEN, all_replaced, RESERVED_NAME, reserved, HARD_NAME, suggested, _yes(inner), note, _hint.problem,
 			"そのまま" if _read_text(taken) == "だいじなメモ" else "変わった"]
-	return (all_replaced == ALL_FORBIDDEN_FILE_NAME and suggested == HARD_FILE_NAME and added and inner
+	return (all_replaced == ALL_FORBIDDEN_FILE_NAME and reserved == RESERVED_FILE_NAME
+			and reserved_upper == RESERVED_NAME.to_upper() + "_" + CustomStageStore.FILE_EXTENSION and suggested == HARD_FILE_NAME and added and inner
 			and note == "書き出しました: bare.txt" and refused)
 
 
@@ -255,7 +269,7 @@ func _check_broken() -> bool:
 		await _choose_item(StageMakerFileMenu.Item.IMPORT)
 		if cases[file_name][0] == null:
 			# ないファイルは窓では選べないので、選ばれたあとの処理を直接呼ぶ（選んだあとで消された場合にあたる）。
-			_dialog.hide()
+			_close_dialog()
 			_menu.import_from_path(path)
 			await _wait()
 		else:
@@ -343,6 +357,68 @@ func _check_round_trip() -> bool:
 ## 編集画面を新しく作り直す（保存は確認用のフォルダへ。「もどる」でも、タイトルへは移らない）。
 ## all_colors が true なら、進み具合に関係なく 12 色を置けるようにする（上限は、はじめの 8 台のまま）。
 ## native が false なら、ファイルを選ぶ窓を Godot の窓にする（プログラムから操作するため）。
+func _check_native_like() -> bool:
+	await _new_maker()
+	await _place_enemy("blue", ENEMY_CELL)
+	var enemies: int = _maker.data.enemy_cells.size()
+	await _choose_item(StageMakerFileMenu.Item.EXPORT)
+	# OS の窓では、Godot の窓は出ない（visible は false のまま）。それと同じ形にする。
+	_dialog.hide()
+	await _wait()
+	var open: bool = _menu.is_dialog_open()
+	_back_count = 0
+	await _press_key(KEY_ESCAPE)
+	var back_dialog: ConfirmationDialog = _maker.find_child("BackDialog", true, false) as ConfirmationDialog
+	var esc_blocked: bool = not back_dialog.visible and _back_count == 0
+	await _place_enemy("red", WALL_CELL)
+	var place_blocked: bool = _maker.data.enemy_cells.size() == enemies
+	# 窓の状態が読み込み用に変わっていても、開いたときの用事（書き出し）で動く。
+	_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	var saved: int = _file_count()
+	var path: String = _out_path("native.txt")
+	_dialog.file_selected.emit(path)
+	await _wait()
+	var exported: bool = FileAccess.file_exists(path) and _file_count() == saved
+	var closed_after_pick: bool = not _menu.is_dialog_open()
+	# 読み込みの窓を開いて、選ばずにやめたとき。
+	await _choose_item(StageMakerFileMenu.Item.IMPORT)
+	var discard_dialog: ConfirmationDialog = _find_window("DiscardDialog") as ConfirmationDialog
+	if discard_dialog.visible:
+		discard_dialog.get_ok_button().pressed.emit()
+		await _wait()
+	_dialog.hide()
+	var open_import: bool = _menu.is_dialog_open()
+	_dialog.canceled.emit()
+	await _wait()
+	var closed_after_cancel: bool = not _menu.is_dialog_open()
+	_notes[7] = "窓が見えなくても開いている %s、Esc %s、敵を置く %s、選ぶ → 書き出し %s・閉じた %s、読み込みの窓 %s → やめる → 閉じた %s" % [
+			_yes(open), "効かない" if esc_blocked else "効いた", "効かない" if place_blocked else "置けた",
+			_yes(exported), _yes(closed_after_pick), _shown(open_import), _yes(closed_after_cancel)]
+	return (open and esc_blocked and place_blocked and exported and closed_after_pick and open_import
+			and closed_after_cancel)
+
+
+func _check_copy_failed() -> bool:
+	_clear_folders()
+	await _new_maker()
+	await _place_enemy("blue", ENEMY_CELL)
+	var source: String = _out_path("copy_source.txt")
+	CustomStageStore.export_to(source, _maker.data, STAGE_NAME)
+	# 写しを入れるフォルダの場所に、同じ名前のファイルを置いて、フォルダを作れなくする。
+	_write_text(TEST_FOLDER, BLOCKING_TEXT)
+	await _new_maker()
+	await _choose_item(StageMakerFileMenu.Item.IMPORT)
+	await _pick(source)
+	var problem: String = _hint.problem
+	var told: bool = (problem.begins_with(StageMakerFileMenu.IMPORT_COPY_FAILED.get_slice("%s", 0))
+			and not problem.begins_with(StageMakerFileMenu.IMPORT_FAILED.get_slice("%s", 0)))
+	var kept: bool = _menu.current_path.is_empty() and _read_text(TEST_FOLDER) == BLOCKING_TEXT
+	_close_dialog()
+	DirAccess.remove_absolute(TEST_FOLDER)
+	_notes[8] = "出た文「%s」、じゃまなファイル・編集中のステージ %s" % [problem, "そのまま" if kept else "変わった"]
+	return told and kept
+
+
 func _new_maker(all_colors: bool = true, native: bool = false) -> void:
 	if _maker != null:
 		remove_child(_maker)
@@ -397,6 +473,12 @@ func _place_enemy(type: String, cell: Vector2i) -> void:
 	await _click(cell, MOUSE_BUTTON_LEFT)
 
 
+## ファイルを選ぶ窓を、選ばずに閉じる（やめるのと同じ）。
+func _close_dialog() -> void:
+	_dialog.hide()
+	_dialog.canceled.emit()
+
+
 func _find_window(window_name: String) -> Window:
 	return _menu.find_child(window_name, true, false) as Window
 
@@ -428,14 +510,17 @@ func _write_bytes(path: String, bytes: PackedByteArray) -> void:
 	file.close()
 
 
-func _clear_folders() -> void:
+## 確認用のフォルダを空にする。keep_out なら、書き出す先のフォルダは空のまま作り直す（このあとの確認で使うため）。
+## 最後のあと片づけでは作り直さず、何も残さない。
+func _clear_folders(keep_out: bool = true) -> void:
 	for folder: String in [TEST_FOLDER, OUT_FOLDER]:
 		if not DirAccess.dir_exists_absolute(folder):
 			continue
 		for file_name: String in DirAccess.get_files_at(folder):
 			DirAccess.remove_absolute(folder.path_join(file_name))
 		DirAccess.remove_absolute(folder)
-	DirAccess.make_dir_recursive_absolute(OUT_FOLDER)
+	if keep_out:
+		DirAccess.make_dir_recursive_absolute(OUT_FOLDER)
 
 
 static func _yes(value: bool) -> String:

@@ -37,6 +37,8 @@ const BROKEN_TEXT: String = "%s　読めません: %s"
 const BROKEN_COLOR: Color = Color(0.55, 0.55, 0.55)
 const ENTRY_TEXT: String = "%s　（%s）"
 const IMPORT_FAILED: String = "ファイルを読み込めません: %s"
+## もらったファイルは正しいが、ゲームのフォルダに写しを入れられなかったとき。
+const IMPORT_COPY_FAILED: String = "読み込んだステージを保存できません: %s"
 const NAME_DIALOG_SIZE: Vector2i = Vector2i(380, 110)
 const LOAD_DIALOG_SIZE: Vector2i = Vector2i(560, 320)
 const DISCARD_DIALOG_SIZE: Vector2i = Vector2i(420, 120)
@@ -83,7 +85,7 @@ func _ready() -> void:
 
 ## 窓（名前・一覧・確かめ・ファイルを選ぶ）のどれかが出ているか。出ている間は、編集の操作をしない。
 func is_dialog_open() -> bool:
-	return _name_dialog.visible or _load_dialog.visible or _discard_dialog.visible or _file_dialog.visible
+	return _name_dialog.visible or _load_dialog.visible or _discard_dialog.visible or _file_dialog.is_asking
 
 
 ## data を保存する。はじめての保存なら名前を聞き、2回目からは同じファイルに上書きする。
@@ -130,7 +132,8 @@ func export_to_path(path: String) -> void:
 func import_from_path(path: String) -> void:
 	var result: CustomStageStore.Imported = CustomStageStore.new(folder).import_from(path)
 	if not result.error.is_empty():
-		failed.emit(IMPORT_FAILED % result.error)
+		var message: String = IMPORT_COPY_FAILED if result.copy_failed else IMPORT_FAILED
+		failed.emit(message % result.error)
 		return
 	# これからの保存（Ctrl+S）は、もらったファイルではなく、入れた写しのほうに上書きする。
 	current_path = result.path

@@ -25,6 +25,8 @@ class Imported:
 	var data: StageData = null
 	var stage_name: String = ""
 	var error: String = ""
+	## もらったファイルは読めたが、写しをフォルダに書けなかったか（知らせる文を分けるため）。
+	var copy_failed: bool = false
 
 
 const DEFAULT_FOLDER: String = "user://my_stages"
@@ -39,6 +41,13 @@ const SECONDS_PER_MINUTE: int = 60
 ## 書き出すファイルの名前に使えない文字（Windows の決まり）。名前の案では、これらを置きかえる。
 const FORBIDDEN_FILE_CHARS: String = "/\\:*?\"<>|"
 const FILE_CHAR_REPLACEMENT: String = "_"
+## Windows で、ファイルの名前に使えない名前（機械の名前として取ってある）。大文字・小文字は区別しない。
+const WINDOWS_RESERVED_NAMES: Array[String] = [
+	"CON", "PRN", "AUX", "NUL",
+	"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+	"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+]
+const WRITE_FAILED: String = "書きこめませんでした"
 const NOT_UTF8: String = "文字の形式が UTF-8 ではありません"
 const EXPORT_EXISTS: String = "「%s」はもうあります。別の名前で書き出してください"
 
@@ -80,8 +89,8 @@ func write(path: String, data: StageData, stage_name: String) -> String:
 	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return "保存できません（%s）" % error_string(FileAccess.get_open_error())
-	file.store_string(CustomStageFile.to_text(data, stage_name))
-	file.close()
+	if not _store(file, CustomStageFile.to_text(data, stage_name)):
+		return "保存できません（%s）" % WRITE_FAILED
 	return ""
 
 
@@ -115,6 +124,7 @@ func import_from(source: String) -> Imported:
 		return imported
 	var path: String = next_path()
 	imported.error = write(path, parsed.data, parsed.stage_name)
+	imported.copy_failed = not imported.error.is_empty()
 	if imported.error.is_empty():
 		imported.path = path
 		imported.data = parsed.data
@@ -132,8 +142,8 @@ static func export_to(path: String, data: StageData, stage_name: String) -> Stri
 	var file: FileAccess = FileAccess.open(target, FileAccess.WRITE)
 	if file == null:
 		return "書き出せません（%s）" % error_string(FileAccess.get_open_error())
-	file.store_string(CustomStageFile.to_text(data, stage_name))
-	file.close()
+	if not _store(file, CustomStageFile.to_text(data, stage_name)):
+		return "書き出せません（%s）" % WRITE_FAILED
 	return ""
 
 
@@ -142,6 +152,9 @@ static func suggest_file_name(stage_name: String) -> String:
 	var file_name: String = stage_name
 	for index: int in FORBIDDEN_FILE_CHARS.length():
 		file_name = file_name.replace(FORBIDDEN_FILE_CHARS[index], FILE_CHAR_REPLACEMENT)
+	# 「con」などは Windows で作れないので、後ろに _ を足して別の名前にする（例: 「con」→「con_.txt」）。
+	if WINDOWS_RESERVED_NAMES.has(file_name.to_upper()):
+		file_name += FILE_CHAR_REPLACEMENT
 	return file_name + FILE_EXTENSION
 
 
@@ -155,6 +168,15 @@ static func format_time(unix_time: int) -> String:
 	var bias_minutes: int = int(Time.get_time_zone_from_system().get("bias", 0))
 	var local: Dictionary = Time.get_datetime_dict_from_unix_time(unix_time + bias_minutes * SECONDS_PER_MINUTE)
 	return "%04d/%02d/%02d %02d:%02d" % [local.year, local.month, local.day, local.hour, local.minute]
+
+
+## text を file に書いて閉じる。書きこめたかを返す（ディスクがいっぱいなどで失敗したのに、
+## 「書けた」と知らせて、空や途中までのファイルを友達に渡してしまわないように）。
+static func _store(file: FileAccess, text: String) -> bool:
+	var stored: bool = file.store_string(text)
+	var ok: bool = stored and file.get_error() == OK
+	file.close()
+	return ok
 
 
 static func _unreadable(reason: String) -> CustomStageFile.Parsed:

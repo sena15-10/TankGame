@@ -18,6 +18,12 @@ const DIALOG_SIZE: Vector2i = Vector2i(640, 440)
 ## はじめに開く場所の候補（上から順に、ある場所を使う）。ゲームのフォルダより、あとで見つけやすい場所にする。
 const START_DIRS: Array[OS.SystemDir] = [OS.SYSTEM_DIR_DESKTOP, OS.SYSTEM_DIR_DOCUMENTS]
 
+## 窓を開いてから、選ぶかやめるまでの間か。OS の窓を使うと、Godot は自分の窓を出さないので visible は false のまま。
+## そのため、開いているかは visible ではなく、これで見る。
+var is_asking: bool = false
+## 今の窓が書き出しのために開いたか。選ばれたときの窓の状態ではなく、開いたときに覚えておく。
+var _asking_export: bool = false
+
 
 func _init() -> void:
 	access = FileDialog.ACCESS_FILESYSTEM
@@ -32,6 +38,7 @@ func _init() -> void:
 			current_dir = start_dir
 			break
 	file_selected.connect(_on_file_selected)
+	canceled.connect(_on_canceled)
 
 
 ## 書き出す場所を聞く。file_name は、はじめに入れておくファイルの名前。
@@ -39,7 +46,7 @@ func ask_export(file_name: String) -> void:
 	file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	title = EXPORT_TITLE
 	current_file = file_name
-	popup_centered()
+	_start_asking(true)
 
 
 ## 読み込むファイルを聞く。
@@ -47,11 +54,22 @@ func ask_import() -> void:
 	file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	title = IMPORT_TITLE
 	current_file = ""
+	_start_asking(false)
+
+
+func _start_asking(for_export: bool) -> void:
+	is_asking = true
+	_asking_export = for_export
 	popup_centered()
 
 
 func _on_file_selected(path: String) -> void:
-	if file_mode == FileDialog.FILE_MODE_SAVE_FILE:
+	is_asking = false
+	if _asking_export:
 		export_chosen.emit(path)
 	else:
 		import_chosen.emit(path)
+
+
+func _on_canceled() -> void:
+	is_asking = false
