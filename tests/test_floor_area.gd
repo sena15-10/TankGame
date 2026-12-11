@@ -3,7 +3,7 @@ extends Node2D
 ## ・面と床: 1〜10面は木の板、11〜20面は畳、21〜30面はテーブルクロス、31〜40面は濃い木の机。
 ##   番号のない面（ステージメイクの面）は木の板、41面より先は机
 ## ・画像: 4枚とも 512×512 で、マス（32px）の倍数になっている（ずらしてもマスの区切りがそろうように）
-## ・見分け: どの床でも、敵の12色・自機・木の壁・赤い壁・穴が、床とはっきり違う色になっている
+## ・見分け: どの床でも、敵の12色・自機・木の壁・赤い壁・外周の枠・穴が、床とはっきり違う色になっている
 ##   （床の中でいちばん近い1割の所との色の差 ΔE が MIN_DELTA_E 以上。今までの木の床でいちばん近い灰が約25）
 ## 調べ終わったら本物の面を出す。自分で見比べられる。
 ## [1]〜[4] その床の最初の面  [N] 次の面  [B] 前の面  [I] 画像/図形
@@ -104,6 +104,7 @@ func _target_colors() -> Dictionary[String, Color]:
 		"自機": (load("res://data/player_stats.tres") as Resource).get("body_color"),
 		"木の壁": WallPainter.WOOD_TOP_COLOR,
 		"赤い壁": WallPainter.BRICK_TOP_COLOR,
+		"外周の枠": WallPainter.FRAME_TOP_COLOR,
 		"穴": Stage.HOLE_COLOR,
 	}
 	for type: String in Constants.ENEMY_LABELS:
