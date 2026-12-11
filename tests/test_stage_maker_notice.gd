@@ -8,9 +8,9 @@ extends Control
 ## ・知らせない: 床に置けたとき、同じものをもう一度置いたとき、何もないマスを消したときは、何も出ない
 ## ・消える: 理由は、次に置けたときと、しばらくたったときに消えて、操作の説明に戻る
 ## ・すぐもどる: 何も変えていないときは、Esc ですぐにもどる
-## ・確かめる: 作りかけがあるときは、Esc や「もどる」で確かめの窓が出て、まだもどらない。
+## ・確かめる: 作りかけがあるときは、Esc やメニューの「タイトルへもどる」で確かめの窓が出て、まだもどらない。
 ##   「つづける」ならステージはそのまま残り、「消してもどる」でもどる
-## 調べ終わると、新しいステージの編集画面を手でさわれる（「もどる」を押しても、タイトルへは移らない）。
+## 調べ終わると、新しいステージの編集画面を手でさわれる（「タイトルへもどる」を選んでも、タイトルへは移らない）。
 
 enum Check { WAITING, OK, NG }
 
@@ -237,8 +237,10 @@ func _enemy_cell(index: int) -> Vector2i:
 	return Vector2i(FIRST_COL + index * COL_STEP, ENEMY_ROW)
 
 
+## メニューの「タイトルへもどる」を選ぶ（メニューの中の項目は、窓の外から押せないので、選ばれた合図を送る）。
 func _press_back_button() -> void:
-	(_maker.find_child("BackButton", true, false) as Button).pressed.emit()
+	var menu: StageMakerFileMenu = _maker.find_child("FileMenu", true, false) as StageMakerFileMenu
+	menu.get_popup().id_pressed.emit(StageMakerFileMenu.Item.BACK)
 	await _wait()
 
 
