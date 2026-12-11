@@ -7,9 +7,22 @@ extends RefCounted
 ## 模様は面の番号を種にして作り、Stage が描き直しても（赤い壁が壊れたときなど）同じ模様のままにする。
 ## VisualStyle.use_images が true なら、tools/make_floor_texture.py で作った床の画像を並べて貼る。
 ## 画像は上下左右につなぎ目なしで並べられるので、面ごとにずらす位置を変えて、面ごとに違う床に見せる。
+## 床の素材は10面ごとに変える（仕様書 11-4。同じ床が40面続くと単調で、先へ進んだことも分かりにくいため）。
 
-## 床の画像（512×512、つなぎ目なし）。作り方は tools/make_floor_texture.py。
-const FLOOR_TEXTURE: Texture2D = preload("res://assets/textures/floor_wood.png")
+## 床の画像（どれも 512×512、つなぎ目なし）。作り方は tools/make_floor_texture.py。
+## 並びは 1〜10面・11〜20面・21〜30面・31〜40面の順（木の板・畳・テーブルクロス・濃い木の机）。
+const FLOOR_TEXTURES: Array[Texture2D] = [
+	preload("res://assets/textures/floor_wood.png"),
+	preload("res://assets/textures/floor_tatami.png"),
+	preload("res://assets/textures/floor_cloth.png"),
+	preload("res://assets/textures/floor_desk.png"),
+]
+## 図形で描くとき（画像を使わないとき）の、床ごとの地の色。画像の床の色に合わせる。
+const AREA_COLORS: PackedColorArray = [
+	Color(0.80, 0.72, 0.56), Color(0.74, 0.72, 0.50), Color(0.86, 0.62, 0.68), Color(0.44, 0.26, 0.24),
+]
+## 何面ごとに床を変えるか。
+const STAGES_PER_AREA: int = 10
 
 ## 今までの床の色（ベージュ）。板の色はこの色を中心に少しずつ変える。
 const BASE_COLOR: Color = Color(0.80, 0.72, 0.56)
@@ -43,6 +56,9 @@ const STAIN_COLOR: Color = Color(0.30, 0.20, 0.10, 0.008)
 ## 色むらは同じ中心の円を何枚も重ねて、ふちをぼかす。
 const STAIN_LAYERS: int = 10
 
+## この面の床の画像と、図形で描くときの地の色。
+var _texture: Texture2D = FLOOR_TEXTURES[0]
+var _base_color: Color = BASE_COLOR
 ## 作った模様（描くたびに作り直さないよう、ここに覚えておく）。
 var _plank_rects: Array[Rect2] = []
 var _plank_colors: PackedColorArray = PackedColorArray()
@@ -54,26 +70,38 @@ var _stain_radii: PackedFloat32Array = PackedFloat32Array()
 var _texture_offset: Vector2 = Vector2.ZERO
 
 
-## seed_value が同じなら、いつも同じ模様になる。
-func _init(seed_value: int = 0) -> void:
+## stage_number が同じなら、いつも同じ模様になる。床の素材も stage_number で決める。
+func _init(stage_number: int = 0) -> void:
+	var area: int = area_of(stage_number)
+	_texture = FLOOR_TEXTURES[area]
+	_base_color = AREA_COLORS[area]
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	var seed_value: int = stage_number
 	rng.seed = hash(seed_value)
 	_make_planks(rng)
 	_make_stains(rng)
 	# マスの倍数だけずらすので、画像の板の継ぎ目もマスの区切りに重なったままになる。
 	# 割り切れないときは、はみ出す分を切り捨てる（float で割ってから floori にするのは、整数の割り算の警告を出さないため）。
-	var tiles_in_texture: int = floori(float(FLOOR_TEXTURE.get_width()) / Constants.TILE_SIZE)
+	var tiles_in_texture: int = floori(float(_texture.get_width()) / Constants.TILE_SIZE)
 	_texture_offset = Vector2(rng.randi_range(0, tiles_in_texture - 1),
 			rng.randi_range(0, tiles_in_texture - 1)) * float(Constants.TILE_SIZE)
 
 
+## 面の番号から、何番目の床（FLOOR_TEXTURES の番号）かを決める。
+## 0 以下（ステージメイクで作った面など、本編の番号がない面）は最初の床、41面より先は最後の床にする。
+static func area_of(stage_number: int) -> int:
+	if stage_number < GameStart.FIRST_STAGE:
+		return 0
+	return mini(floori(float(stage_number - GameStart.FIRST_STAGE) / STAGES_PER_AREA), FLOOR_TEXTURES.size() - 1)
+
+
 ## 床全体を描く。Stage の _draw() のいちばん最初に呼ぶ。
 func draw(canvas: CanvasItem) -> void:
-	if VisualStyle.use_images and FLOOR_TEXTURE != null:
+	if VisualStyle.use_images and _texture != null:
 		_draw_texture(canvas)
 		return
 	var stage_size: Vector2 = _stage_size()
-	canvas.draw_rect(Rect2(Vector2.ZERO, stage_size), BASE_COLOR)
+	canvas.draw_rect(Rect2(Vector2.ZERO, stage_size), _base_color)
 	for i: int in _plank_rects.size():
 		canvas.draw_rect(_plank_rects[i], _plank_colors[i])
 	for line: PackedVector2Array in _grain_lines:
@@ -96,12 +124,12 @@ func draw(canvas: CanvasItem) -> void:
 ## 床の画像を、面全体をおおうまで並べて貼る。画像のはしは反対側とつながっているので、継ぎ目は見えない。
 func _draw_texture(canvas: CanvasItem) -> void:
 	var stage_size: Vector2 = _stage_size()
-	var texture_size: Vector2 = FLOOR_TEXTURE.get_size()
+	var texture_size: Vector2 = _texture.get_size()
 	var y: float = -_texture_offset.y
 	while y < stage_size.y:
 		var x: float = -_texture_offset.x
 		while x < stage_size.x:
-			canvas.draw_texture(FLOOR_TEXTURE, Vector2(x, y))
+			canvas.draw_texture(_texture, Vector2(x, y))
 			x += texture_size.x
 		y += texture_size.y
 
@@ -123,8 +151,8 @@ func _make_planks(rng: RandomNumberGenerator) -> void:
 					float(end - start) * tile, tile)
 			_plank_rects.append(rect)
 			var shift: float = rng.randf_range(-PLANK_BRIGHTNESS_RANGE, PLANK_BRIGHTNESS_RANGE)
-			_plank_colors.append(BASE_COLOR.lightened(shift) if shift > 0.0
-					else BASE_COLOR.darkened(-shift))
+			_plank_colors.append(_base_color.lightened(shift) if shift > 0.0
+					else _base_color.darkened(-shift))
 			_make_grain(rng, rect)
 
 

@@ -5,18 +5,23 @@ extends RefCounted
 ## 描くだけの道具で、当たり判定には関わらない。壁の当たり判定は今までどおり1マスの四角のまま。
 ## VisualStyle.use_images が true なら、上の面と横の面に表面の画像（tools/make_wall_textures.py で作る）を貼る。
 ## 形・高さ・影・ふちは画像のときも図形で描くので、画像を外しても見た目の作りは変わらない。
+## 木の壁は色をぬった積み木、赤い壁はひびの入ったレンガ、外周の壁は太い木の枠に見せる（仕様書 11-4）。
+## 外周の壁は、中の壁と同じ「木の壁（#）」だが、ここが場の端だと分かるよう、濃い色の枠として描く。
 
 enum Style { WOOD, BRICK }
 
 ## 上の面の表面の画像（256×256、つなぎ目なし）。マスの位置で切り出すので、つながった壁は模様もつながる。
 const WOOD_TEXTURE: Texture2D = preload("res://assets/textures/wall_wood.png")
 const BRICK_TEXTURE: Texture2D = preload("res://assets/textures/wall_brick.png")
+## 外周の枠の画像。上と下の列は木目が横向き、左と右の列は縦向き。
+const FRAME_H_TEXTURE: Texture2D = preload("res://assets/textures/wall_frame_h.png")
+const FRAME_V_TEXTURE: Texture2D = preload("res://assets/textures/wall_frame_v.png")
 ## 横の面は、上の面と同じ画像を暗くして貼る（光が当たらない面に見せる）。
 const SIDE_TEXTURE_SHADE: Color = Color(0.62, 0.62, 0.66)
 
 ## 手前の横の面の高さ（px）。マス（32px）の下側をこの高さだけ暗く塗る。
-## 当たり判定（1マス）からはみ出さないよう、マスの中に収める。
-const SIDE_HEIGHT: float = 7.0
+## 当たり判定（1マス）からはみ出さないよう、マスの中に収める。積み木の高さが分かるよう、少し高めにする。
+const SIDE_HEIGHT: float = 10.0
 ## 影をどれだけ右下にずらすか（px）。光が左上から当たっている見え方にする。
 const SHADOW_OFFSET: Vector2 = Vector2(5.0, 5.0)
 const SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.22)
@@ -40,6 +45,12 @@ const BRICK_EDGE_COLOR: Color = Color(0.42, 0.10, 0.09)
 const BRICK_HIGHLIGHT_COLOR: Color = Color(0.92, 0.45, 0.38)
 const BRICK_LINE_WIDTH: float = 1.0
 
+## 外周の壁（太い木の枠）。中の木の壁より濃い紺にして、場の端だと分かるようにする。
+const FRAME_TOP_COLOR: Color = Color(0.22, 0.27, 0.36)
+const FRAME_SIDE_COLOR: Color = Color(0.13, 0.16, 0.22)
+const FRAME_EDGE_COLOR: Color = Color(0.08, 0.10, 0.14)
+const FRAME_HIGHLIGHT_COLOR: Color = Color(0.40, 0.47, 0.58)
+
 
 ## cells の影を床に描く。壁より先に呼ぶ（壁が影の上に重なるように）。
 ## どのマスも同じだけずらすので、となり合う影どうしは重ならず、濃さがむらにならない。
@@ -59,13 +70,23 @@ static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vec
 	var open_left: bool = not solid.has(cell + Vector2i.LEFT)
 	var open_right: bool = not solid.has(cell + Vector2i.RIGHT)
 	var is_wood: bool = style == Style.WOOD
+	var is_frame: bool = is_wood and _is_outer(cell)
 	var top_color: Color = WOOD_TOP_COLOR if is_wood else BRICK_TOP_COLOR
 	var side_color: Color = WOOD_SIDE_COLOR if is_wood else BRICK_SIDE_COLOR
 	var edge_color: Color = WOOD_EDGE_COLOR if is_wood else BRICK_EDGE_COLOR
 	var highlight_color: Color = WOOD_HIGHLIGHT_COLOR if is_wood else BRICK_HIGHLIGHT_COLOR
+	if is_frame:
+		top_color = FRAME_TOP_COLOR
+		side_color = FRAME_SIDE_COLOR
+		edge_color = FRAME_EDGE_COLOR
+		highlight_color = FRAME_HIGHLIGHT_COLOR
 	var texture: Texture2D = null
 	if VisualStyle.use_images:
 		texture = WOOD_TEXTURE if is_wood else BRICK_TEXTURE
+		if is_frame:
+			# 左右の列（角をのぞく）は木目を縦に、上下の列と四すみは横にする。
+			var on_side: bool = cell.y > 0 and cell.y < Constants.STAGE_ROWS - 1
+			texture = FRAME_V_TEXTURE if on_side else FRAME_H_TEXTURE
 
 	# 下が床のときだけ、マスの下側を「手前の横の面」にする。下も壁なら上の面が続いて見える。
 	var top_rect: Rect2 = rect
@@ -81,7 +102,8 @@ static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vec
 	canvas.draw_rect(top_rect, top_color)
 	if texture != null:
 		_draw_surface(canvas, texture, top_rect, Color.WHITE)
-	if is_wood:
+	if is_wood and not is_frame:
+		# 枠は1本の太い板に見せたいので、積み木の継ぎ目は描かない。
 		_draw_seams(canvas, rect, top_rect, open_up, open_left)
 	elif texture == null:
 		# 画像のレンガには模様が入っているので、図形のレンガ模様は図形のときだけ描く。
@@ -141,6 +163,12 @@ static func _draw_bricks(canvas: CanvasItem, top_rect: Rect2) -> void:
 			BRICK_EDGE_COLOR, BRICK_LINE_WIDTH)
 	canvas.draw_line(Vector2(center_x + quarter, middle_y), Vector2(center_x + quarter, bottom),
 			BRICK_EDGE_COLOR, BRICK_LINE_WIDTH)
+
+
+## 外周（いちばん外側の列・行）のマスか。外周は必ず木の壁なので、枠として描く。
+static func _is_outer(cell: Vector2i) -> bool:
+	return (cell.x <= 0 or cell.y <= 0 or cell.x >= Constants.STAGE_COLS - 1
+			or cell.y >= Constants.STAGE_ROWS - 1)
 
 
 static func _cell_rect(cell: Vector2i) -> Rect2:
