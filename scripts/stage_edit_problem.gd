@@ -1,0 +1,45 @@
+class_name StageEditProblem
+extends RefCounted
+## ステージメイクで、置けない・消せないときに、その理由を言葉で返す。
+## 編集画面は、クリックしても何も起きなかったときに、この理由を下の行に出す（なぜ置けないかが分かるように）。
+## 置ける・消せるとき、同じものがもう置いてあるとき、何もないマスを消そうとしたときは、空の文字を返す
+## （知らせることがないため）。決まりそのものは scripts/stage_edit.gd にある。
+
+const NONE: String = ""
+const BORDER: String = "まわりの壁は変えられません"
+const ON_START: String = "スタート位置の上には置けません（先に右クリックで消してください）"
+const ON_ENEMY: String = "敵の上には置けません（先に右クリックで消してください）"
+const ENEMY_LIMIT: String = "敵は %d 台までです"
+
+
+## cell に part を置けない理由。
+static func for_place(data: StageData, part: StageEdit.Part, cell: Vector2i) -> String:
+	if not StageEdit.is_inside(cell):
+		return NONE
+	if StageEdit.is_border(cell):
+		# 外周に木の壁を置くのは「もう置いてある」のと同じなので、知らせない。
+		return NONE if part == StageEdit.Part.WALL else BORDER
+	if StageEdit.part_at(data, cell) == part:
+		return NONE
+	if data.enemy_cells.has(cell):
+		return ON_ENEMY
+	return ON_START if data.player_starts.has(cell) else NONE
+
+
+## cell に敵を置けない理由（どの色でも同じ）。limit は、置ける敵の台数の上限。
+static func for_enemy(data: StageData, cell: Vector2i, limit: int) -> String:
+	if not StageEdit.is_inside(cell):
+		return NONE
+	if StageEdit.is_border(cell):
+		return BORDER
+	if data.player_starts.has(cell):
+		return ON_START
+	# 敵のいるマスは、色の置きかえなので、上限でも置ける。
+	if StageEdit.enemy_at(data, cell) == StageEdit.NO_ENEMY and data.enemy_cells.size() >= limit:
+		return ENEMY_LIMIT % limit
+	return NONE
+
+
+## cell のものを消せない理由。
+static func for_erase(cell: Vector2i) -> String:
+	return BORDER if StageEdit.is_inside(cell) and StageEdit.is_border(cell) else NONE

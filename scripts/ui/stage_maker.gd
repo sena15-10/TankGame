@@ -3,7 +3,8 @@ extends Control
 ## ステージメイクの編集画面（仕様書 8-2）。マス目に部品を置いて、ステージを作る。
 ## 今できること: 木の壁・赤い壁・穴・スタート位置（1P〜4P）・敵（色を選ぶ）を置く・消す（まわりの壁は変えられない）。
 ## 左クリックで置く、右クリックで消す、押したまま動かすと続けて置く（消す）。数字キー 1〜7 でも部品を選べる。
-## 置く・消すときの決まりは scripts/stage_edit.gd にまとめてある。
+## 置く・消すときの決まりは scripts/stage_edit.gd にまとめてある。置けなかったときは、理由を下の行に出す。
+## 作りかけのステージがあるときは、「もどる」の前に確かめる（うっかり消さないように。保存は、あとの手順で作る）。
 ## 壁・赤い壁・穴・床は、本編と同じ Stage で描く（見た目を本編と同じにするため）。スタート位置と敵の印は Overlay が描く。
 ## 本編はステージが画面いっぱいなので、ここではステージを少し縮めて上に出し、空いた下に部品の欄を置く
 ## （欄をステージに重ねると、下になったマスが見えず、置けなくなるため）。
@@ -48,6 +49,8 @@ var _enemy_buttons: Dictionary[String, Button] = {}
 var _placing: bool = false
 var _erasing: bool = false
 var _last_cell: Vector2i = NO_CELL
+## 開いてから、ステージを1回でも変えたか（変えていなければ、確かめずにもどる）。
+var _changed: bool = false
 
 @onready var _view: Node2D = $View
 @onready var _stage: Stage = $View/Stage
@@ -56,11 +59,14 @@ var _last_cell: Vector2i = NO_CELL
 @onready var _enemies_box: HBoxContainer = %Enemies
 @onready var _count_label: Label = %EnemyCount
 @onready var _back_button: Button = %BackButton
+@onready var _hint: StageMakerHint = %HintLabel
+@onready var _back_dialog: ConfirmationDialog = %BackDialog
 
 
 func _ready() -> void:
 	_make_buttons()
-	_back_button.pressed.connect(_go_back)
+	_back_button.pressed.connect(_ask_back)
+	_back_dialog.confirmed.connect(_go_back)
 	_refresh()
 
 
@@ -78,7 +84,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key_event.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		_go_back()
+		_ask_back()
 		return
 	# 数字キー 1〜7 で部品を選ぶ。
 	var number: int = key_event.physical_keycode - KEY_1
@@ -138,18 +144,33 @@ func _apply_to(cell: Vector2i) -> void:
 	var from: Vector2i = cell if _last_cell == NO_CELL else _last_cell
 	var steps: int = maxi(absi(cell.x - from.x), absi(cell.y - from.y))
 	var changed: bool = false
+	# 置けなかった・消せなかった理由（ドラッグで何マスも通ったときは、最後の理由）。
+	var problem: String = StageEditProblem.NONE
 	for step: int in range(1 if steps > 0 else 0, steps + 1):
 		var weight: float = float(step) / float(maxi(steps, 1))
 		var between: Vector2i = Vector2i(Vector2(from).lerp(Vector2(cell), weight).round())
+		var done: bool = false
+		var reason: String = StageEditProblem.NONE
 		if _erasing:
-			changed = StageEdit.erase(data, between) or changed
+			reason = StageEditProblem.for_erase(between)
+			done = StageEdit.erase(data, between)
 		elif selected_enemy != StageEdit.NO_ENEMY:
-			changed = StageEdit.place_enemy(data, selected_enemy, between, max_enemies) or changed
+			reason = StageEditProblem.for_enemy(data, between, max_enemies)
+			done = StageEdit.place_enemy(data, selected_enemy, between, max_enemies)
 		else:
-			changed = StageEdit.place(data, selected_part, between) or changed
+			reason = StageEditProblem.for_place(data, selected_part, between)
+			done = StageEdit.place(data, selected_part, between)
+		changed = changed or done
+		if not done and not reason.is_empty():
+			problem = reason
 	_last_cell = cell
 	if changed:
+		_changed = true
 		_refresh()
+	if not problem.is_empty():
+		_hint.show_problem(problem)
+	elif changed:
+		_hint.clear_problem()
 
 
 ## 画面の上の位置（px）を、ステージのマスに直す。ステージの外なら NO_CELL。
@@ -213,6 +234,16 @@ func _make_button(button_name: String, button_size: Vector2, font_size: int) -> 
 	button.custom_minimum_size = button_size
 	button.add_theme_font_size_override(&"font_size", font_size)
 	return button
+
+
+## 「もどる」か Esc。作りかけのステージがあるときは、もどる前に確かめる（もどると消えるため）。
+func _ask_back() -> void:
+	if not _changed:
+		_go_back()
+	elif not _back_dialog.visible:
+		_back_dialog.popup_centered()
+		# Enter をうっかり押しても消えないよう、はじめは「つづける」を選んでおく。
+		_back_dialog.get_cancel_button().grab_focus()
 
 
 func _go_back() -> void:

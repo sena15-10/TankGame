@@ -228,6 +228,10 @@ func _check_bar() -> bool:
 
 
 func _check_title() -> bool:
+	# 何も変えていない編集画面では、Esc ですぐにもどる（作りかけがあるときの確かめは、
+	# tests/test_stage_maker_notice.tscn で調べる）。
+	_new_maker()
+	await _wait()
 	await _press_key(KEY_ESCAPE)
 	var back_ok: bool = _back_count == 1
 	var title: Title = TITLE_SCENE.instantiate() as Title

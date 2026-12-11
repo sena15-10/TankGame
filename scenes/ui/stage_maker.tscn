@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/stage_maker.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/stage.tscn" id="2"]
 [ext_resource type="Script" path="res://scripts/ui/stage_maker_overlay.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/ui/stage_maker_hint.gd" id="4"]
 
 [node name="StageMaker" type="Control"]
 layout_mode = 3
@@ -84,8 +85,20 @@ text = "敵 0 / 8"
 horizontal_alignment = 2
 
 [node name="HintLabel" type="Label" parent="Bar"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.85, 0.85, 0.85, 1)
 theme_override_font_sizes/font_size = 14
 text = "左クリック: 置く ・ 右クリック: 消す ・ 押したまま動かす: 続けて置く（消す） ・ 数字キー: 部品をえらぶ ・ Esc: もどる"
 horizontal_alignment = 1
+script = ExtResource("4")
+
+[node name="BackDialog" type="ConfirmationDialog" parent="."]
+unique_name_in_owner = true
+title = "もどる"
+initial_position = 1
+size = Vector2i(420, 120)
+ok_button_text = "消してもどる"
+dialog_text = "作りかけのステージは消えます。
+タイトルへもどりますか？"
+cancel_button_text = "つづける"
