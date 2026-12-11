@@ -211,6 +211,10 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	# 曲は、倒れた敵も入れたステージファイルの敵で決める（面ごとに1曲。仕様書 11-1）。
 	# 外したあとの敵で決めると、いちばん新しい色を倒してからミスしたときに曲が変わってしまう。
 	_stage_bgm = Bgm.pick(data)
+	# 協力プレイでは、人数に合わせて敵を足す（仕様書 8-1）。足す敵はいちばん弱い色なので、曲を決めたあとでよい。
+	# 倒れた敵を外すより先に足すのは、足した敵もミスの前に倒れたら、やり直しで出てこないようにするため
+	# （足す位置は毎回同じなので、開始マスで見分けられる）。
+	CoopEnemies.add(data, GameStart.player_count)
 	# 開始表示の台数と画面上部の「敵 N」も、外したあとの残りの数になる。
 	data.remove_enemies_at(_defeated_cells)
 
