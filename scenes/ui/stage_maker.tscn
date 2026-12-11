@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/stage_maker.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/stage.tscn" id="2"]
 [ext_resource type="Script" path="res://scripts/ui/stage_maker_overlay.gd" id="3"]
 [ext_resource type="Script" path="res://scripts/ui/stage_maker_hint.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/ui/stage_maker_enemy_menu.gd" id="5"]
 
 [node name="StageMaker" type="Control"]
 layout_mode = 3
@@ -26,8 +27,8 @@ mouse_filter = 2
 color = Color(0.18, 0.16, 0.13, 1)
 
 [node name="View" type="Node2D" parent="."]
-position = Vector2(71, 4)
-scale = Vector2(0.83, 0.83)
+position = Vector2(50, 4)
+scale = Vector2(0.88, 0.88)
 
 [node name="Stage" parent="View" instance=ExtResource("2")]
 
@@ -41,7 +42,7 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 8.0
-offset_top = -92.0
+offset_top = -62.0
 offset_right = -8.0
 offset_bottom = -4.0
 grow_horizontal = 2
@@ -50,46 +51,36 @@ theme_override_constants/separation = 2
 
 [node name="Row" type="HBoxContainer" parent="Bar"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 alignment = 1
 
 [node name="Parts" type="HBoxContainer" parent="Bar/Row"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
+
+[node name="EnemyMenu" type="Button" parent="Bar/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(104, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "敵 0/8"
+script = ExtResource("5")
 
 [node name="BackButton" type="Button" parent="Bar/Row"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(86, 34)
+custom_minimum_size = Vector2(72, 34)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 16
-text = "もどる"
-
-[node name="EnemyRow" type="HBoxContainer" parent="Bar"]
-layout_mode = 2
-theme_override_constants/separation = 4
-alignment = 1
-
-[node name="Enemies" type="HBoxContainer" parent="Bar/EnemyRow"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_constants/separation = 3
-
-[node name="EnemyCount" type="Label" parent="Bar/EnemyRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(84, 0)
-layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "敵 0 / 8"
-horizontal_alignment = 2
+text = "もどる"
 
 [node name="HintLabel" type="Label" parent="Bar"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.85, 0.85, 0.85, 1)
 theme_override_font_sizes/font_size = 14
-text = "左クリック: 置く ・ 右クリック: 消す ・ 押したまま動かす: 続けて置く（消す） ・ 数字キー: 部品をえらぶ ・ Esc: もどる"
+text = "左クリック: 置く ・ 右クリック: 消す ・ 押したまま動かす: 続けて置く（消す） ・ 数字キー: 部品 ・ E: 敵 ・ Esc: もどる"
 horizontal_alignment = 1
 script = ExtResource("4")
 

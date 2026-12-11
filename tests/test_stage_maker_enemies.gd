@@ -8,7 +8,7 @@ extends Control
 ##   上限を 12 台にすると 12 台まで置けて、13 台目は置けない
 ## ・重ならない: スタート位置のマスに敵は置けない。敵のマスにスタート位置は置けない。外周の壁の上にも置けない
 ## ・壁で消えない: 壁のドラッグで敵は残る。敵を壁のマスに置くと、そこは床になる
-## ・欄と台数: 欄の色のボタンで敵が選べる。部品を選ぶと敵の選択は外れる。台数の表示が合っていて、上限で赤くなる
+## ・欄と台数: 「敵」のボタンで開く一覧から敵が選べる。部品を選ぶと敵の選択は外れる。台数の表示が合っていて、上限で赤くなる
 ## 調べ終わると、新しいステージの編集画面を手でさわれる（上限は 8 台。「もどる」を押しても、タイトルへは移らない）。
 
 enum Check { WAITING, OK, NG }
@@ -196,33 +196,41 @@ func _check_bar() -> bool:
 	_new_maker(StageEdit.MAX_ENEMIES)
 	# 作り直した直後は、欄のボタンの位置がまだ決まっていないので、並べ終わるのを待ってからクリックする。
 	await _wait()
-	var label: Label = _maker.find_child("EnemyCount", true, false) as Label
-	var texts: PackedStringArray = PackedStringArray([label.text])
+	var menu: StageMakerEnemyMenu = _maker.find_child("EnemyMenu", true, false) as StageMakerEnemyMenu
+	var texts: PackedStringArray = PackedStringArray([menu.text])
+	# 「敵」のボタンで一覧を開き、一覧の「青」を押す。
+	await _click_control(menu)
 	var button: Button = _maker.find_child("EnemyButton_blue", true, false) as Button
-	var point: Vector2 = button.get_global_rect().get_center()
-	await _send_button(point, MOUSE_BUTTON_LEFT, true)
-	await _send_button(point, MOUSE_BUTTON_LEFT, false)
-	var picked: bool = _maker.selected_enemy == "blue" and button.button_pressed
+	await _click_control(button)
+	var picked: bool = _maker.selected_enemy == "blue" and menu.button_pressed and not menu.is_open()
 	var nothing_placed: bool = _maker.data.enemy_cells.is_empty()
 	await _click(_type_cell(0), MOUSE_BUTTON_LEFT)
 	var placed_blue: bool = StageEdit.enemy_at(_maker.data, _type_cell(0)) == "blue"
-	texts.append(label.text)
-	var normal_color: Color = label.get_theme_color(&"font_color")
+	texts.append(menu.text)
+	var normal_color: Color = menu.get_theme_color(&"font_color")
 	for index: int in range(1, StageEdit.MAX_ENEMIES):
 		await _click(_type_cell(index), MOUSE_BUTTON_LEFT)
-	texts.append(label.text)
-	var full_color: Color = label.get_theme_color(&"font_color")
-	# 壁などの部品を選ぶと、敵の選択は外れて、クリックで壁が置かれること。
+	texts.append(menu.text)
+	var full_color: Color = menu.get_theme_color(&"font_color")
+	# 壁などの部品を選ぶと、敵の選択は外れること。
 	_maker.select_part(StageEdit.Part.WALL)
-	var cleared: bool = _maker.selected_enemy == StageEdit.NO_ENEMY and not button.button_pressed
+	var cleared: bool = _maker.selected_enemy == StageEdit.NO_ENEMY and not menu.button_pressed
 	var expected: PackedStringArray = PackedStringArray([
-			"敵 0 / %d" % StageEdit.MAX_ENEMIES, "敵 1 / %d" % StageEdit.MAX_ENEMIES,
-			"敵 %d / %d" % [StageEdit.MAX_ENEMIES, StageEdit.MAX_ENEMIES]])
-	_notes[6] = "欄の「青」→ %s、台数の表示 %s、上限で色が%s、部品を選ぶ → 敵の選択は%s" % [
+			"敵 0/%d" % StageEdit.MAX_ENEMIES, "敵 1/%d" % StageEdit.MAX_ENEMIES,
+			"敵 %d/%d" % [StageEdit.MAX_ENEMIES, StageEdit.MAX_ENEMIES]])
+	_notes[6] = "「敵」→ 一覧の「青」→ %s、台数の表示 %s、上限で色が%s、部品を選ぶ → 敵の選択は%s" % [
 			"青が置けた" if picked and placed_blue else "選べない", "「%s」" % "」「".join(texts),
 			"変わる" if full_color != normal_color else "変わらない", "外れる" if cleared else "残る"]
 	return (picked and nothing_placed and placed_blue and texts == expected
-			and full_color == StageMaker.COUNT_FULL_COLOR and normal_color == StageMaker.COUNT_COLOR and cleared)
+			and full_color == StageMakerEnemyMenu.COUNT_FULL_COLOR
+			and normal_color == StageMakerEnemyMenu.COUNT_COLOR and cleared)
+
+
+## control の真ん中を左クリックする。
+func _click_control(control: Control) -> void:
+	var point: Vector2 = control.get_global_rect().get_center()
+	await _send_button(point, MOUSE_BUTTON_LEFT, true)
+	await _send_button(point, MOUSE_BUTTON_LEFT, false)
 
 
 ## 編集画面を新しく作り直す（「もどる」を押しても、タイトルへは移らないようにする）。

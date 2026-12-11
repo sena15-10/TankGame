@@ -3,6 +3,7 @@ extends Control
 ## ステージメイクの編集画面（仕様書 8-2）。マス目に部品を置いて、ステージを作る。
 ## 今できること: 木の壁・赤い壁・穴・スタート位置（1P〜4P）・敵（色を選ぶ）を置く・消す（まわりの壁は変えられない）。
 ## 左クリックで置く、右クリックで消す、押したまま動かすと続けて置く（消す）。数字キー 1〜7 でも部品を選べる。
+## 敵の色は、「敵」のボタン（E キー）で開く一覧から選ぶ（scripts/ui/stage_maker_enemy_menu.gd）。
 ## 置く・消すときの決まりは scripts/stage_edit.gd にまとめてある。置けなかったときは、理由を下の行に出す。
 ## 作りかけのステージがあるときは、「もどる」の前に確かめる（うっかり消さないように。保存は、あとの手順で作る）。
 ## 壁・赤い壁・穴・床は、本編と同じ Stage で描く（見た目を本編と同じにするため）。スタート位置と敵の印は Overlay が描く。
@@ -14,17 +15,8 @@ signal back_selected
 
 ## 部品の欄に出す名前。StageEdit.Part と同じ順番。数字キーの番号（1 から）も、この順番。
 const PART_LABELS: Array[String] = ["木の壁", "赤い壁", "穴", "1P", "2P", "3P", "4P"]
-const PART_BUTTON_SIZE: Vector2 = Vector2(86.0, 34.0)
-const PART_FONT_SIZE: int = 16
-## 敵の色のボタンの大きさ（幅は名前が1文字のとき。名前が長い色は、そのぶん広げる）と、
-## 中に出す戦車の絵の大きさ（px）、色の名前の文字の大きさ。
-const ENEMY_BUTTON_SIZE: Vector2 = Vector2(52.0, 30.0)
-const ENEMY_ICON_SIZE: Vector2 = Vector2(18.0, 18.0)
-const ENEMY_ICON_MARGIN: float = 5.0
-const ENEMY_FONT_SIZE: int = 11
-## 台数の表示の色。上限まで置いたら、もう置けないことが分かるように赤くする。
-const COUNT_COLOR: Color = Color(0.9, 0.9, 0.9)
-const COUNT_FULL_COLOR: Color = Color(1.0, 0.4, 0.35)
+const PART_BUTTON_SIZE: Vector2 = Vector2(72.0, 34.0)
+const PART_FONT_SIZE: int = 15
 const NO_CELL: Vector2i = StageEdit.NO_CELL
 
 ## 「もどる」で移るシーン。空にすると、シーンを切り替えずに back_selected だけを出す（確認用シーンのため）。
@@ -44,7 +36,6 @@ var selected_part: StageEdit.Part = StageEdit.Part.WALL
 var selected_enemy: String = StageEdit.NO_ENEMY
 
 var _part_buttons: Array[Button] = []
-var _enemy_buttons: Dictionary[String, Button] = {}
 ## 押したままのボタン（置いている最中・消している最中）と、最後に置いた（消した）マス。
 var _placing: bool = false
 var _erasing: bool = false
@@ -56,8 +47,7 @@ var _changed: bool = false
 @onready var _stage: Stage = $View/Stage
 @onready var _overlay: StageMakerOverlay = $View/Overlay
 @onready var _parts_box: HBoxContainer = %Parts
-@onready var _enemies_box: HBoxContainer = %Enemies
-@onready var _count_label: Label = %EnemyCount
+@onready var _enemy_menu: StageMakerEnemyMenu = %EnemyMenu
 @onready var _back_button: Button = %BackButton
 @onready var _hint: StageMakerHint = %HintLabel
 @onready var _back_dialog: ConfirmationDialog = %BackDialog
@@ -65,6 +55,7 @@ var _changed: bool = false
 
 func _ready() -> void:
 	_make_buttons()
+	_enemy_menu.enemy_selected.connect(select_enemy)
 	_back_button.pressed.connect(_ask_back)
 	_back_dialog.confirmed.connect(_go_back)
 	_refresh()
@@ -73,6 +64,11 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var button_event: InputEventMouseButton = event as InputEventMouseButton
 	if button_event != null:
+		# 敵の一覧が開いている間のクリックは、一覧を閉じるだけにする（閉じるつもりのクリックで、部品を置かないように）。
+		if _enemy_menu.is_open():
+			if button_event.pressed:
+				_enemy_menu.close()
+			return
 		_on_mouse_button(button_event)
 		return
 	var motion_event: InputEventMouseMotion = event as InputEventMouseMotion
@@ -84,7 +80,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key_event.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
-		_ask_back()
+		# 敵の一覧が開いているときの Esc は、一覧を閉じるだけ。
+		if _enemy_menu.is_open():
+			_enemy_menu.close()
+		else:
+			_ask_back()
+		return
+	if key_event.physical_keycode == KEY_E:
+		_enemy_menu.pressed.emit()
 		return
 	# 数字キー 1〜7 で部品を選ぶ。
 	var number: int = key_event.physical_keycode - KEY_1
@@ -96,12 +99,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func select_part(part: StageEdit.Part) -> void:
 	selected_part = part
 	selected_enemy = StageEdit.NO_ENEMY
+	_enemy_menu.close()
 	_update_buttons()
 
 
 ## 敵の種類（"gray" など）を選ぶ。
 func select_enemy(type: String) -> void:
-	if not _enemy_buttons.has(type):
+	if not Constants.ENEMY_LABELS.has(type):
 		return
 	selected_enemy = type
 	_update_buttons()
@@ -187,20 +191,17 @@ func _refresh() -> void:
 
 
 func _update_count() -> void:
-	var count: int = data.enemy_cells.size()
-	_count_label.text = "敵 %d / %d" % [count, max_enemies]
-	_count_label.add_theme_color_override(&"font_color", COUNT_FULL_COLOR if count >= max_enemies else COUNT_COLOR)
+	_enemy_menu.set_count(data.enemy_cells.size(), max_enemies)
 
 
 func _update_buttons() -> void:
 	var enemy_selected: bool = selected_enemy != StageEdit.NO_ENEMY
 	for index: int in _part_buttons.size():
 		_part_buttons[index].set_pressed_no_signal(not enemy_selected and index == int(selected_part))
-	for type: String in _enemy_buttons:
-		_enemy_buttons[type].set_pressed_no_signal(type == selected_enemy)
+	_enemy_menu.set_selected(selected_enemy)
 
 
-## 部品と敵の色のボタンを作る（数が多いので、シーンではなくここで作る）。押したままの見た目で、選んでいるものを表す。
+## 部品のボタンを作る（数が多いので、シーンではなくここで作る）。押したままの見た目で、選んでいる部品を表す。
 func _make_buttons() -> void:
 	for index: int in PART_LABELS.size():
 		var button: Button = _make_button("PartButton%d" % index, PART_BUTTON_SIZE, PART_FONT_SIZE)
@@ -208,20 +209,6 @@ func _make_buttons() -> void:
 		button.pressed.connect(select_part.bind(index as StageEdit.Part))
 		_parts_box.add_child(button)
 		_part_buttons.append(button)
-	for type: String in Constants.ENEMY_LABELS:
-		# 絵を左、色の名前を右に出す（白と灰など、絵だけでは見分けにくい色があるため）。
-		# 名前が長い色（灰＋茶など）は、名前が絵に重ならないよう、2文字目からのぶんだけボタンを広げる。
-		var label: String = Constants.ENEMY_LABELS[type]
-		var button_size: Vector2 = ENEMY_BUTTON_SIZE + Vector2(float((label.length() - 1) * ENEMY_FONT_SIZE), 0.0)
-		var button: Button = _make_button("EnemyButton_%s" % type, button_size, ENEMY_FONT_SIZE)
-		button.text = label
-		button.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		var icon: Control = StageMakerOverlay.make_enemy_icon(type, ENEMY_ICON_SIZE)
-		icon.position = Vector2(ENEMY_ICON_MARGIN, (ENEMY_BUTTON_SIZE.y - ENEMY_ICON_SIZE.y) * 0.5)
-		button.add_child(icon)
-		button.pressed.connect(select_enemy.bind(type))
-		_enemies_box.add_child(button)
-		_enemy_buttons[type] = button
 	_update_buttons()
 
 
