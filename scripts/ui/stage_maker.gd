@@ -8,6 +8,7 @@ extends Control
 ## 置ける敵の色と台数の上限は、本編の進み具合（セーブ）で増える（scripts/stage_maker_unlocks.gd）。
 ## エディタから動かしたときだけ、F9 で「全部使える」と「進み具合どおり」を切りかえられる（本編のステージを作るため）。
 ## 置く・消すときの決まりは scripts/stage_edit.gd にまとめてある。置けなかったときは、理由を下の行に出す。
+## Ctrl+Z で元に戻す、Ctrl+Y（Ctrl+Shift+Z）でやり直す。1回のクリックやドラッグが1回分（scripts/stage_edit_history.gd）。
 ## 「メニュー」から保存（Ctrl+S）・読み込み（Ctrl+O）・タイトルへもどる（Esc）ができる（scripts/ui/stage_maker_file_menu.gd）。
 ## 同じメニューの「ファイルに書き出す」「ファイルを読み込む」で、ステージを1つのファイルにして友達に渡せる・もらえる。
 ## 保存していない変更があるときは、もどる・読み込む前に確かめる（うっかり消さないように）。
@@ -55,6 +56,10 @@ var _last_cell: Vector2i = NO_CELL
 var _changed: bool = false
 ## いま使えるもの（色と上限）と、開発用の「全部使える」にしているか。
 var _unlocks: StageMakerUnlocks = null
+## 元に戻す・やり直すの記録と、いまの操作（押してから離すまで）の前のステージ。
+## 操作で何も変わらなかったら記録しない（Ctrl+Z を押しても何も起きない、とならないように）。
+var _history: StageEditHistory = StageEditHistory.new()
+var _stroke_before: StageData = null
 var _unlock_all: bool = false
 
 @onready var _view: Node2D = $View
@@ -230,6 +235,28 @@ func _on_locked_selected(type: String) -> void:
 	_hint.show_problem(StageEditProblem.LOCKED_COLOR % [Constants.ENEMY_LABELS[type], _enemy_menu.unlock_stage(type)])
 
 
+## 1回前の操作を取り消す。戻せないときは、下の行にそう出す。
+func undo() -> void:
+	_restore(_history.undo(data), "元に戻しました", "これより前には戻せません")
+
+
+## 元に戻した操作を、もう一度する。
+func redo() -> void:
+	_restore(_history.redo(data), "やり直しました", "やり直せる操作がありません")
+
+
+func _restore(restored: StageData, note: String, nothing: String) -> void:
+	_enemy_menu.close()
+	if restored == null:
+		_hint.show_problem(nothing)
+		return
+	data = restored
+	_changed = true
+	_last_cell = NO_CELL
+	_refresh()
+	_hint.show_note(note)
+
+
 ## いまのステージを保存する（はじめては名前を聞く）。保存できないときは、理由を下の行に出す。
 func save_stage() -> void:
 	var problem: String = StageEditProblem.for_save(data)
@@ -270,6 +297,15 @@ func _on_ctrl_key(event: InputEventKey) -> void:
 		KEY_O:
 			get_viewport().set_input_as_handled()
 			load_stage()
+		KEY_Z:
+			get_viewport().set_input_as_handled()
+			if event.shift_pressed:
+				redo()
+			else:
+				undo()
+		KEY_Y:
+			get_viewport().set_input_as_handled()
+			redo()
 
 
 func _on_file_item_chosen(item: StageMakerFileMenu.Item) -> void:
@@ -307,6 +343,8 @@ func _on_imported(loaded_data: StageData, stage_name: String) -> void:
 func _open_stage(loaded_data: StageData, note: String) -> void:
 	data = loaded_data
 	_changed = false
+	# 別のステージを開いたので、前のステージへ戻れないようにする。
+	_history.clear()
 	_last_cell = NO_CELL
 	_refresh()
 	_hint.show_note(note)
@@ -329,6 +367,8 @@ func _on_mouse_button(event: InputEventMouseButton) -> void:
 			_overlay.erasing = false
 			_update_blocked()
 		return
+	# この操作の前のステージを、元に戻す先の候補として持っておく。
+	_stroke_before = StageEditHistory.copy(data)
 	# 置くと消すを同時にはしない。あとから押したほうだけにする。
 	_placing = is_left
 	_erasing = not is_left
@@ -391,6 +431,10 @@ func _apply_to(cell: Vector2i) -> void:
 			problem = reason
 	_last_cell = cell
 	if changed:
+		# この操作で初めて変わったときだけ、操作の前のステージを記録する（ドラッグ全体を1回分にするため）。
+		if _stroke_before != null:
+			_history.record(_stroke_before)
+			_stroke_before = null
 		_changed = true
 		_refresh()
 	if not problem.is_empty():
