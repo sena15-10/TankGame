@@ -4,6 +4,8 @@ extends RefCounted
 ## キー配置（どの操作をどのキーで行うか）の中身は scripts/key_bindings.gd にまとめてある。
 ## ゲームを閉じても残るよう、user://settings.cfg に保存する（Windows なら %APPDATA%/Godot/app_userdata/Tank/）。
 ## 音量は、default_bus_layout.tres の「BGM」「SFX」バス（音の通り道）の大きさとして反映する。
+## BGM は、100% のとき曲の元の大きさの BGM_MAX_GAIN 倍で鳴らす（BGM をよく聞きたい人が上げられるように）。
+## 大きくした分で音が割れないよう、Master バスにリミッター（大きすぎる瞬間だけおさえる）を入れてある。
 ## BGM は game.gd、効果音は sfx.gd が、それぞれのバスに流している。
 
 ## BGM の通り道（バス）の名前。
@@ -14,12 +16,17 @@ const DEFAULT_PATH: String = "user://settings.cfg"
 const SECTION: String = "audio"
 const KEY_BGM: String = "bgm_volume"
 const KEY_SFX: String = "sfx_volume"
-## いちばん大きい音量（%）。このときバスの大きさは 0 dB（元の音のまま）。
+## いちばん大きい音量（%）。効果音は、このときバスの大きさが 0 dB（元の音のまま）。
 const MAX_VOLUME: int = 100
+## BGM を 100% にしたときの大きさ（曲の元の大きさの何倍か）。
+const BGM_MAX_GAIN: float = 2.0
+## BGM のはじめの音量（%）。おすすめの大きさで、曲の元の大きさの 1.4 倍（70% × 2 倍）になる。
+## 効果音（ふだん +2dB）が BGM に埋もれず、BGM もはっきり聞こえる大きさとして決めた。
+const DEFAULT_BGM_VOLUME: int = 70
 ## 音量のきざみ（%）。設定画面のスライダーも、この幅で動く。
 const VOLUME_STEP: int = 10
 
-var bgm_volume: int = MAX_VOLUME
+var bgm_volume: int = DEFAULT_BGM_VOLUME
 var sfx_volume: int = MAX_VOLUME
 var keys: KeyBindings = KeyBindings.new()
 var _path: String = DEFAULT_PATH
@@ -30,13 +37,13 @@ func _init(path: String = DEFAULT_PATH) -> void:
 	_path = path
 
 
-## 保存した設定を読む。ファイルが無い・読めないときは、最初の値（100%）のまま。
+## 保存した設定を読む。ファイルが無い・読めないときは、最初の値（BGM 70%、効果音 100%）のまま。
 func read() -> void:
 	var file: ConfigFile = ConfigFile.new()
 	if file.load(_path) != OK:
 		return
-	bgm_volume = _read_volume(file, KEY_BGM)
-	sfx_volume = _read_volume(file, KEY_SFX)
+	bgm_volume = _read_volume(file, KEY_BGM, DEFAULT_BGM_VOLUME)
+	sfx_volume = _read_volume(file, KEY_SFX, MAX_VOLUME)
 	keys.read(file)
 
 
@@ -51,8 +58,8 @@ func write() -> Error:
 
 ## いまの音量を BGM と SFX のバスに、キー配置をゲームの操作に反映する。
 func apply() -> void:
-	_apply_to_bus(BUS_BGM, bgm_volume)
-	_apply_to_bus(BUS_SFX, sfx_volume)
+	_apply_to_bus(BUS_BGM, bgm_volume, bgm_volume_to_db(bgm_volume))
+	_apply_to_bus(BUS_SFX, sfx_volume, volume_to_db(sfx_volume))
 	keys.apply()
 
 
@@ -61,15 +68,21 @@ static func volume_to_db(volume: int) -> float:
 	return linear_to_db(float(volume) / float(MAX_VOLUME))
 
 
+## BGM の音量（0〜100%）を、BGM バスの大きさ（dB）に直す。例: 100% → 約 +6 dB（2 倍）、70% → 約 +2.9 dB、50% → 0 dB。
+static func bgm_volume_to_db(volume: int) -> float:
+	return linear_to_db(float(volume) / float(MAX_VOLUME) * BGM_MAX_GAIN)
+
+
 ## 読んだ値を、0〜100 の VOLUME_STEP きざみに直す。手で書きかえられて、数でない・はみ出した値でも動くように。
-static func _read_volume(file: ConfigFile, key: String) -> int:
-	var value: Variant = file.get_value(SECTION, key, MAX_VOLUME)
+## 無い・数でないときは fallback（はじめの値）にする。
+static func _read_volume(file: ConfigFile, key: String, fallback: int) -> int:
+	var value: Variant = file.get_value(SECTION, key, fallback)
 	if typeof(value) != TYPE_INT and typeof(value) != TYPE_FLOAT:
-		return MAX_VOLUME
+		return fallback
 	return clampi(snappedi(float(value), VOLUME_STEP), 0, MAX_VOLUME)
 
 
-static func _apply_to_bus(bus_name: StringName, volume: int) -> void:
+static func _apply_to_bus(bus_name: StringName, volume: int, volume_db: float) -> void:
 	var index: int = AudioServer.get_bus_index(bus_name)
 	if index < 0:
 		push_warning("音のバス「%s」がない（default_bus_layout.tres を確かめる）" % bus_name)
@@ -77,4 +90,4 @@ static func _apply_to_bus(bus_name: StringName, volume: int) -> void:
 	# 0% は dB をどこまで下げても少し聞こえることがあるので、バスごと消音にする。
 	AudioServer.set_bus_mute(index, volume <= 0)
 	if volume > 0:
-		AudioServer.set_bus_volume_db(index, volume_to_db(volume))
+		AudioServer.set_bus_volume_db(index, volume_db)
