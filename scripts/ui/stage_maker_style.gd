@@ -47,11 +47,20 @@ static func apply_to_buttons(root: Node) -> void:
 		apply_to_buttons(child)
 
 
+## ボタンの左に絵（Control）を自分で置いているボタンが、文字の左にあける幅（px）を入れておくメタデータの名前。
+## 例: 敵の色のボタンは、左に戦車の絵があるので、文字をその右の空きの真ん中に出す（絵と名前が離れないように）。
+const TEXT_LEFT_META: StringName = &"text_left_margin"
+
+
 ## button の見た目を変える。toggle_mode のボタンは、押したまま（選んでいる）のとき黄色の太い枠になる。
 static func style_button(button: Button) -> void:
 	var normal: StyleBoxFlat = _make_box(BUTTON_COLOR, BUTTON_EDGE_COLOR, BUTTON_EDGE_WIDTH)
 	var hover: StyleBoxFlat = _make_box(BUTTON_HOVER_COLOR, BUTTON_EDGE_COLOR, BUTTON_EDGE_WIDTH)
 	var selected: StyleBoxFlat = _make_box(BUTTON_SELECTED_COLOR, SELECTED_EDGE_COLOR, SELECTED_EDGE_WIDTH)
+	if button.has_meta(TEXT_LEFT_META):
+		var left: float = float(button.get_meta(TEXT_LEFT_META))
+		for box: StyleBoxFlat in [normal, hover, selected]:
+			box.content_margin_left = left
 	button.add_theme_stylebox_override(&"normal", normal)
 	button.add_theme_stylebox_override(&"hover", hover)
 	button.add_theme_stylebox_override(&"pressed", selected)
