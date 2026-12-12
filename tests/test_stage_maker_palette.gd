@@ -1,7 +1,8 @@
 extends Control
 ## ステージメイクの、Tab で開く敵の色の大きな一覧の確認用。マウスとキーの操作をプログラムから送って、
 ## 次のことを自動で調べて OK / NG を出す:
-## ・開く: Tab で開く。12 色のボタンがあり、ステージの上（画面の真ん中）に出る。いま選んでいる色が選ばれた見た目
+## ・開く: Tab で開く。12 色のボタンがあり、ステージの上（画面の真ん中）に出る。いま選んでいる色が選ばれた見た目。
+##   下の説明の行にも Tab が書いてある（知らないと使えないため）
 ## ・選ぶ: 「茶」をクリック → 茶が選ばれて閉じる。そのあと床をクリック → 茶の敵が置かれる
 ## ・使えない色: まだ使えない「青」をクリック → 選ばれず、開いたまま。下の行に使えるようになる面が出る
 ## ・閉じる: もう一度 Tab・Esc（タイトルへはもどらない）・一覧の外のクリック（部品は置かれない）で閉じる
@@ -71,12 +72,14 @@ func _check_open() -> bool:
 			count += 1
 			if type == "gray":
 				gray_pressed = button.button_pressed
+	var hint: Label = _maker.get_node("%HintLabel") as Label
+	var hint_has_tab: bool = hint.text.contains("Tab")
 	var center: Vector2 = get_viewport_rect().size * 0.5
 	var centered: bool = _item("gray").get_global_rect().position.y < center.y and \
 			_item("graybrown").get_global_rect().end.y > center.y
-	_notes[0] = "Tab → 開く %s、色 %d 個、真ん中 %s、最後に選んだ「灰」が選ばれた見た目 %s" % [
-			_yes(opened), count, _yes(centered), _yes(gray_pressed)]
-	return opened and count == Constants.ENEMY_LABELS.size() and centered and gray_pressed
+	_notes[0] = "Tab → 開く %s、色 %d 個、真ん中 %s、最後に選んだ「灰」が選ばれた見た目 %s、説明の行に Tab %s" % [
+			_yes(opened), count, _yes(centered), _yes(gray_pressed), _yes(hint_has_tab)]
+	return opened and count == Constants.ENEMY_LABELS.size() and centered and gray_pressed and hint_has_tab
 
 
 func _check_select() -> bool:
