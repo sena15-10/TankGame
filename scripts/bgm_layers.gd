@@ -7,6 +7,7 @@ extends Node
 ##   土台とベースをその色の COLOR_GAIN_DB だけ下げる（「ベース曲×下げた量＋色の層」が、元の色の曲と同じ音になる）
 ## ・敵が減って残り1台になったら、ほかの層を LAST_ONE_DUCK_DB 下げて「残り1台」の層を入れる
 ## 層の音は assets/bgm/layers/ にある（どれも同じ長さ・同じテンポ。依頼 B-11 で作ったもの）。
+## assets/bgm/stage_bgm.wav（ベース曲）はゲームでは鳴らさないが、層を作り足すときの元の曲として残してある。
 
 ## 鳴らさない層の音量（dB）。0 にはできないので、聞こえない大きさにする。
 const SILENT_DB: float = -80.0
@@ -16,7 +17,7 @@ const FADE_SECONDS: float = 1.0
 const BASS_MIN_ENEMIES: int = 3
 ## 「残り1台」の層を入れたときに、ほかの層を下げる量（dB）。依頼 B-11 の提案どおり。
 const LAST_ONE_DUCK_DB: float = -4.5
-## 敵の色を、仕様書 6-1 の初登場の順に並べたもの。後ろほど新しい（scripts/bgm.gd の TYPE_ORDER と同じ）。
+## 敵の色を、仕様書 6-1 の初登場の順に並べたもの。後ろほど新しい。
 const TYPE_ORDER: Array[String] = [
 	"gray", "brown", "blue", "yellow", "lime", "purple",
 	"red", "black", "white", "orange", "cyan", "graybrown",
