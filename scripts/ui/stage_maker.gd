@@ -327,7 +327,7 @@ func load_stage() -> void:
 
 ## いまのステージを、友達に渡すファイルとして PC の好きな場所に書き出す。書き出せないときは、理由を下の行に出す。
 func export_stage() -> void:
-	var problem: String = StageEditProblem.for_export(data)
+	var problem: String = StageEditProblem.for_export(data, not _file_menu.current_path.is_empty(), _changed)
 	if not problem.is_empty():
 		_hint.show_problem(problem)
 		return
