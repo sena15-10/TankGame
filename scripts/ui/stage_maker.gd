@@ -64,6 +64,8 @@ var _unlock_all: bool = false
 @onready var _enemy_menu: StageMakerEnemyMenu = %EnemyMenu
 @onready var _file_menu: StageMakerFileMenu = %FileMenu
 @onready var _bar: Control = $Bar
+## 欄の後ろの暗い帯（木目の床の上だと、説明の文字が読みにくいため）。
+@onready var _bar_back: Control = $BarBack
 @onready var _test_play: StageTestPlay = $TestPlay
 @onready var _test_play_button: Button = %TestPlayButton
 @onready var _hint: StageMakerHint = %HintLabel
@@ -84,6 +86,8 @@ func _ready() -> void:
 	_test_play.finished.connect(_on_test_play_finished)
 	_back_dialog.confirmed.connect(_go_back)
 	apply_unlocks(StageMakerUnlocks.from_save(save_path))
+	# 欄のボタン（敵の一覧の色のボタンも）を、選んでいるものが黄色の枠で分かる見た目にする。
+	StageMakerStyle.apply_to_buttons(_bar)
 	_refresh()
 
 
@@ -165,10 +169,12 @@ func start_test_play() -> bool:
 	_enemy_menu.close()
 	_placing = false
 	_erasing = false
+	_overlay.erasing = false
 	_hint.clear_problem()
 	# 本編と同じ大きさで遊べるよう、編集用のステージと欄を隠す。
 	_view.hide()
 	_bar.hide()
+	_bar_back.hide()
 	_test_play.start(StageEdit.make_play_data(data))
 	return true
 
@@ -181,6 +187,7 @@ func _on_test_play_finished(result: StageTestPlay.Result) -> void:
 	_test_play.stop()
 	_view.show()
 	_bar.show()
+	_bar_back.show()
 	test_play_finished.emit(result)
 
 
@@ -302,10 +309,12 @@ func _on_mouse_button(event: InputEventMouseButton) -> void:
 			_placing = false
 		else:
 			_erasing = false
+			_overlay.erasing = false
 		return
 	# 置くと消すを同時にはしない。あとから押したほうだけにする。
 	_placing = is_left
 	_erasing = not is_left
+	_overlay.erasing = _erasing
 	_last_cell = NO_CELL
 	_apply_to(_screen_to_cell(event.position))
 
@@ -376,6 +385,13 @@ func _update_buttons() -> void:
 	for index: int in _part_buttons.size():
 		_part_buttons[index].set_pressed_no_signal(not enemy_selected and index == int(selected_part))
 	_enemy_menu.set_selected(selected_enemy)
+	# マウスの位置に、いま置く物の色を下見で出す（敵はその色の四角、スタート位置は丸）。
+	if enemy_selected:
+		_overlay.preview_color = StageMakerOverlay.enemy_color(selected_enemy)
+		_overlay.preview_round = false
+	else:
+		_overlay.preview_round = selected_part >= StageEdit.Part.START_1
+		_overlay.preview_color = StageMakerStyle.PART_COLORS[int(selected_part)]
 
 
 ## 部品のボタンを作る（数が多いので、シーンではなくここで作る）。押したままの見た目で、選んでいる部品を表す。
@@ -383,6 +399,8 @@ func _make_buttons() -> void:
 	for index: int in PART_LABELS.size():
 		var button: Button = _make_button("PartButton%d" % index, PART_BUTTON_SIZE, PART_FONT_SIZE)
 		button.text = "%d %s" % [index + 1, PART_LABELS[index]]
+		# 文字だけでは探しにくいので、部品の色の小さな四角を左に付ける。
+		button.icon = StageMakerStyle.make_swatch(index as StageEdit.Part)
 		button.pressed.connect(select_part.bind(index as StageEdit.Part))
 		_parts_box.add_child(button)
 		_part_buttons.append(button)

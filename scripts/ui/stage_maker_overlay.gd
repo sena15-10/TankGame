@@ -3,7 +3,8 @@ extends Node2D
 ## ステージメイクの編集画面で、ステージの上に重ねて出す印。
 ## ・スタート位置: 色つきの丸と「1P」などの文字
 ## ・敵: 本編の開始表示と同じ戦車の絵（StageIntro.TankIcon）。色も本編と同じ
-## ・マウスが乗っているマスの枠
+## ・マス目の線（床のマスの間だけ。5マスごとに少し濃くして、数えやすくする）
+## ・マウスが乗っているマスの枠と、そこに置く部品の下見（半透明）。消している間は赤い「×」
 ## 壁・赤い壁・穴・床は、この下の Stage が本編と同じ描き方で描く。
 
 ## スタート位置の印の色（仕様書 8-1: 1P 青緑、2P 桃、3P 金色、4P 紺）。
@@ -19,8 +20,27 @@ const START_FONT_OUTLINE: int = 3
 ## 敵の絵の大きさ（px）。1マス（32px）に収まり、となりのマスの絵とくっつかない大きさ。
 const ENEMY_ICON_SIZE: Vector2 = Vector2(26.0, 26.0)
 ## マウスが乗っているマスに出す枠の色と太さ（px）。
-const CURSOR_COLOR: Color = Color(1.0, 1.0, 1.0, 0.9)
+## 明るい床でも暗い穴の上でも見えるよう、白い枠の外に黒い縁を付ける。
+const CURSOR_COLOR: Color = Color(1.0, 1.0, 1.0, 0.95)
+const CURSOR_EDGE_COLOR: Color = Color(0.0, 0.0, 0.0, 0.7)
 const CURSOR_WIDTH: float = 2.0
+const CURSOR_EDGE_WIDTH: float = 4.0
+## 下見の濃さ（0〜1）。下にある床や壁が少し透けて見えるくらい。
+const PREVIEW_ALPHA: float = 0.6
+## 消している間の、マウスの位置の色（赤い×）と、×の太さ・マスの端からのすきま（px）。
+const ERASE_COLOR: Color = Color(1.0, 0.3, 0.25)
+const ERASE_FILL_ALPHA: float = 0.25
+const ERASE_CROSS_WIDTH: float = 3.0
+const ERASE_CROSS_MARGIN: float = 7.0
+## 床の模様を少し落ち着かせるための、床の地の色の重ね（濃さ 0〜1）。
+## 床の板の継ぎ目はマスとずれているので、そのままだとマス目の線とまぎれて数えにくいため。
+const FLOOR_CALM_COLOR: Color = Color(FloorPainter.BASE_COLOR, 0.55)
+## マス目の線の色。5マスごとの線は少し濃くする（例: 1P から右へ 10 マス、が線を2本数えて分かる）。
+const GRID_COLOR: Color = Color(0.0, 0.0, 0.0, 0.26)
+const GRID_MAJOR_COLOR: Color = Color(0.0, 0.0, 0.0, 0.5)
+const GRID_MAJOR_STEP: int = 5
+const GRID_WIDTH: float = 1.0
+const GRID_MAJOR_WIDTH: float = 1.5
 
 ## マウスが乗っているマス（ステージの外なら StageEdit.NO_CELL）。
 var hover_cell: Vector2i = StageEdit.NO_CELL:
@@ -29,7 +49,24 @@ var hover_cell: Vector2i = StageEdit.NO_CELL:
 			hover_cell = value
 			queue_redraw()
 
+## マウスの位置に出す下見の色と、丸（スタート位置）か四角か。透明なら下見を出さない。
+var preview_color: Color = Color.TRANSPARENT:
+	set(value):
+		preview_color = value
+		queue_redraw()
+var preview_round: bool = false
+## 右クリックで消している最中か（マウスの位置を赤い×にする）。
+var erasing: bool = false:
+	set(value):
+		if value != erasing:
+			erasing = value
+			queue_redraw()
+
 var _data: StageData = null
+## 壁（木・赤）があるマス。マス目の線を、壁の上に引かないために使う。
+var _solid: Dictionary[Vector2i, bool] = {}
+## 穴のマス（床の模様を落ち着かせる重ねを、穴の上には描かないため）。
+var _holes: Dictionary[Vector2i, bool] = {}
 var _enemy_icons: Array[Control] = []
 ## 敵の色は、敵のシーンを作って調べるので、1回調べたら覚えておく（[前の色, 後ろの色]）。
 static var _enemy_colors: Dictionary[String, Array] = {}
@@ -49,6 +86,13 @@ static func make_enemy_icon(type: String, icon_size: Vector2, gray: bool = false
 	return icon
 
 
+## 敵の種類の、前の色（下見の色に使う）。
+static func enemy_color(type: String) -> Color:
+	if not _enemy_colors.has(type):
+		_enemy_colors[type] = [World.get_enemy_color(type), World.get_enemy_rear_color(type)]
+	return _enemy_colors[type][0] as Color
+
+
 ## 色を、同じ明るさの灰色にする。
 static func _to_gray(color: Color) -> Color:
 	return Color(color.get_luminance(), color.get_luminance(), color.get_luminance(), color.a)
@@ -57,6 +101,14 @@ static func _to_gray(color: Color) -> Color:
 ## data の今の中身に合わせて、印を出し直す。
 func show_data(data: StageData) -> void:
 	_data = data
+	_solid.clear()
+	for cell: Vector2i in data.wall_cells:
+		_solid[cell] = true
+	for cell: Vector2i in data.breakable_cells:
+		_solid[cell] = true
+	_holes.clear()
+	for cell: Vector2i in data.hole_cells:
+		_holes[cell] = true
 	for icon: Control in _enemy_icons:
 		remove_child(icon)
 		icon.queue_free()
@@ -72,6 +124,7 @@ func show_data(data: StageData) -> void:
 func _draw() -> void:
 	if _data == null:
 		return
+	_draw_grid()
 	var font: Font = ThemeDB.fallback_font
 	for index: int in _data.player_starts.size():
 		var cell: Vector2i = _data.player_starts[index]
@@ -88,5 +141,59 @@ func _draw() -> void:
 				START_FONT_SIZE, START_FONT_OUTLINE, START_OUTLINE_COLOR)
 		draw_string(font, text_position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, START_FONT_SIZE)
 	if hover_cell != StageEdit.NO_CELL:
-		var tile: float = float(Constants.TILE_SIZE)
-		draw_rect(Rect2(Vector2(hover_cell) * tile, Vector2(tile, tile)), CURSOR_COLOR, false, CURSOR_WIDTH)
+		_draw_cursor()
+
+
+## となりあうマス a と b の間に、マス目の線を引くか（どちらもステージの中の床か穴のときだけ）。
+func is_grid_line(a: Vector2i, b: Vector2i) -> bool:
+	return (StageEdit.is_inside(a) and StageEdit.is_inside(b)
+			and not _solid.has(a) and not _solid.has(b))
+
+
+## 床の模様を少し落ち着かせてから、床のマスどうしの間にだけ、マス目の線を引く（壁の上に線を引くと、壁の立体の見た目がくずれるため）。
+## 線は、マスの上の辺と左の辺を、上・左のマスも床のときだけ引く（同じ線を2回引いて濃くならないように）。
+func _draw_grid() -> void:
+	var tile: float = float(Constants.TILE_SIZE)
+	var minor: PackedVector2Array = PackedVector2Array()
+	var major: PackedVector2Array = PackedVector2Array()
+	for y: int in Constants.STAGE_ROWS:
+		for x: int in Constants.STAGE_COLS:
+			var cell: Vector2i = Vector2i(x, y)
+			if _solid.has(cell):
+				continue
+			var corner: Vector2 = Vector2(cell) * tile
+			if not _holes.has(cell):
+				draw_rect(Rect2(corner, Vector2(tile, tile)), FLOOR_CALM_COLOR)
+			if is_grid_line(cell, cell + Vector2i.UP):
+				var lines: PackedVector2Array = major if y % GRID_MAJOR_STEP == 0 else minor
+				lines.append_array([corner, corner + Vector2(tile, 0.0)])
+			if is_grid_line(cell, cell + Vector2i.LEFT):
+				var lines: PackedVector2Array = major if x % GRID_MAJOR_STEP == 0 else minor
+				lines.append_array([corner, corner + Vector2(0.0, tile)])
+	if not minor.is_empty():
+		draw_multiline(minor, GRID_COLOR, GRID_WIDTH)
+	if not major.is_empty():
+		draw_multiline(major, GRID_MAJOR_COLOR, GRID_MAJOR_WIDTH)
+
+
+## マウスの位置のマスに、枠と下見（消しているときは赤い×）を描く。
+func _draw_cursor() -> void:
+	var tile: float = float(Constants.TILE_SIZE)
+	var rect: Rect2 = Rect2(Vector2(hover_cell) * tile, Vector2(tile, tile))
+	if erasing:
+		draw_rect(rect, Color(ERASE_COLOR, ERASE_FILL_ALPHA))
+		var inner: Rect2 = rect.grow(-ERASE_CROSS_MARGIN)
+		draw_line(inner.position, inner.end, ERASE_COLOR, ERASE_CROSS_WIDTH, true)
+		draw_line(Vector2(inner.end.x, inner.position.y), Vector2(inner.position.x, inner.end.y),
+				ERASE_COLOR, ERASE_CROSS_WIDTH, true)
+		draw_rect(rect, CURSOR_EDGE_COLOR, false, CURSOR_EDGE_WIDTH)
+		draw_rect(rect, ERASE_COLOR, false, CURSOR_WIDTH)
+		return
+	if preview_color.a > 0.0:
+		var color: Color = Color(preview_color, PREVIEW_ALPHA)
+		if preview_round:
+			draw_circle(rect.get_center(), START_RADIUS, color, true, -1.0, true)
+		else:
+			draw_rect(rect.grow(-1.0), color)
+	draw_rect(rect, CURSOR_EDGE_COLOR, false, CURSOR_EDGE_WIDTH)
+	draw_rect(rect, CURSOR_COLOR, false, CURSOR_WIDTH)
