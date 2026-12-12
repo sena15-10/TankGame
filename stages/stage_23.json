@@ -1,6 +1,6 @@
 {
  "stage": 23,
- "terrain": "T9",
+ "terrain": "T9_b",
  "player_starts": [
   [
    2,
@@ -20,28 +20,6 @@
   ]
  ],
  "enemies": {
-  "easy": [
-   {
-    "type": "red",
-    "x": 23,
-    "y": 12
-   },
-   {
-    "type": "lime",
-    "x": 21,
-    "y": 12
-   },
-   {
-    "type": "yellow",
-    "x": 19,
-    "y": 2
-   },
-   {
-    "type": "yellow",
-    "x": 19,
-    "y": 14
-   }
-  ],
   "normal": [
    {
     "type": "red",
@@ -72,38 +50,11 @@
     "type": "yellow",
     "x": 19,
     "y": 14
-   }
-  ],
-  "hard": [
-   {
-    "type": "red",
-    "x": 23,
-    "y": 3
    },
    {
-    "type": "red",
-    "x": 23,
-    "y": 12
-   },
-   {
-    "type": "lime",
-    "x": 21,
-    "y": 5
-   },
-   {
-    "type": "lime",
-    "x": 21,
-    "y": 12
-   },
-   {
-    "type": "yellow",
-    "x": 19,
-    "y": 2
-   },
-   {
-    "type": "lime",
-    "x": 19,
-    "y": 14
+    "type": "white",
+    "x": 17,
+    "y": 8
    }
   ]
  }

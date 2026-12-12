@@ -1,8 +1,8 @@
 extends Node2D
 ## 難易度ごとの敵の配置（仕様書 4-5・8章）の確認用。本物のステージファイル（stages/stage_XX.json）を使う。
 ## 始まるとすぐ、全部の面を 3 つの難易度で読み、次のことを自動で調べて OK / NG を出す:
-## ・どの面にも、やさしい（easy）とむずかしい（hard）の配置が書いてある（書いていないと、ふつうの配置になって
-##   難易度の差が出ないため）
+## ・やさしい（easy）とむずかしい（hard）は、2つそろえて書くか、2つとも書かない（片方だけは書き忘れとみなす）。
+##   2つとも書いていない面は、わざと「どの難易度でもふつうの配置」にした面として NG にしない（12-12 に決めた）
 ## ・3 つの難易度とも、エラーなく読み込める（敵が床の上にいて、ほかの戦車と重ならない）
 ## ・台数が「やさしい ≦ ふつう ≦ むずかしい」になっている（仕様書 4-5「やさしいは減らす、むずかしいは増やすか
 ##   強い色に入れ替える」の逆になっていないか）
@@ -85,11 +85,13 @@ func _check_all_stages() -> void:
 				FileAccess.get_file_as_string(StageLoader.stage_path(stage_number)))
 		var stage_json: Dictionary = parsed if parsed is Dictionary else {}
 		var enemy_sets: Dictionary = stage_json.get("enemies") if stage_json.get("enemies") is Dictionary else {}
+		var written_count: int = 0
 		for key: String in ENEMY_SET_KEYS:
-			if not enemy_sets.has(key):
-				written_ok = false
-				problems.append("%d面にやさしい・むずかしいがない" % stage_number)
-				break
+			if enemy_sets.has(key):
+				written_count += 1
+		if written_count == 1:
+			written_ok = false
+			problems.append("%d面にやさしい・むずかしいの片方しかない" % stage_number)
 		var counts: Array[int] = []
 		for level: Difficulty.Level in [Difficulty.Level.EASY, Difficulty.Level.NORMAL, Difficulty.Level.HARD]:
 			var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number), level)

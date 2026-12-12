@@ -59,7 +59,7 @@ func _check_stage(stage_number: int) -> void:
 			real_enemies += 1
 	var placed_enemies: int = real_enemies + placeholder_enemies
 	var player_ok: bool = (world.player.position
-			== StageData.cell_to_position(_find_player_cell(terrain_text)))
+			== StageData.cell_to_position(_expected_player_cell(stage_json, terrain_text)))
 	remove_child(world)
 	world.queue_free()
 
@@ -87,6 +87,15 @@ func _count_wall_cells(stage: Stage) -> int:
 		var rectangle: RectangleShape2D = collision.shape as RectangleShape2D
 		area += rectangle.size.x * rectangle.size.y
 	return roundi(area / tile_area)
+
+
+## 1P が置かれるはずのマス。ステージファイルの player_starts の1番目を、地形の P より優先する。
+func _expected_player_cell(stage_json: Dictionary, terrain_text: String) -> Vector2i:
+	var starts: Array = stage_json.get("player_starts", []) as Array
+	if not starts.is_empty() and starts[0] is Array and (starts[0] as Array).size() == 2:
+		var first: Array = starts[0]
+		return Vector2i(roundi(float(first[0])), roundi(float(first[1])))
+	return _find_player_cell(terrain_text)
 
 
 ## 地形のテキストから P のマスを探す。

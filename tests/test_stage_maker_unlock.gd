@@ -22,7 +22,7 @@ const TEST_FOLDER: String = "user://test_stage_maker_unlock"
 ## 「ふつう」の配置で、色が初めて出てくる面（ステージファイルを数えた結果。面の敵を入れかえたら、ここも直す）。
 const FIRST_STAGES: Dictionary[String, int] = {
 	"gray": 1, "brown": 2, "blue": 5, "yellow": 7, "lime": 9, "purple": 11,
-	"red": 15, "black": 19, "white": 20, "orange": 21, "cyan": 25, "graybrown": 30,
+	"red": 15, "black": 20, "white": 20, "orange": 24, "cyan": 27, "graybrown": 30,
 }
 ## 6 面まで着いた（1〜5 面をクリアした）ことにする記録と、そのとき使える色。
 const REACHED_STAGE: int = 6

@@ -140,7 +140,8 @@ static func _read_json(path: String) -> Dictionary:
 	return root
 
 
-## player_starts を読む。1番目（1P）は地形ファイルの P と同じでなければならない。
+## player_starts を読む。1番目（1P）は、地形ファイルの P より優先する。
+## 同じ地形を使い回す面ごとに、1P の開始位置を変えられるようにするため（地形の P は、ステージメイクなどの初期位置）。
 static func _read_player_starts(value: Variant, data: StageData, path: String) -> bool:
 	var entries: Array = value if value is Array else []
 	if entries.is_empty() or entries.size() > MAX_PLAYERS:
@@ -153,10 +154,8 @@ static func _read_player_starts(value: Variant, data: StageData, path: String) -
 			push_error("%s: player_starts の %d 番目が、床の上の [x, y] ではないか、重なっています" % [
 					path, index + 1])
 			return false
-		if index == 0 and cell != data.player_cell:
-			push_error("%s: 1Pの位置 (%d, %d) が、地形ファイルの P (%d, %d) と違います" % [
-					path, cell.x, cell.y, data.player_cell.x, data.player_cell.y])
-			return false
+		if index == 0:
+			data.player_cell = cell
 		data.player_starts.append(cell)
 	return true
 

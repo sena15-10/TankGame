@@ -12,7 +12,7 @@ var wall_cells: Array[Vector2i] = []
 var breakable_cells: Array[Vector2i] = []
 ## 穴（=）のマス。弾は通り、戦車は通れない。
 var hole_cells: Array[Vector2i] = []
-## 1Pのスタート位置（地形ファイルの P）。
+## 1Pのスタート位置。ステージファイルの player_starts の1番目（なければ地形ファイルの P）。
 var player_cell: Vector2i = Vector2i.ZERO
 ## 1P〜4Pのスタート位置（ステージファイルの player_starts）。
 ## 2P〜4Pは協力プレイ用で、今は読み込んで持っておくだけ。

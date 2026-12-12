@@ -135,7 +135,7 @@ func retarget_enemies() -> void:
 			enemy.target = nearest
 
 
-## 自機を player_count 台置く。1P は地形ファイルの P、2P からはステージファイルの player_starts の順。
+## 自機を player_count 台置く。1P は player_cell（ステージファイルの1番目）、2P からは player_starts の順。
 func _add_players(data: StageData, player_count: int) -> void:
 	var count: int = clampi(player_count, 1, maxi(data.player_starts.size(), 1))
 	for index: int in count:

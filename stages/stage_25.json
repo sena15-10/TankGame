@@ -1,6 +1,6 @@
 {
  "stage": 25,
- "terrain": "T10",
+ "terrain": "T6",
  "player_starts": [
   [
    2,
@@ -15,80 +15,41 @@
    11
   ],
   [
-   3,
-   13
+   2,
+   2
   ]
  ],
  "enemies": {
-  "easy": [
-   {
-    "type": "purple",
-    "x": 24,
-    "y": 5
-   },
-   {
-    "type": "cyan",
-    "x": 19,
-    "y": 6
-   },
-   {
-    "type": "brown",
-    "x": 14,
-    "y": 8
-   }
-  ],
   "normal": [
    {
-    "type": "purple",
-    "x": 24,
-    "y": 5
+    "type": "white",
+    "x": 22,
+    "y": 4
    },
    {
-    "type": "cyan",
+    "type": "white",
+    "x": 22,
+    "y": 13
+   },
+   {
+    "type": "red",
+    "x": 11,
+    "y": 4
+   },
+   {
+    "type": "red",
+    "x": 11,
+    "y": 13
+   },
+   {
+    "type": "purple",
     "x": 19,
-    "y": 6
-   },
-   {
-    "type": "brown",
-    "x": 14,
-    "y": 8
-   },
-   {
-    "type": "cyan",
-    "x": 6,
-    "y": 10
+    "y": 4
    },
    {
     "type": "purple",
-    "x": 23,
-    "y": 12
-   }
-  ],
-  "hard": [
-   {
-    "type": "purple",
-    "x": 24,
-    "y": 5
-   },
-   {
-    "type": "cyan",
     "x": 19,
-    "y": 6
-   },
-   {
-    "type": "blue",
-    "x": 14,
-    "y": 8
-   },
-   {
-    "type": "cyan",
-    "x": 6,
-    "y": 10
-   },
-   {
-    "type": "purple",
-    "x": 23,
-    "y": 12
+    "y": 13
    }
   ]
  }
