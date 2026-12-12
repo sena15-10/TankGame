@@ -176,6 +176,11 @@ func start_test_play() -> bool:
 	_bar.hide()
 	_bar_back.hide()
 	_test_play.start(StageEdit.make_play_data(data))
+	# 隠すだけでは、編集用のステージの壁の当たり判定が残る。編集用は縮めて置いてあるので、その壁が
+	# テストプレイの面の右と下の端より内側（敵をよく置く所）にずれて、見えない壁になり、弾がはね返ってしまう
+	# （敵が生きている間は敵に当たるので気づかず、倒したあとにその場所を撃つと「残骸ではね返る」ように見えた）。
+	# 止めておけば、壁と穴の当たり判定は物理の世界から外れる（CollisionObject2D の disable_mode）。
+	_view.process_mode = Node.PROCESS_MODE_DISABLED
 	return true
 
 
@@ -184,6 +189,8 @@ func is_test_playing() -> bool:
 
 
 func _on_test_play_finished(result: StageTestPlay.Result) -> void:
+	# 編集用のステージを動かしなおす（テストプレイの間だけ止めていた）。
+	_view.process_mode = Node.PROCESS_MODE_INHERIT
 	_test_play.stop()
 	_view.show()
 	_bar.show()
