@@ -1,8 +1,8 @@
 extends Node
 ## 「面をえらぶ（テスト用）」の確認用。タイトル画面を出し、次のことを自動で調べて OK / NG を出す:
-## ・ボタン: エディタから動かすと、左下に「面をえらぶ（テスト用）」が出る。タイトルの4つの並び（Menu）には入らない
+## ・ボタン: エディタから動かすと、左下に「面をえらぶ（テスト用）」が出る。タイトルの5つの並び（Menu）には入らない
 ## ・面のボタン: 押すと、ステージファイルの数だけ「1」「2」…のボタンが並び、最初の面が選ばれている
-## ・もどる: 「もどる」でタイトルの4つの並びに戻る
+## ・もどる: 「もどる」でタイトルの5つの並びに戻る
 ## ・選んだ面: 面のボタンを押して難易度を選ぶと、その面が GameStart に入る
 ## ・ゲーム: ゲームの画面が、選んだ面から始まる。リザルトの「やり直す」も、同じ面から始める
 ## ・はじめから: 「はじめから」を押して難易度を選ぶと、1面に戻る
@@ -15,7 +15,7 @@ const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
 const GAME_SCENE: PackedScene = preload("res://scenes/main.tscn")
 ## 選んでみる面。面がそれより少なければ、最後の面を選ぶ。
 const PICK_STAGE: int = 25
-const MENU_BUTTONS: int = 4
+const MENU_BUTTONS: int = 5
 ## 面や「はじめから」のあとに選ぶ難易度のボタンの文字（仕様書 4-5）。
 const NORMAL_LABEL: String = "ふつう"
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
