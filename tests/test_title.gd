@@ -1,7 +1,7 @@
 extends Node
 ## タイトル画面の確認用。タイトル画面を出し、次のことを自動で調べて OK / NG を出す:
-## ・ボタンが「はじめから」「つづきから」「ステージメイク」「設定」の順に4つある
-## ・「はじめから」「ステージメイク」「設定」は押せて、「つづきから」（記録がないとき）は灰色（押せない）
+## ・ボタンが「はじめから」「つづきから」「あそびかた」「ステージメイク」「設定」の順に5つある
+## ・「はじめから」「あそびかた」「ステージメイク」「設定」は押せて、「つづきから」（記録がないとき）は灰色（押せない）
 ## ・最初から「はじめから」が選ばれている（Enter ですぐ始められる）
 ## ・「はじめから」を押すと人数をえらぶ画面が出て、1人を選ぶと難易度をえらぶ画面が出て、難易度を選ぶと
 ##   start_selected が出る（人数の画面のくわしい確認は test_player_select、難易度は test_difficulty_select）
@@ -12,11 +12,11 @@ enum Check { WAITING, OK, NG }
 const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
 ## 上から順に並んでいるはずのボタンのノード名と、文字の書き出し。
 const EXPECTED_BUTTONS: Array[String] = [
-	"StartButton", "ContinueButton", "StageMakeButton", "SettingsButton",
+	"StartButton", "ContinueButton", "HowToPlayButton", "StageMakeButton", "SettingsButton",
 ]
-const EXPECTED_TEXTS: Array[String] = ["はじめから", "つづきから", "ステージメイク", "設定"]
+const EXPECTED_TEXTS: Array[String] = ["はじめから", "つづきから", "あそびかた", "ステージメイク", "設定"]
 ## 上から順に、押せない（灰色）はずか。
-const EXPECTED_DISABLED: Array[bool] = [false, true, false, false]
+const EXPECTED_DISABLED: Array[bool] = [false, true, false, false, false]
 ## 「はじめから」のあとに選んでみる難易度のボタンの文字（仕様書 4-5）。
 const NORMAL_LABEL: String = "ふつう"
 ## 本物の設定を書きかえないよう、確認用のファイルを使う（読むだけで、書くことはない）。
@@ -48,6 +48,7 @@ func _ready() -> void:
 	# 確認用シーンに残って結果を見られるよう、ゲームへは移らない設定にする。
 	_title.game_scene_path = ""
 	_title.stage_maker_scene_path = ""
+	_title.tutorial_scene_path = ""
 	_title.settings_path = TEST_SETTINGS_PATH
 	_title.save_path = TEST_SAVE_PATH
 	add_child(_title)

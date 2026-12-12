@@ -1,6 +1,6 @@
 class_name Title
 extends Control
-## タイトル画面（仕様書 4-3 の 1）。「はじめから」「つづきから」「ステージメイク」「設定」を並べる。
+## タイトル画面（仕様書 4-3 の 1）。「はじめから」「つづきから」「あそびかた」「ステージメイク」「設定」を並べる。
 ## まだ作っていないものも、完成形の並びが今から分かるように、灰色の押せないボタンとして置いておく
 ## （作ったら、title.tscn でそのボタンの disabled と focus_mode を戻し、ここで pressed をつなぐ）。
 ## 「つづきから」は、セーブ（1 面をクリアした記録）があるときだけ押せるようにする。
@@ -16,6 +16,8 @@ extends Control
 signal start_selected
 ## 「つづきから」が押された。
 signal continue_selected
+## 「あそびかた」が押された（遊び方の練習 scenes/ui/tutorial.tscn へ移る）。
+signal how_to_play_selected
 ## 「ステージメイク」が押された。
 signal stage_make_selected
 ## 「面をえらぶ（テスト用）」で、面と難易度が選ばれた（GameStart に始め方を入れたあと）。
@@ -30,6 +32,8 @@ const STAGE_BUTTON_FONT_SIZE: int = 18
 ## ボタンを押して移るゲームのシーン。今は人数・モードを選ばず、1人で遊ぶ。
 ## 空にすると、シーンを切り替えずに合図（start_selected など）だけを出す（確認用シーンがタイトルに残るため）。
 @export_file("*.tscn") var game_scene_path: String = "res://scenes/main.tscn"
+## 「あそびかた」を押して移る練習のシーン。空にすると、シーンを切り替えずに合図だけを出す。
+@export_file("*.tscn") var tutorial_scene_path: String = "res://scenes/ui/tutorial.tscn"
 ## 「ステージメイク」を押して移る編集画面のシーン。空にすると、シーンを切り替えずに合図だけを出す。
 @export_file("*.tscn") var stage_maker_scene_path: String = "res://scenes/ui/stage_maker.tscn"
 ## 音量の設定のファイル。確認用シーンでは、本物の設定を書きかえないよう別のファイルにする。
@@ -45,6 +49,7 @@ var _pending_players: int = GameStart.MIN_PLAYERS
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
 @onready var _continue_button: Button = %ContinueButton
+@onready var _how_to_play_button: Button = %HowToPlayButton
 @onready var _stage_make_button: Button = %StageMakeButton
 @onready var _settings_button: Button = %SettingsButton
 @onready var _settings_screen: SettingsScreen = $SettingsScreen
@@ -61,6 +66,7 @@ var _pending_players: int = GameStart.MIN_PLAYERS
 func _ready() -> void:
 	_start_button.pressed.connect(_on_start_button_pressed)
 	_continue_button.pressed.connect(_on_continue_button_pressed)
+	_how_to_play_button.pressed.connect(_on_how_to_play_button_pressed)
 	_stage_make_button.pressed.connect(_on_stage_make_button_pressed)
 	_settings_button.pressed.connect(_on_settings_button_pressed)
 	_update_continue_button()
@@ -179,6 +185,12 @@ func _update_continue_button() -> void:
 	if can_continue:
 		_continue_button.text = CONTINUE_TEXT_FORMAT % [
 				save.continue_stage(StageLoader.count_stages()), Difficulty.LABELS[save.difficulty]]
+
+
+func _on_how_to_play_button_pressed() -> void:
+	how_to_play_selected.emit()
+	if not tutorial_scene_path.is_empty():
+		get_tree().change_scene_to_file(tutorial_scene_path)
 
 
 func _on_stage_make_button_pressed() -> void:
