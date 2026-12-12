@@ -44,6 +44,14 @@ const COUNT_FULL_COLOR: Color = Color(1.0, 0.4, 0.35)
 const LOCK_SIZE: Vector2 = Vector2(10.0, 12.0)
 const LOCKED_TEXT_COLOR: Color = Color(0.55, 0.55, 0.55)
 const ICON_NAME: StringName = &"Icon"
+## 一覧の地の色と縁。うすいと、後ろのステージの壁や床とまぎれて読みにくいため、ほぼ不透明の暗い色にする。
+const PANEL_COLOR: Color = Color(0.1, 0.095, 0.09, 0.97)
+const PANEL_EDGE_COLOR: Color = Color(0.5, 0.47, 0.42)
+const PANEL_MARGIN: float = 6.0
+## 色のボタンの間のすきま（px）。
+const ITEM_GAP: int = 4
+## 絵と名前の間のすきま（px）。
+const NAME_GAP: float = 4.0
 const LOCK_NAME: StringName = &"Lock"
 
 ## 最後に選んだ色。ボタンを押して一覧を開いたときは、まずこの色が選ばれる。
@@ -168,8 +176,17 @@ func _make_panel() -> void:
 	_panel.name = "EnemyPanel"
 	_panel.top_level = true
 	_panel.visible = false
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = PANEL_COLOR
+	box.border_color = PANEL_EDGE_COLOR
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(5)
+	box.set_content_margin_all(PANEL_MARGIN)
+	_panel.add_theme_stylebox_override(&"panel", box)
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = COLUMNS
+	grid.add_theme_constant_override(&"h_separation", ITEM_GAP)
+	grid.add_theme_constant_override(&"v_separation", ITEM_GAP)
 	_panel.add_child(grid)
 	for type: String in Constants.ENEMY_LABELS:
 		# 絵を左、色の名前を右に出す（白と灰など、絵だけでは見分けにくい色があるため）。
@@ -179,7 +196,9 @@ func _make_panel() -> void:
 		item.text = label
 		item.toggle_mode = true
 		item.focus_mode = Control.FOCUS_NONE
-		item.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		# 名前は、絵の右の空きの真ん中に出す（右寄せだと、「橙」など1文字の名前が絵から離れて見えるため）。
+		item.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		item.set_meta(StageMakerStyle.TEXT_LEFT_META, ICON_MARGIN + ICON_SIZE.x + NAME_GAP)
 		item.custom_minimum_size = ITEM_SIZE + Vector2(float((label.length() - 1) * ITEM_FONT_SIZE), 0.0)
 		item.add_theme_font_size_override(&"font_size", ITEM_FONT_SIZE)
 		item.add_child(_make_item_icon(type, false))

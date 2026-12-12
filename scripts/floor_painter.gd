@@ -122,16 +122,30 @@ func draw(canvas: CanvasItem) -> void:
 
 
 ## 床の画像を、面全体をおおうまで並べて貼る。画像のはしは反対側とつながっているので、継ぎ目は見えない。
+## 面の外にはみ出す分は描かない（ステージメイクでは面を縮めて置くので、はみ出した床が面の外に見えてしまうため）。
 func _draw_texture(canvas: CanvasItem) -> void:
-	var stage_size: Vector2 = _stage_size()
-	var texture_size: Vector2 = _texture.get_size()
-	var y: float = -_texture_offset.y
-	while y < stage_size.y:
-		var x: float = -_texture_offset.x
-		while x < stage_size.x:
-			canvas.draw_texture(_texture, Vector2(x, y))
+	for region: Array[Rect2] in texture_regions(_texture.get_size(), _texture_offset):
+		canvas.draw_texture_rect_region(_texture, region[0], region[1])
+
+
+## 画像（大きさ texture_size）を、ずらし offset から面全体に並べたときの、[描く場所, 画像の中の範囲] の並び。
+## どの「描く場所」も面（0,0 から面の大きさまで）の中に収まる。
+static func texture_regions(texture_size: Vector2, offset: Vector2) -> Array[Array]:
+	var stage_rect: Rect2 = Rect2(Vector2.ZERO, _stage_size())
+	var regions: Array[Array] = []
+	var y: float = -offset.y
+	while y < stage_rect.size.y:
+		var x: float = -offset.x
+		while x < stage_rect.size.x:
+			var whole: Rect2 = Rect2(Vector2(x, y), texture_size)
+			var inside: Rect2 = whole.intersection(stage_rect)
+			if inside.has_area():
+				var source: Rect2 = Rect2(inside.position - whole.position, inside.size)
+				var region: Array[Rect2] = [inside, source]
+				regions.append(region)
 			x += texture_size.x
 		y += texture_size.y
+	return regions
 
 
 ## 1マスの高さの板を、行ごとに左から並べる。行ごとに書き出しの位置をずらし、
