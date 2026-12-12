@@ -1,9 +1,9 @@
 extends Node
 ## 音量の設定の確認用（仕様書 F-17）のうち、設定のデータと音の通り道。画面は test_settings_screen で調べる。
 ## 始まるとすぐ、次のことを自動で調べて OK / NG を出す:
-## ・バス: 「BGM」「SFX」の音の通り道があり、どちらも Master に流れる
-## ・保存と読み込み: 書いた音量を読み直せる。ファイルが無いときは 100%。数でない・はみ出した値は直す
-## ・反映: 50% でバスが約 -6 dB、0% で消音、100% で 0 dB になる
+## ・バス: 「BGM」「SFX」の音の通り道があり、どちらも Master に流れる。Master に、音割れをふせぐリミッターがある
+## ・保存と読み込み: 書いた音量を読み直せる。ファイルが無いときは BGM 70%・効果音 100%。数でない・はみ出した値は直す
+## ・反映: BGM は 100% で約 +6 dB（2 倍）、70% で約 +2.9 dB（1.4 倍）、50% で 0 dB。効果音は 0% で消音、100% で 0 dB
 ## ・通り道: 効果音（Sfx）は SFX バス、本編の BGM は BGM バスに流れる
 ## 本物の設定ファイルは書きかえない。終わったら、バスの音量を本物の設定に戻す。
 
@@ -16,7 +16,7 @@ const SAVED_SFX: int = 70
 const HALF_VOLUME: int = 50
 ## 手で書きかえられたような設定ファイルと、読んだあとの [BGM, 効果音] の音量。
 const BROKEN_FILES: Dictionary[String, Array] = {
-	"[audio]\nbgm_volume=\"abc\"\nsfx_volume=155\n": [100, 100],
+	"[audio]\nbgm_volume=\"abc\"\nsfx_volume=155\n": [70, 100],
 	"[audio]\nbgm_volume=44\nsfx_volume=-5\n": [40, 0],
 }
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
@@ -78,13 +78,19 @@ func _check_buses() -> Check:
 		if index < 0 or AudioServer.get_bus_send(index) != &"Master":
 			push_error("音のバス「%s」が無いか、Master に流れていない" % bus_name)
 			return Check.NG
+	var master: int = AudioServer.get_bus_index(&"Master")
+	var limiter: AudioEffectHardLimiter = (AudioServer.get_bus_effect(master, 0) as AudioEffectHardLimiter
+			if AudioServer.get_bus_effect_count(master) > 0 else null)
+	if limiter == null or not AudioServer.is_bus_effect_enabled(master, 0) or limiter.ceiling_db > 0.0:
+		push_error("Master バスに、音割れをふせぐリミッター（上限 0 dB より下）が無い")
+		return Check.NG
 	return Check.OK
 
 
 func _check_save_load() -> Check:
 	_remove_test_file()
 	var missing: GameSettings = _read_test_settings()
-	var ok: bool = (missing.bgm_volume == GameSettings.MAX_VOLUME
+	var ok: bool = (missing.bgm_volume == GameSettings.DEFAULT_BGM_VOLUME
 			and missing.sfx_volume == GameSettings.MAX_VOLUME)
 	var saved: GameSettings = GameSettings.new(TEST_PATH)
 	saved.bgm_volume = SAVED_BGM
@@ -111,8 +117,15 @@ func _check_apply() -> Check:
 	settings.bgm_volume = HALF_VOLUME
 	settings.sfx_volume = 0
 	settings.apply()
-	var ok: bool = (is_equal_approx(AudioServer.get_bus_volume_db(bgm_index), linear_to_db(0.5))
+	# BGM は 2 倍が最大なので、50% は元の大きさ（0 dB）。
+	var ok: bool = (is_zero_approx(AudioServer.get_bus_volume_db(bgm_index))
 			and not AudioServer.is_bus_mute(bgm_index) and AudioServer.is_bus_mute(sfx_index))
+	settings.bgm_volume = GameSettings.MAX_VOLUME
+	settings.apply()
+	ok = ok and is_equal_approx(AudioServer.get_bus_volume_db(bgm_index), linear_to_db(2.0))
+	settings.bgm_volume = GameSettings.DEFAULT_BGM_VOLUME
+	settings.apply()
+	ok = ok and is_equal_approx(AudioServer.get_bus_volume_db(bgm_index), linear_to_db(1.4))
 	settings.sfx_volume = GameSettings.MAX_VOLUME
 	settings.apply()
 	ok = (ok and not AudioServer.is_bus_mute(sfx_index)

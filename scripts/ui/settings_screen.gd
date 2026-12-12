@@ -11,6 +11,8 @@ extends Control
 signal closed
 
 const PERCENT_FORMAT: String = "%d%%"
+## BGM がはじめの値（おすすめ）のときの表示。
+const RECOMMENDED_FORMAT: String = "%d%%（おすすめ）"
 ## 効果音の大きさを確かめるために鳴らす音。
 const PREVIEW_SOUND: AudioStream = Sfx.FIRE
 ## キーを待っている間、操作のボタンに出す文字。
@@ -179,7 +181,8 @@ func _update_key_buttons() -> void:
 
 
 func _update_labels() -> void:
-	_bgm_value.text = PERCENT_FORMAT % _settings.bgm_volume
+	_bgm_value.text = (RECOMMENDED_FORMAT if _settings.bgm_volume == GameSettings.DEFAULT_BGM_VOLUME
+			else PERCENT_FORMAT) % _settings.bgm_volume
 	_sfx_value.text = PERCENT_FORMAT % _settings.sfx_volume
 
 

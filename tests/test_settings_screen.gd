@@ -84,7 +84,7 @@ func _check_screen() -> Check:
 	var bgm_index: int = AudioServer.get_bus_index(GameSettings.BUS_BGM)
 	ok = (ok and settings.bgm_volume == HALF_VOLUME and not FileAccess.file_exists(TEST_PATH)
 			and is_equal_approx(AudioServer.get_bus_volume_db(bgm_index),
-					GameSettings.volume_to_db(HALF_VOLUME)))
+					GameSettings.bgm_volume_to_db(HALF_VOLUME)))
 	(screen.get_node("%BackButton") as Button).pressed.emit()
 	var reloaded: GameSettings = _read_test_settings()
 	ok = (ok and not screen.visible and counts["closed"] == 1
