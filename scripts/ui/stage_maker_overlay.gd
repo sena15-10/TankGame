@@ -5,6 +5,7 @@ extends Node2D
 ## ・敵: 本編の開始表示と同じ戦車の絵（StageIntro.TankIcon）。色も本編と同じ
 ## ・マス目の線（床のマスの間だけ。5マスごとに少し濃くして、数えやすくする）
 ## ・マウスが乗っているマスの枠と、そこに置く部品の下見（半透明）。消している間は赤い「×」
+## ・置けない（消せない）マスでは、下見のかわりに赤い「禁止」の印（クリックする前に分かるように）
 ## 壁・赤い壁・穴・床は、この下の Stage が本編と同じ描き方で描く。
 
 ## スタート位置の印の色（仕様書 8-1: 1P 青緑、2P 桃、3P 金色、4P 紺）。
@@ -35,6 +36,13 @@ const ERASE_CROSS_MARGIN: float = 7.0
 ## 床の模様を少し落ち着かせるための、床の地の色の重ね（濃さ 0〜1）。
 ## 床の板の継ぎ目はマスとずれているので、そのままだとマス目の線とまぎれて数えにくいため。
 const FLOOR_CALM_COLOR: Color = Color(FloorPainter.BASE_COLOR, 0.55)
+## 置けないマスの印（丸に斜めの線）の色・半径・太さと、マスに重ねる暗い色。
+## 下にある 1P の印などが透けて見えるよう、うすく重ねる（何があるから置けないのかが分かるように）。
+const BLOCKED_COLOR: Color = Color(1.0, 0.25, 0.2)
+const BLOCKED_FILL_COLOR: Color = Color(0.1, 0.1, 0.1, 0.3)
+const BLOCKED_RADIUS: float = 10.0
+const BLOCKED_WIDTH: float = 3.0
+const BLOCKED_ARC_POINTS: int = 24
 ## マス目の線の色。5マスごとの線は少し濃くする（例: 1P から右へ 10 マス、が線を2本数えて分かる）。
 const GRID_COLOR: Color = Color(0.0, 0.0, 0.0, 0.26)
 const GRID_MAJOR_COLOR: Color = Color(0.0, 0.0, 0.0, 0.5)
@@ -60,6 +68,13 @@ var erasing: bool = false:
 	set(value):
 		if value != erasing:
 			erasing = value
+			queue_redraw()
+
+## マウスが乗っているマスに、いまの部品を置けない（消している間は消せない）か。
+var blocked: bool = false:
+	set(value):
+		if value != blocked:
+			blocked = value
 			queue_redraw()
 
 var _data: StageData = null
@@ -180,6 +195,9 @@ func _draw_grid() -> void:
 func _draw_cursor() -> void:
 	var tile: float = float(Constants.TILE_SIZE)
 	var rect: Rect2 = Rect2(Vector2(hover_cell) * tile, Vector2(tile, tile))
+	if blocked:
+		_draw_blocked(rect)
+		return
 	if erasing:
 		draw_rect(rect, Color(ERASE_COLOR, ERASE_FILL_ALPHA))
 		var inner: Rect2 = rect.grow(-ERASE_CROSS_MARGIN)
@@ -197,3 +215,14 @@ func _draw_cursor() -> void:
 			draw_rect(rect.grow(-1.0), color)
 	draw_rect(rect, CURSOR_EDGE_COLOR, false, CURSOR_EDGE_WIDTH)
 	draw_rect(rect, CURSOR_COLOR, false, CURSOR_WIDTH)
+
+
+## 置けないマスの印。丸と、左上から右下への斜めの線（「禁止」の形）。
+func _draw_blocked(rect: Rect2) -> void:
+	var center: Vector2 = rect.get_center()
+	draw_rect(rect, BLOCKED_FILL_COLOR)
+	draw_arc(center, BLOCKED_RADIUS, 0.0, TAU, BLOCKED_ARC_POINTS, BLOCKED_COLOR, BLOCKED_WIDTH, true)
+	var slash: Vector2 = Vector2(BLOCKED_RADIUS, BLOCKED_RADIUS) * cos(PI / 4.0)
+	draw_line(center - slash, center + slash, BLOCKED_COLOR, BLOCKED_WIDTH, true)
+	draw_rect(rect, CURSOR_EDGE_COLOR, false, CURSOR_EDGE_WIDTH)
+	draw_rect(rect, BLOCKED_COLOR, false, CURSOR_WIDTH)
