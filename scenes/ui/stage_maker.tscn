@@ -104,7 +104,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.96, 0.94, 0.88, 1)
 theme_override_font_sizes/font_size = 14
-text = "左: 置く ・ 右: 消す ・ ドラッグ: 続けて ・ 1〜7: 部品 ・ E: 敵 ・ Enter: テストプレイ ・ Ctrl+S: 保存 ・ Esc: もどる"
+text = "左: 置く ・ 右: 消す ・ ドラッグ: 続けて ・ 1〜7: 部品 ・ E: 敵 ・ Enter: テスト ・ Ctrl+Z: 戻す ・ Ctrl+S: 保存 ・ Esc: もどる"
 horizontal_alignment = 1
 script = ExtResource("4")
 
