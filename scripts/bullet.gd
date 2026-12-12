@@ -20,6 +20,7 @@ const MAX_COLLISIONS_PER_FRAME: int = 4
 ## 法線の小さい方の成分がこれ未満なら、まっすぐな面に当たったとみなす（約3度）。
 const AXIS_SNAP_THRESHOLD: float = 0.05
 const GROUP: StringName = &"bullets"
+const BULLET_EXPLOSION_SCENE: PackedScene = preload("res://scenes/bullet_explosion.tscn")
 ## 高速弾の画像に掛ける色（青白）と、進む向きに引きのばす倍率。
 const FAST_TINT: Color = Color(0.62, 0.86, 1.0)
 const FAST_LENGTH_SCALE: float = 1.35
@@ -153,17 +154,28 @@ func _physics_process(delta: float) -> void:
 			queue_free()
 			return
 		# ここから下は壁に当たった場合。
+		var wall_normal: Vector2 = _snap_to_axis(collision.get_normal())
 		if _bounces_left <= 0:
+			_spawn_wall_explosion(collision.get_position(), wall_normal)
 			queue_free()
 			return
 		_bounces_left -= 1
 		Sfx.play(self, Sfx.RICOCHET, 2.0, 0.08)
-		var normal: Vector2 = _snap_to_axis(collision.get_normal())
-		Vfx.spawn_ricochet_spark(get_parent(), collision.get_position(), normal)
-		direction = direction.bounce(normal)
+		Vfx.spawn_ricochet_spark(get_parent(), collision.get_position(), wall_normal)
+		direction = direction.bounce(wall_normal)
 		_sprite.rotation = direction.angle()
 		# このフレームで進み残した分を、反射後の向きで進める。
-		motion = collision.get_remainder().bounce(normal)
+		motion = collision.get_remainder().bounce(wall_normal)
+
+
+## 反射できる回数をすべて使い切って壁に当たった場所に、小爆発エフェクトを出す。
+func _spawn_wall_explosion(hit_position: Vector2, wall_normal: Vector2) -> void:
+	var parent_node: Node = get_parent()
+	if parent_node == null:
+		return
+	var effect: BulletExplosion = BULLET_EXPLOSION_SCENE.instantiate() as BulletExplosion
+	effect.setup(hit_position, wall_normal)
+	parent_node.add_child(effect)
 
 
 ## 法線がほぼ上下左右を向いているときは、ぴったりその向きにそろえる
