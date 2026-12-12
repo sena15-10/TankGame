@@ -4,6 +4,7 @@ extends Control
 ## 今できること: 木の壁・赤い壁・穴・スタート位置（1P〜4P）・敵（色を選ぶ）を置く・消す（まわりの壁は変えられない）。
 ## 左クリックで置く、右クリックで消す、押したまま動かすと続けて置く（消す）。数字キー 1〜7 でも部品を選べる。
 ## 敵の色は、「敵」のボタン（E キー）で開く一覧から選ぶ（scripts/ui/stage_maker_enemy_menu.gd）。
+## Tab キーでは、画面の真ん中に 12 色を大きく並べた一覧が開く（scripts/ui/stage_maker_palette.gd）。
 ## 「テストプレイ」（Enter キー）で、作っている途中のステージをその場で遊べる（scripts/ui/stage_test_play.gd）。
 ## 置ける敵の色と台数の上限は、本編の進み具合（セーブ）で増える（scripts/stage_maker_unlocks.gd）。
 ## エディタから動かしたときだけ、F9 で「全部使える」と「進み具合どおり」を切りかえられる（本編のステージを作るため）。
@@ -46,6 +47,8 @@ var selected_part: StageEdit.Part = StageEdit.Part.WALL
 var selected_enemy: String = StageEdit.NO_ENEMY
 
 var _part_buttons: Array[Button] = []
+## Tab で開く、敵の色の大きな一覧。シーンを変えずにすむよう、ここで作る。
+var _palette: StageMakerPalette = null
 ## 押したままのボタン（置いている最中・消している最中）と、最後に置いた（消した）マス。
 var _placing: bool = false
 var _erasing: bool = false
@@ -75,6 +78,11 @@ var _unlock_all: bool = false
 func _ready() -> void:
 	_make_buttons()
 	_enemy_menu.enemy_selected.connect(select_enemy)
+	_palette = StageMakerPalette.new()
+	_palette.name = "Palette"
+	add_child(_palette)
+	_palette.enemy_selected.connect(select_enemy)
+	_palette.locked_selected.connect(_on_locked_selected)
 	_enemy_menu.locked_selected.connect(_on_locked_selected)
 	_file_menu.item_chosen.connect(_on_file_item_chosen)
 	_file_menu.saved.connect(_on_saved)
@@ -94,6 +102,9 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	# テストプレイの間は、編集の操作（置く・消す・部品を選ぶ・もどる）をしない。
 	if _test_play.is_playing() or _file_menu.is_dialog_open():
+		return
+	if _palette.is_open():
+		_on_palette_key(event as InputEventKey)
 		return
 	var button_event: InputEventMouseButton = event as InputEventMouseButton
 	if button_event != null:
@@ -125,6 +136,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key_event.physical_keycode == KEY_F9 and OS.has_feature("editor"):
 		toggle_unlock_all()
 		return
+	if key_event.physical_keycode == KEY_TAB:
+		get_viewport().set_input_as_handled()
+		open_palette()
+		return
 	if key_event.physical_keycode == KEY_E:
 		_enemy_menu.pressed.emit()
 		return
@@ -135,6 +150,33 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 数字キー 1〜7 で部品を選ぶ。
 	var number: int = key_event.physical_keycode - KEY_1
 	if number >= 0 and number < PART_LABELS.size():
+		select_part(number as StageEdit.Part)
+
+
+## 敵の色の大きな一覧を開く（いま選んでいる色、なければ最後に選んだ色を、選んでいる見た目にする）。
+func open_palette() -> void:
+	_enemy_menu.close()
+	_placing = false
+	_erasing = false
+	_overlay.erasing = false
+	_palette.open(selected_enemy if selected_enemy != StageEdit.NO_ENEMY else _enemy_menu.last_type)
+
+
+func is_palette_open() -> bool:
+	return _palette.is_open()
+
+
+## 大きな一覧を開いている間のキー。Tab と Esc で閉じる。数字キーで部品を選んだら閉じる。
+func _on_palette_key(key_event: InputEventKey) -> void:
+	if key_event == null or not key_event.pressed or key_event.echo:
+		return
+	if key_event.physical_keycode == KEY_TAB or key_event.physical_keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_palette.close()
+		return
+	var number: int = key_event.physical_keycode - KEY_1
+	if number >= 0 and number < PART_LABELS.size():
+		_palette.close()
 		select_part(number as StageEdit.Part)
 
 
@@ -203,6 +245,7 @@ func apply_unlocks(unlocks: StageMakerUnlocks) -> void:
 	_unlocks = unlocks
 	max_enemies = unlocks.max_enemies()
 	_enemy_menu.set_locked(unlocks.locked_colors())
+	_palette.set_locked(unlocks.locked_colors())
 	# 選んでいた色が使えなくなったら、木の壁にもどす（使えない色を置けてしまわないように）。
 	if selected_enemy != StageEdit.NO_ENEMY and _enemy_menu.is_locked(selected_enemy):
 		select_part(StageEdit.Part.WALL)
