@@ -1,0 +1,188 @@
+extends Node
+## 敵の数と種類で変わる BGM（層の方式。仕様書 11-1）の確認用。
+## 始まるとすぐ、次のことを自動で調べて OK / NG を出す:
+## ・層の音: 13 の層（ベース曲の3層・色の層9つ・残り1台）がそろい、どれも同じ長さで、すき間なくくり返す
+## ・決め方: 残りの台数と色から、どの層をどの大きさで鳴らすか（下の CASES の 8 通り）
+## ・1秒で変わる: 色の層の敵を倒すと、その層が1秒かけて消える（途中は消えきっていない）
+## 調べ終わると、面の敵をそのまま鳴らして、耳で確かめられる:
+## [←][→] 面を変える ・ [Space] いちばん新しい色の敵を1台倒す ・ [R] 面の頭から
+
+enum Check { WAITING, OK, NG }
+
+## [残っている敵の色, はじめの台数, 鳴る層と大きさ（dB）]。ここに無い層は鳴らない（SILENT_DB）。
+const CASES: Array[Array] = [
+	# 灰1台だけの面: 土台だけ（3台より少ないのでベースなし、はじめから1台なので「残り1台」もなし）。
+	[["gray"], 1, {"drums": 0.0, "rest": 0.0}],
+	# 灰と茶で4台: 土台とベース。
+	[["gray", "gray", "gray", "brown"], 4, {"drums": 0.0, "rest": 0.0, "bass": 0.0}],
+	# 紫がいる3台: 紫の層と、紫の下げた量（-2.8dB）だけ下げた土台とベース。
+	[["purple", "gray", "gray"], 3, {"drums": -2.8, "rest": -2.8, "bass": -2.8, "purple": 0.0}],
+	# 黄緑と紫がいる: 新しいほうの紫だけ。
+	[["lime", "purple", "blue"], 3, {"drums": -2.8, "rest": -2.8, "bass": -2.8, "purple": 0.0}],
+	# 青と灰の2台: 青には色の層がない。2台なのでベースなし。
+	[["blue", "gray"], 2, {"drums": 0.0, "rest": 0.0}],
+	# 4台から紫1台に減った: ほかの層を -4.5dB 下げて「残り1台」を入れる。
+	[["purple"], 4, {"drums": -7.3, "rest": -7.3, "purple": -4.5, "last_one": 0.0}],
+	# 4台から灰1台に減った: 色の層なしで「残り1台」。
+	[["gray"], 4, {"drums": -4.5, "rest": -4.5, "last_one": 0.0}],
+	# 橙と黄: 新しいほうの橙（下げた量 -1.8dB）。
+	[["orange", "yellow", "yellow"], 3, {"drums": -1.8, "rest": -1.8, "bass": -1.8, "orange": 0.0}],
+]
+## 層の長さ（サンプル数）。依頼 B-11 で、どの層もベース曲と同じ長さにした。
+const LAYER_FRAMES: int = 2016000
+const HALF_FADE_SECONDS: float = 0.5
+const AFTER_FADE_SECONDS: float = 1.2
+const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
+const PANEL_HEIGHT: float = 64.0
+const TEXT_MARGIN: float = 8.0
+const FONT_SIZE: int = 13
+const CHECK_BBCODE: Array[String] = [
+	"[color=yellow]確認中[/color]", "[color=lime]OK[/color]", "[color=red]NG[/color]",
+]
+const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
+
+var _bgm: BgmLayers = null
+var _label: RichTextLabel = null
+## 上から順に: 層の音、決め方、1秒で変わる。
+var _checks: Array[Check] = [Check.WAITING, Check.WAITING, Check.WAITING]
+var _notes: PackedStringArray = PackedStringArray(["", "", ""])
+var _stage: int = 1
+var _remaining: Array[String] = []
+var _stage_count: int = 0
+
+
+func _ready() -> void:
+	_bgm = BgmLayers.new()
+	add_child(_bgm)
+	_make_hud()
+	_checks[0] = _check_streams()
+	_checks[1] = _check_cases()
+	_checks[2] = await _check_fade()
+	print("BGM の層の確認: 層の音 %s（%s） / 決め方 %s（%s） / 1秒で変わる %s（%s）" % [
+			CHECK_PLAIN[_checks[0]], _notes[0], CHECK_PLAIN[_checks[1]], _notes[1],
+			CHECK_PLAIN[_checks[2]], _notes[2]])
+	_load_stage()
+
+
+func _process(_delta: float) -> void:
+	_label.text = ("BGM の層の確認  層の音 %s ・ 決め方 %s ・ 1秒で変わる %s\n"
+			+ "%d面  残り %d台（%s）  鳴っている層: %s\n"
+			+ "[←][→] 面を変える ・ [Space] いちばん新しい色を1台倒す ・ [R] 面の頭から") % [
+			CHECK_BBCODE[_checks[0]], CHECK_BBCODE[_checks[1]], CHECK_BBCODE[_checks[2]],
+			_stage, _remaining.size(), "・".join(_remaining), _audible_layers()]
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if key == null or not key.pressed or key.echo or _checks.has(Check.WAITING):
+		return
+	match key.keycode:
+		KEY_RIGHT:
+			_stage = _stage % _stage_count + 1
+			_load_stage()
+		KEY_LEFT:
+			_stage = (_stage + _stage_count - 2) % _stage_count + 1
+			_load_stage()
+		KEY_R:
+			_load_stage()
+		KEY_SPACE:
+			_defeat_newest()
+
+
+func _check_streams() -> Check:
+	var sync: AudioStreamSynchronized = _bgm.get_sync_stream()
+	var expected: int = BgmLayers.BASE_NAMES.size() + BgmLayers.COLOR_STREAMS.size() + 1
+	var ok: bool = sync.stream_count == expected
+	for i: int in sync.stream_count:
+		var wav: AudioStreamWAV = sync.get_sync_stream(i) as AudioStreamWAV
+		ok = (ok and wav != null and Sfx.frame_count(wav) == LAYER_FRAMES
+				and wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_begin == 0
+				and wav.loop_end == LAYER_FRAMES - 1)
+	_notes[0] = "%d 個（決まり %d 個）" % [sync.stream_count, expected]
+	return Check.OK if ok else Check.NG
+
+
+func _check_cases() -> Check:
+	var passed: int = 0
+	for case: Array in CASES:
+		var types: Array[String] = []
+		types.assign(case[0])
+		var expected: Dictionary = case[2]
+		var volumes: Dictionary[String, float] = BgmLayers.target_volumes(types, case[1])
+		var ok: bool = true
+		for layer_name: String in volumes:
+			var want: float = expected.get(layer_name, BgmLayers.SILENT_DB)
+			if not is_equal_approx(volumes[layer_name], want):
+				ok = false
+				push_error("%s（はじめ %d 台）の %s が %.2f dB（決まり %.2f dB）" % [
+						types, case[1], layer_name, volumes[layer_name], want])
+		passed += 1 if ok else 0
+	_notes[1] = "%d 通り中 %d 通り合う" % [CASES.size(), passed]
+	return Check.OK if passed == CASES.size() else Check.NG
+
+
+## 紫がいる3台で鳴らしてから紫を倒し、紫の層が1秒かけて消えるかを見る。
+func _check_fade() -> Check:
+	_bgm.play(["purple", "gray", "gray"], 3)
+	var start: float = _bgm.current_volume("purple")
+	_bgm.update(["gray", "gray"])
+	await get_tree().create_timer(HALF_FADE_SECONDS).timeout
+	var middle: float = _bgm.current_volume("purple")
+	await get_tree().create_timer(AFTER_FADE_SECONDS - HALF_FADE_SECONDS).timeout
+	var end: float = _bgm.current_volume("purple")
+	var drums_end: float = _bgm.current_volume("drums")
+	_bgm.stop()
+	_notes[2] = "紫の層 %.1f → 0.5秒 %.1f → 1.2秒 %.1f dB・土台 %.1f dB" % [start, middle, end, drums_end]
+	var ok: bool = (is_zero_approx(start) and middle < -1.0 and middle > BgmLayers.SILENT_DB + 1.0
+			and end <= BgmLayers.SILENT_DB + 0.01 and is_zero_approx(drums_end))
+	return Check.OK if ok else Check.NG
+
+
+func _load_stage() -> void:
+	_stage_count = StageLoader.count_stages()
+	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(_stage))
+	_remaining.clear()
+	if data != null:
+		_remaining.assign(data.enemy_types)
+	_bgm.play(_remaining, _remaining.size())
+
+
+## いちばん新しい色の敵を1台外して、本編で敵が倒れたときと同じように層を変える。
+func _defeat_newest() -> void:
+	if _remaining.size() <= 1:
+		return
+	var newest: int = 0
+	for i: int in _remaining.size():
+		if BgmLayers.TYPE_ORDER.find(_remaining[i]) > BgmLayers.TYPE_ORDER.find(_remaining[newest]):
+			newest = i
+	_remaining.remove_at(newest)
+	_bgm.update(_remaining)
+
+
+func _audible_layers() -> String:
+	var names: PackedStringArray = PackedStringArray()
+	var all_names: Array[String] = BgmLayers.BASE_NAMES.duplicate()
+	all_names.append_array(BgmLayers.COLOR_STREAMS.keys())
+	all_names.append(BgmLayers.LAST_ONE_NAME)
+	for layer_name: String in all_names:
+		var volume: float = _bgm.current_volume(layer_name)
+		if volume > BgmLayers.SILENT_DB + 1.0:
+			names.append("%s %.1f" % [layer_name, volume])
+	return "・".join(names)
+
+
+func _make_hud() -> void:
+	var hud: CanvasLayer = CanvasLayer.new()
+	add_child(hud)
+	var panel: ColorRect = ColorRect.new()
+	panel.color = PANEL_COLOR
+	panel.size = Vector2(float(Constants.STAGE_COLS * Constants.TILE_SIZE), PANEL_HEIGHT)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(panel)
+	_label = RichTextLabel.new()
+	_label.bbcode_enabled = true
+	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_label.position = Vector2(TEXT_MARGIN, 2.0)
+	_label.size = panel.size - Vector2(TEXT_MARGIN * 2.0, 2.0)
+	_label.add_theme_font_size_override("normal_font_size", FONT_SIZE)
+	hud.add_child(_label)

@@ -41,9 +41,12 @@ var _difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
 ## 残機。数え方（3 から始まり、5 面クリアごとに +1、最大 9）は scripts/lives.gd にまとめてある。
 var _lives: Lives = Lives.new()
 var _world: World = null
-## BGM を鳴らすプレイヤーと、いまの面の曲（Bgm.pick で決める。敵がいない面は null）。
-var _bgm_player: AudioStreamPlayer = null
-var _stage_bgm: AudioStream = null
+## 敵の数と種類で変わる BGM（層の方式。仕様書 11-1）。
+var _bgm: BgmLayers = null
+## いまの面のはじめの敵の数（協力プレイで足した敵も入れる）と、面の敵（ミスの前に倒れた敵は外したもの）。
+## BGM の層を、残っている敵の数と色で決めるのに使う。
+var _stage_enemy_count: int = 0
+var _stage_data: StageData = null
 var _stats: GameStats = GameStats.new()
 ## ミスが決まる前に倒れた敵の開始マス。ミスのあと同じ面をやり直すときだけ、この敵を置かない（仕様書 4-2）。
 ## 次の面・新しいゲーム・確認用の面の切り替えでは空にして、すべての敵を置く。
@@ -66,11 +69,9 @@ func _ready() -> void:
 	_result_screen.title_selected.connect(_on_title_selected)
 	_pause_menu.resume_selected.connect(_resume)
 	_pause_menu.title_selected.connect(_on_title_selected)
-	_bgm_player = AudioStreamPlayer.new()
-	_bgm_player.volume_db = Bgm.VOLUME_DB
-	# 設定画面の「BGM」の音量が効くよう、BGM の通り道（BGM バス）に流す。
-	_bgm_player.bus = GameSettings.BUS_BGM
-	add_child(_bgm_player)
+	_bgm = BgmLayers.new()
+	_bgm.name = "BgmLayers"
+	add_child(_bgm)
 	_stage_count = StageLoader.count_stages()
 	_start_new_game()
 
@@ -208,15 +209,15 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 		_finish_game(Phase.GAME_OVER, "STAGE %d ERROR" % stage_number)
 		_update_status()
 		return
-	# 曲は、倒れた敵も入れたステージファイルの敵で決める（面ごとに1曲。仕様書 11-1）。
-	# 外したあとの敵で決めると、いちばん新しい色を倒してからミスしたときに曲が変わってしまう。
-	_stage_bgm = Bgm.pick(data)
-	# 協力プレイでは、人数に合わせて敵を足す（仕様書 8-1）。足す敵はいちばん弱い色なので、曲を決めたあとでよい。
+	# 協力プレイでは、人数に合わせて敵を足す（仕様書 8-1）。
 	# 倒れた敵を外すより先に足すのは、足した敵もミスの前に倒れたら、やり直しで出てこないようにするため
 	# （足す位置は毎回同じなので、開始マスで見分けられる）。
 	CoopEnemies.add(data, GameStart.player_count)
+	# 「残り1台」の BGM の層は、はじめから1台の面では入れないので、倒れた敵を外す前の数を覚えておく（仕様書 11-1）。
+	_stage_enemy_count = data.enemy_types.size()
 	# 開始表示の台数と画面上部の「敵 N」も、外したあとの残りの数になる。
 	data.remove_enemies_at(_defeated_cells)
+	_stage_data = data
 
 	_world = World.new()
 	_world.name = "World"
@@ -265,6 +266,8 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	if _is_game_running():
 		_stats.enemies_destroyed += 1
 	_update_status()
+	if _phase == Phase.PLAYING:
+		_bgm.update(_remaining_enemy_types())
 	# ミスが先に決まっていたら、その後に敵が全滅してもクリアにしない。
 	if _phase != Phase.PLAYING or enemies_left > 0:
 		return
@@ -352,18 +355,25 @@ func _on_title_selected() -> void:
 	get_tree().change_scene_to_file(TITLE_SCENE_PATH)
 
 
-## いまの面の曲を頭から流す。曲が null の面（敵がいない面）では何も流さない。
-## 曲は、終わりから頭へすき間なくつなぐ設定にして流す（終わるのを待って流し直すと、つなぎ目が少し途切れるため）。
+## BGM を頭から流す。層の音量は、いま残っている敵で決める（ミスのやり直しでは、倒れた敵は入らない）。
 func _play_bgm() -> void:
-	if _stage_bgm == null:
-		return
-	_bgm_player.stream = Sfx.make_looping(_stage_bgm)
-	_bgm_player.play()
+	_bgm.play(_remaining_enemy_types(), _stage_enemy_count)
 
 
 func _stop_bgm() -> void:
-	if _bgm_player != null:
-		_bgm_player.stop()
+	if _bgm != null:
+		_bgm.stop()
+
+
+## いまの面で残っている敵の色（"gray" など）。面の敵から、この面で倒れた敵を外したもの。
+func _remaining_enemy_types() -> Array[String]:
+	var types: Array[String] = []
+	if _stage_data == null or _world == null:
+		return types
+	for index: int in _stage_data.enemy_types.size():
+		if not _world.destroyed_enemy_cells.has(_stage_data.enemy_cells[index]):
+			types.append(_stage_data.enemy_types[index])
+	return types
 
 
 func _show_message(message: String, hint: String) -> void:

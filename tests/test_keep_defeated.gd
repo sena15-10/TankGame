@@ -7,7 +7,7 @@ extends Node2D
 ## ・MISS の間の敵は戻る: 自機より後に倒れた敵は、やり直すと出てくる（敵が0台にならない）
 ## ・ゲームオーバーのあと: リザルトの「やり直す」で始まる面には、すべての敵がそろう
 ## ・次の面: クリアして進んだ面には、すべての敵がそろい、倒した敵の記録も空になる
-## ・曲: 9面で黄緑を倒してからミスしても、曲は黄緑の曲のまま（面ごとに1曲。仕様書 11-1）
+## ・曲: 9面では黄緑の層が鳴り、黄緑を倒してからミスすると、やり直しでは黄緑の層が鳴らない（残っている敵で層を決める。仕様書 11-1）
 ## 調べ終わると、4面からふつうの速さで遊べる。
 ## [J] 敵を1台倒す ・ [K] 敵を全部倒す ・ [M] 自機を撃破する
 
@@ -16,7 +16,7 @@ enum Check { WAITING, OK, NG }
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 ## 倒した敵を引き継ぐのを確かめる面（茶2・灰3）。茶を倒すと、開始表示の列から茶が消える。
 const CARRY_STAGE: int = 4
-## 曲を確かめる面（黄緑1・灰3）。黄緑を倒すと、残りの敵だけで選んだ曲はベース曲になってしまう。
+## 曲を確かめる面（黄緑1・灰3）。黄緑を倒すと、残りは灰3台なので、ベース曲の層だけ（ベースの層も鳴る）になる。
 const BGM_STAGE: int = 9
 const LIME_SCENE_PATH: String = "res://scenes/enemy_lime.tscn"
 ## 本編（scripts/game.gd）が画面に出す文字。
@@ -310,14 +310,15 @@ func _check_next_stage() -> bool:
 			and kept.is_empty())
 
 
-## 6. 9面で黄緑を倒してからミスしても、やり直しの曲は黄緑の曲のままで、プレイが始まると鳴ること
-## （頭から流すのは前からの作り（game.gd の _play_bgm）なので、ここでは確かめない）。
+## 6. 9面では黄緑の層が鳴り、黄緑を倒してからミスすると、やり直しでは黄緑の層が鳴らず、
+## ベース曲の層（ベースも入れて）がそのままの大きさで鳴ること。
 func _check_bgm() -> bool:
 	var full: StageData = _load(BGM_STAGE)
-	var stage_track: AudioStream = Bgm.pick(full)
 	if not await _wait_for(_is_playing):
 		_notes[5] = "面が始まらない"
 		return false
+	var bgm: BgmLayers = _main.get("_bgm") as BgmLayers
+	var lime_first: bool = bgm != null and is_zero_approx(bgm.current_volume("lime"))
 	var defeated: Array[Vector2i] = []
 	for enemy: Enemy in _get_world().get_enemies():
 		if enemy.scene_file_path == LIME_SCENE_PATH:
@@ -328,16 +329,16 @@ func _check_bgm() -> bool:
 	if defeated.is_empty() or not await _wait_for(_is_message.bind(STAGE_TEXT % BGM_STAGE)):
 		_notes[5] = "黄緑がいないか、やり直しの開始表示が出ない"
 		return false
-	var track: AudioStream = _main.get("_stage_bgm") as AudioStream
 	var text: String = _intro_text()
-	var ok: bool = (track == stage_track and track != Bgm.STAGE_BGM
-			and text == _expected_text(full, defeated))
+	var ok: bool = lime_first and text == _expected_text(full, defeated)
 	ok = await _wait_for(_is_playing) and ok
-	var player: AudioStreamPlayer = _main.get("_bgm_player") as AudioStreamPlayer
-	var playing: bool = player != null and player.playing
-	_notes[5] = "黄緑を倒してミス → 「%s」・%s・%s" % [
-			text, "黄緑の曲のまま" if track == stage_track else "曲が変わった", "鳴っている" if playing else "鳴らない"]
-	return ok and playing
+	var playing: bool = bgm.is_playing()
+	var base_only: bool = (bgm.current_volume("lime") <= BgmLayers.SILENT_DB
+			and is_zero_approx(bgm.current_volume("drums")) and is_zero_approx(bgm.current_volume("bass")))
+	_notes[5] = "はじめ黄緑の層 %s → 黄緑を倒してミス → 「%s」・%s・%s" % [
+			"鳴る" if lime_first else "鳴らない", text,
+			"ベース曲の層だけ" if base_only else "層がちがう", "鳴っている" if playing else "鳴らない"]
+	return ok and playing and base_only
 
 
 func _set_check(index: int, ok: bool) -> void:

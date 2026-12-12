@@ -144,10 +144,10 @@ func _check_routes() -> Check:
 	var loop: AudioStreamPlayer = Sfx.create_loop_player(self, Sfx.TANK_MOVE)
 	var main: Node = MAIN_SCENE.instantiate()
 	add_child(main)
-	var bgm_player: AudioStreamPlayer = main.get("_bgm_player") as AudioStreamPlayer
+	var bgm: BgmLayers = main.get("_bgm") as BgmLayers
 	var ok: bool = (one_shot != null and one_shot.bus == GameSettings.BUS_SFX
 			and loop.bus == GameSettings.BUS_SFX
-			and bgm_player != null and bgm_player.bus == GameSettings.BUS_BGM)
+			and bgm != null and bgm.get_bus() == GameSettings.BUS_BGM)
 	loop.queue_free()
 	remove_child(main)
 	main.queue_free()

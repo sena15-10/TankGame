@@ -1,10 +1,11 @@
 extends Node2D
 ## BGM の確認用。本編（scenes/main.tscn）をそのまま動かし、上に BGM の様子を出す。
 ## PageDown / PageUp で面を切り替えて、聞いて確かめられる（エディタから実行したときだけ）。
+## 層の決め方そのもの（残りの台数と色で、どの層がどの大きさか）は tests/test_bgm_layers で調べる。
 ## 始まってすぐ、次のことを自動で調べて OK / NG を出す:
-## ・曲の選び方: その面でいちばん新しい色の曲。その色の曲がまだなければ stage_bgm（無音の面はない）
-## ・本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が鳴る。
-##   曲は、最初から最後までをすき間なくくり返す設定になっている
+## ・色の層の選び方: どの面でも、はじめはその面でいちばん新しい色の層。灰・茶・青だけの面は色の層なし
+## ・本編の1面で、開始表示の間は鳴らず、プレイが始まると層が鳴る。層の大きさは残っている敵どおりで、
+##   どの層も、最初から最後までをすき間なくくり返す設定になっている
 
 enum Check { WAITING, OK, NG }
 
@@ -26,7 +27,7 @@ var _main: Node = null
 var _label: RichTextLabel = null
 var _pick_check: Check = Check.WAITING
 var _play_check: Check = Check.WAITING
-## ベース曲（stage_bgm）ではない、色の曲が流れる面の番号。
+## はじめから色の層が鳴る面の番号。
 var _color_stages: PackedStringArray = PackedStringArray()
 
 
@@ -52,17 +53,29 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	var player: AudioStreamPlayer = _main.get("_bgm_player") as AudioStreamPlayer
-	var track: AudioStream = _main.get("_stage_bgm") as AudioStream
-	var track_text: String = track.resource_path.get_file() if track != null else "なし"
-	_label.text = ("BGM の確認  この面の曲 %s ・ %s   [PageDown][PageUp] 面を切り替え\n"
-			+ "曲の選び方 %s（色の曲の面: %s）   本編で鳴る %s") % [
-			track_text, "再生中" if player != null and player.playing else "止まっている",
+	var bgm: BgmLayers = _main.get("_bgm") as BgmLayers
+	_label.text = ("BGM の確認  鳴っている層 %s ・ %s   [PageDown][PageUp] 面を切り替え\n"
+			+ "色の層の選び方 %s（色の層の面: %s）   本編で鳴る %s") % [
+			_audible_layers(bgm), "再生中" if bgm != null and bgm.is_playing() else "止まっている",
 			CHECK_BBCODE[_pick_check], _color_stages_text(), CHECK_BBCODE[_play_check]]
 
 
-## すべての面について、Bgm.pick の結果が「いちばん新しい色の曲。その色の曲がまだなければ stage_bgm」かを見る。
-## Bgm.pick とは別の書き方（色の順に見て、最後に見つかった色）で正解を出して、くらべる。
+## いま聞こえる大きさで鳴っている層の名前。
+func _audible_layers(bgm: BgmLayers) -> String:
+	if bgm == null:
+		return "なし"
+	var names: PackedStringArray = PackedStringArray()
+	var all_names: Array[String] = BgmLayers.BASE_NAMES.duplicate()
+	all_names.append_array(BgmLayers.COLOR_STREAMS.keys())
+	all_names.append(BgmLayers.LAST_ONE_NAME)
+	for layer_name: String in all_names:
+		if bgm.current_volume(layer_name) > BgmLayers.SILENT_DB + 1.0:
+			names.append(layer_name)
+	return "・".join(names)
+
+
+## すべての面について、BgmLayers.newest_layer_color の結果が「いちばん新しい色。その色に層がなければ ""」かを見る。
+## 別の書き方（色の順に見て、最後に見つかった色）で正解を出して、くらべる。
 func _check_pick() -> void:
 	var all_ok: bool = true
 	for stage_number: int in range(1, StageLoader.count_stages() + 1):
@@ -71,14 +84,14 @@ func _check_pick() -> void:
 			all_ok = false
 			continue
 		var newest: String = ""
-		for type: String in Bgm.TYPE_ORDER:
+		for type: String in BgmLayers.TYPE_ORDER:
 			if data.enemy_types.has(type):
 				newest = type
-		var track: AudioStream = Bgm.pick(data)
-		# ステージファイルの面には必ず敵がいるので、曲なし（null）は誤り。
-		if newest.is_empty() or track == null or track != Bgm.TRACKS.get(newest, Bgm.STAGE_BGM):
+		var expected: String = newest if BgmLayers.COLOR_STREAMS.has(newest) else ""
+		# ステージファイルの面には必ず知っている色の敵がいるので、newest が空なのは誤り。
+		if newest.is_empty() or BgmLayers.newest_layer_color(data.enemy_types) != expected:
 			all_ok = false
-		if track != null and track != Bgm.STAGE_BGM:
+		if not expected.is_empty():
 			_color_stages.append(str(stage_number))
 	_pick_check = Check.OK if all_ok else Check.NG
 
@@ -87,17 +100,35 @@ func _color_stages_text() -> String:
 	return "なし" if _color_stages.is_empty() else "・".join(_color_stages)
 
 
-## 本編の1面で、開始表示の間は鳴らず、プレイが始まると stage_bgm が、すき間なくくり返す設定で鳴るかを見る。
+## 本編の1面で、開始表示の間は鳴らず、プレイが始まると層が、残っている敵どおりの大きさで、
+## すき間なくくり返す設定で鳴るかを見る。
 func _check_play() -> void:
-	var player: AudioStreamPlayer = _main.get("_bgm_player") as AudioStreamPlayer
+	var bgm: BgmLayers = _main.get("_bgm") as BgmLayers
 	await get_tree().create_timer(INTRO_CHECK_SECONDS, true, true).timeout
-	var silent_in_intro: bool = player != null and not player.playing
+	var silent_in_intro: bool = bgm != null and not bgm.is_playing()
 	await get_tree().create_timer(PLAY_CHECK_SECONDS - INTRO_CHECK_SECONDS, true, true).timeout
-	var playing: bool = (player != null and player.playing
-			and _main.get("_stage_bgm") == Bgm.STAGE_BGM and _loops_whole(player.stream))
+	var playing: bool = bgm != null and bgm.is_playing() and _volumes_match(bgm) and _all_loop(bgm)
 	_play_check = Check.OK if silent_in_intro and playing else Check.NG
-	print("BGM の確認: 曲の選び方 %s（色の曲の面: %s） / 本編で鳴る %s" % [
-			CHECK_PLAIN[_pick_check], _color_stages_text(), CHECK_PLAIN[_play_check]])
+	print("BGM の確認: 色の層の選び方 %s（色の層の面: %s） / 本編で鳴る %s（%s）" % [
+			CHECK_PLAIN[_pick_check], _color_stages_text(), CHECK_PLAIN[_play_check], _audible_layers(bgm)])
+
+
+## 層の大きさが、本編の面の残っている敵から決めた大きさと同じか。
+func _volumes_match(bgm: BgmLayers) -> bool:
+	var types: Array[String] = _main.call("_remaining_enemy_types")
+	var targets: Dictionary[String, float] = BgmLayers.target_volumes(types, int(_main.get("_stage_enemy_count")))
+	for layer_name: String in targets:
+		if not is_equal_approx(bgm.current_volume(layer_name), targets[layer_name]):
+			return false
+	return true
+
+
+func _all_loop(bgm: BgmLayers) -> bool:
+	var sync: AudioStreamSynchronized = bgm.get_sync_stream()
+	for i: int in sync.stream_count:
+		if not _loops_whole(sync.get_sync_stream(i)):
+			return false
+	return sync.stream_count > 0
 
 
 ## 曲が、最初から最後までをすき間なくくり返す設定か（つなぎ目で途切れないように）。
