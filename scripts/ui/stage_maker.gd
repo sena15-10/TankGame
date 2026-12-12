@@ -53,13 +53,18 @@ var _erasing: bool = false
 var _last_cell: Vector2i = NO_CELL
 ## 保存していない変更があるか（開いたとき・保存したとき・読み込んだときから、1回でも変えたか）。
 ## 変えていなければ、確かめずにもどる・読み込む。
-var _changed: bool = false
+var _changed: bool = false:
+	set(value):
+		_changed = value
+		_update_title()
 ## いま使えるもの（色と上限）と、開発用の「全部使える」にしているか。
 var _unlocks: StageMakerUnlocks = null
 ## 元に戻す・やり直すの記録と、いまの操作（押してから離すまで）の前のステージ。
 ## 操作で何も変わらなかったら記録しない（Ctrl+Z を押しても何も起きない、とならないように）。
 var _history: StageEditHistory = StageEditHistory.new()
 var _stroke_before: StageData = null
+## いちばん上に出す、ステージの名前と保存の有無。シーンを変えずにすむよう、ここで作る。
+var _title: StageMakerTitle = null
 var _unlock_all: bool = false
 
 @onready var _view: Node2D = $View
@@ -93,7 +98,11 @@ func _ready() -> void:
 	apply_unlocks(StageMakerUnlocks.from_save(save_path))
 	# 欄のボタン（敵の一覧の色のボタンも）を、選んでいるものが黄色の枠で分かる見た目にする。
 	StageMakerStyle.apply_to_buttons(_bar)
+	_title = StageMakerTitle.new()
+	_title.name = "Title"
+	_view.add_child(_title)
 	_refresh()
+	_update_title()
 
 
 ## マウスがステージの外（下の欄など）に出たら、マスの下見と「禁止」の印を消す。
@@ -324,6 +333,8 @@ func _on_file_item_chosen(item: StageMakerFileMenu.Item) -> void:
 
 func _on_saved(stage_name: String) -> void:
 	_changed = false
+	# はじめての保存で名前が付いたときも、いちばん上に出す（_changed が前から false だと、出し直されないため）。
+	_update_title()
 	_hint.show_note("保存しました: %s" % stage_name)
 
 
@@ -348,6 +359,13 @@ func _open_stage(loaded_data: StageData, note: String) -> void:
 	_last_cell = NO_CELL
 	_refresh()
 	_hint.show_note(note)
+
+
+## いちばん上の名前と保存の有無を出し直す（_changed が変わったとき・保存や読み込みで名前が変わったとき）。
+func _update_title() -> void:
+	if _title == null:
+		return
+	_title.show_state(_file_menu.current_name, _changed)
 
 
 ## マス cell の中心の、画面の上での位置（px）。確認用シーンが、そこをクリックするのに使う。
