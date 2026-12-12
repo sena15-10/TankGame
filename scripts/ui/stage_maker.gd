@@ -91,6 +91,16 @@ func _ready() -> void:
 	_refresh()
 
 
+## マウスがステージの外（下の欄など）に出たら、マスの下見と「禁止」の印を消す。
+## 欄のボタンはマウスの動きを受け取ってしまい、_unhandled_input には来ないので、ここで先に見る
+## （そのままだと、最後に乗っていたマスに印が残ったままになるため）。
+func _input(event: InputEvent) -> void:
+	var motion_event: InputEventMouseMotion = event as InputEventMouseMotion
+	if motion_event != null and _screen_to_cell(motion_event.position) == NO_CELL:
+		_overlay.hover_cell = NO_CELL
+		_update_blocked()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# テストプレイの間は、編集の操作（置く・消す・部品を選ぶ・もどる）をしない。
 	if _test_play.is_playing() or _file_menu.is_dialog_open():
@@ -317,11 +327,13 @@ func _on_mouse_button(event: InputEventMouseButton) -> void:
 		else:
 			_erasing = false
 			_overlay.erasing = false
+			_update_blocked()
 		return
 	# 置くと消すを同時にはしない。あとから押したほうだけにする。
 	_placing = is_left
 	_erasing = not is_left
 	_overlay.erasing = _erasing
+	_update_blocked()
 	_last_cell = NO_CELL
 	_apply_to(_screen_to_cell(event.position))
 
@@ -331,6 +343,23 @@ func _on_mouse_motion(event: InputEventMouseMotion) -> void:
 	_overlay.hover_cell = cell
 	if _placing or _erasing:
 		_apply_to(cell)
+	_update_blocked()
+
+
+## マウスが乗っているマスに、いまの操作（置く・消す）ができないなら、Overlay に「禁止」の印を出させる。
+## 理由は、クリックしたときに下の行に出すものと同じ（StageEditProblem）。
+func _update_blocked() -> void:
+	var cell: Vector2i = _overlay.hover_cell
+	var reason: String = StageEditProblem.NONE
+	if cell == NO_CELL:
+		reason = StageEditProblem.NONE
+	elif _erasing:
+		reason = StageEditProblem.for_erase(cell)
+	elif selected_enemy != StageEdit.NO_ENEMY:
+		reason = StageEditProblem.for_enemy(data, cell, max_enemies)
+	else:
+		reason = StageEditProblem.for_place(data, selected_part, cell)
+	_overlay.blocked = not reason.is_empty()
 
 
 ## cell に、いまの操作（置く・消す）をする。押したまま速く動かしてもマスが飛ばないよう、
@@ -381,6 +410,7 @@ func _refresh() -> void:
 	_stage.build(data)
 	_overlay.show_data(data)
 	_update_count()
+	_update_blocked()
 
 
 func _update_count() -> void:
@@ -399,6 +429,7 @@ func _update_buttons() -> void:
 	else:
 		_overlay.preview_round = selected_part >= StageEdit.Part.START_1
 		_overlay.preview_color = StageMakerStyle.PART_COLORS[int(selected_part)]
+	_update_blocked()
 
 
 ## 部品のボタンを作る（数が多いので、シーンではなくここで作る）。押したままの見た目で、選んでいる部品を表す。

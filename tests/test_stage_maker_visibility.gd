@@ -5,6 +5,9 @@ extends Control
 ## ・消す印: 右ボタンを押している間だけ、マウスの位置が赤い×になる
 ## ・選んだボタン: 選んでいる部品のボタンだけが、黄色の太い枠になる。部品のボタンには色の四角が付く
 ## ・欄の帯: 欄の後ろに暗い帯があり、テストプレイの間は隠れて、終わると戻る
+## ・禁止の印: 置けないマス（1P の上に赤い壁・まわりの壁に穴・上限の台数で敵）と、消せないマス（まわりの壁）に
+##   マウスを乗せると、クリックする前から「禁止」の印になる。置けるマスでは出ない
+## ・欄に移る: マウスがステージから下の欄に移ると、マスの下見と印が消える
 ## 調べ終わると、そのまま手でさわれる（部品を選んでマウスを動かすと下見が出る。右ボタンを押すと赤い×）。
 
 enum Check { WAITING, OK, NG }
@@ -22,7 +25,7 @@ const INPUT_FRAMES: int = 2
 const FONT_SIZE: int = 13
 const TEXT_MARGIN: float = 8.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.75)
-const CHECK_NAMES: Array[String] = ["マス目", "下見", "消す印", "選んだボタン", "欄の帯"]
+const CHECK_NAMES: Array[String] = ["マス目", "下見", "消す印", "選んだボタン", "欄の帯", "禁止の印", "欄に移る"]
 const CHECK_TEXT: Array[String] = ["確認中", "OK", "NG"]
 
 var _maker: StageMaker = null
@@ -52,6 +55,8 @@ func _ready() -> void:
 	_set_check(2, await _check_erase_mark())
 	_set_check(3, _check_buttons())
 	_set_check(4, await _check_bar_back())
+	_set_check(5, await _check_blocked())
+	_set_check(6, await _check_leave_to_bar())
 	var parts: PackedStringArray = PackedStringArray()
 	for index: int in CHECK_NAMES.size():
 		parts.append("%s %s（%s）" % [CHECK_NAMES[index], CHECK_TEXT[_checks[index]], _notes[index]])
@@ -140,13 +145,68 @@ func _check_bar_back() -> bool:
 	return shown and started and hidden_in_play and back
 
 
+func _check_blocked() -> bool:
+	var start_cell: Vector2i = _maker.data.player_cell
+	var border_cell: Vector2i = Vector2i(0, 5)
+	# 1P の上に赤い壁 → 禁止。となりの床 → 出ない。
+	_maker.select_part(StageEdit.Part.BREAKABLE)
+	await _move(start_cell)
+	var on_start: bool = _overlay.blocked
+	await _move(FLOOR_CELL)
+	var on_floor: bool = _overlay.blocked
+	# まわりの壁に穴 → 禁止。まわりの壁に木の壁 → 何も変わらないだけなので出ない。
+	_maker.select_part(StageEdit.Part.HOLE)
+	await _move(border_cell)
+	var hole_on_border: bool = _overlay.blocked
+	_maker.select_part(StageEdit.Part.WALL)
+	var wall_on_border: bool = _overlay.blocked
+	# まわりの壁を右クリックで消そうとする → 押している間は禁止。
+	await _send_button(_maker.cell_to_screen(border_cell), MOUSE_BUTTON_RIGHT, true)
+	var erase_border: bool = _overlay.blocked
+	await _send_button(_maker.cell_to_screen(border_cell), MOUSE_BUTTON_RIGHT, false)
+	# 上限まで敵を置くと、次のマスは禁止になる（置いた敵は消して元にもどす）。
+	_maker.select_enemy("gray")
+	var added: Array[Vector2i] = []
+	var cell: Vector2i = Vector2i(14, 2)
+	while _maker.data.enemy_cells.size() < _maker.max_enemies:
+		StageEdit.place_enemy(_maker.data, "gray", cell, _maker.max_enemies)
+		added.append(cell)
+		cell += Vector2i.RIGHT
+	_overlay.show_data(_maker.data)
+	await _move(FLOOR_CELL)
+	var over_limit: bool = _overlay.blocked
+	for placed: Vector2i in added:
+		StageEdit.erase(_maker.data, placed)
+	_maker.select_part(StageEdit.Part.WALL)
+	_notes[5] = "1P に赤い壁 %s、床 %s、外周に穴 %s、外周に木の壁 %s、外周を消す %s、上限で敵 %s" % [
+			_yes(on_start), _yes(on_floor), _yes(hole_on_border), _yes(wall_on_border), _yes(erase_border),
+			_yes(over_limit)]
+	return on_start and not on_floor and hole_on_border and not wall_on_border and erase_border and over_limit
+
+
+func _check_leave_to_bar() -> bool:
+	_maker.select_part(StageEdit.Part.HOLE)
+	await _move(Vector2i(0, 5))
+	var before: bool = _overlay.hover_cell != StageEdit.NO_CELL
+	var part_button: Button = _maker.get_node("%Parts").get_child(0) as Button
+	await _move_to_screen(part_button.get_global_rect().get_center())
+	var cleared: bool = _overlay.hover_cell == StageEdit.NO_CELL and not _overlay.blocked
+	_maker.select_part(StageEdit.Part.WALL)
+	_notes[6] = "ステージの上 %s → 欄のボタンへ動かすと消える %s" % [_yes(before), _yes(cleared)]
+	return before and cleared
+
+
 static func _yes(value: bool) -> String:
 	return "はい" if value else "いいえ"
 
 
 func _move(cell: Vector2i) -> void:
+	await _move_to_screen(_maker.cell_to_screen(cell))
+
+
+func _move_to_screen(screen_position: Vector2) -> void:
 	var event: InputEventMouseMotion = InputEventMouseMotion.new()
-	event.position = _to_window(_maker.cell_to_screen(cell))
+	event.position = _to_window(screen_position)
 	event.global_position = event.position
 	Input.parse_input_event(event)
 	await _wait()
