@@ -6,6 +6,7 @@ extends Control
 ## 敵の色は、「敵」のボタン（E キー）で開く一覧から選ぶ（scripts/ui/stage_maker_enemy_menu.gd）。
 ## Tab キーでは、画面の真ん中に 12 色を大きく並べた一覧が開く（scripts/ui/stage_maker_palette.gd）。
 ## 「テストプレイ」（Enter キー）で、作っている途中のステージをその場で遊べる（scripts/ui/stage_test_play.gd）。
+## 「メニュー」の「みんなで遊ぶ（協力）」では、置いたスタート位置の数の人数で、同じように遊べる。
 ## 置ける敵の色と台数の上限は、本編の進み具合（セーブ）で増える（scripts/stage_maker_unlocks.gd）。
 ## エディタから動かしたときだけ、F9 で「全部使える」と「進み具合どおり」を切りかえられる（本編のステージを作るため）。
 ## 置く・消すときの決まりは scripts/stage_edit.gd にまとめてある。置けなかったときは、理由を下の行に出す。
@@ -226,9 +227,19 @@ func select_enemy(type: String) -> void:
 ## 作っている途中のステージを、その場で遊ぶ。始められないときは、理由を下の行に出して true を返さない。
 ## 遊ぶのは写しのほうなので、遊んでいる間に赤い壁が壊れても、編集中のステージは変わらない。
 func start_test_play() -> bool:
+	return _start_play(StageEditProblem.for_play(data), GameStart.MIN_PLAYERS)
+
+
+## 作っている途中のステージを、置いたスタート位置の数の人数で、その場で遊ぶ（仕様書 8-2「みんなで遊ぶ」の協力）。
+## 終わり方はテストプレイと同じ（全員やられる・敵を全滅させる・Esc で、編集に戻る）。
+func start_coop_play() -> bool:
+	return _start_play(StageEditProblem.for_coop_play(data), StageEditProblem.start_count(data))
+
+
+## problem が空なら、count 人で遊び始める。空でなければ、その理由を下の行に出して始めない。
+func _start_play(problem: String, count: int) -> bool:
 	if _test_play.is_playing():
 		return false
-	var problem: String = StageEditProblem.for_play(data)
 	if not problem.is_empty():
 		_hint.show_problem(problem)
 		return false
@@ -241,7 +252,7 @@ func start_test_play() -> bool:
 	_view.hide()
 	_bar.hide()
 	_bar_back.hide()
-	_test_play.start(StageEdit.make_play_data(data))
+	_test_play.start(StageEdit.make_play_data(data), count)
 	# 隠すだけでは、編集用のステージの壁の当たり判定が残る。編集用は縮めて置いてあるので、その壁が
 	# テストプレイの面の右と下の端より内側（敵をよく置く所）にずれて、見えない壁になり、弾がはね返ってしまう
 	# （敵が生きている間は敵に当たるので気づかず、倒したあとにその場所を撃つと「残骸ではね返る」ように見えた）。
@@ -362,6 +373,8 @@ func _on_ctrl_key(event: InputEventKey) -> void:
 
 func _on_file_item_chosen(item: StageMakerFileMenu.Item) -> void:
 	match item:
+		StageMakerFileMenu.Item.PLAY_COOP:
+			start_coop_play()
 		StageMakerFileMenu.Item.SAVE:
 			save_stage()
 		StageMakerFileMenu.Item.LOAD:

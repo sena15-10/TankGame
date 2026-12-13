@@ -1,14 +1,17 @@
 class_name StageMakerFileMenu
 extends MenuButton
-## ステージメイクの編集画面の「メニュー」のボタン。押すと「保存」「読み込む」「ファイルに書き出す」
-## 「ファイルを読み込む」「タイトルへもどる」が出る。
+## ステージメイクの編集画面の「メニュー」のボタン。押すと「みんなで遊ぶ（協力）」「みんなで遊ぶ（対戦）」「保存」
+## 「読み込む」「ファイルに書き出す」「ファイルを読み込む」「タイトルへもどる」が出る。
+## 「みんなで遊ぶ」は仕様書 8-2 ではボタンだが、下の欄は画面の幅いっぱいで足す場所がないので、ここに置く
+## （ここで協力か対戦かを選ぶ）。対戦プレイはまだ作っていないので、灰色の押せない項目にしておく。
 ## 保存と読み込みの窓（名前を聞く窓、保存したステージの一覧、PC の中のファイルを選ぶ窓）もここで持つ。
 ## ファイルの読み書きは CustomStageStore がする。
 ## 1回保存したステージは、次からは名前を聞かずに、同じファイルに上書きする（保存のたびにファイルが増えないように）。
 ## 「ファイルに書き出す」は、友達に渡すファイルを PC の好きな場所に作る。「ファイルを読み込む」は、もらったファイルを
 ## 確かめてから、保存したステージに入れて開く（壊れたファイルは入れずに、理由を出す）。
 
-enum Item {SAVE, LOAD, EXPORT, IMPORT, BACK}
+## 値はメニューの項目の id。あとから足した項目は後ろに付ける（前からある項目の値を変えないように）。
+enum Item {SAVE, LOAD, EXPORT, IMPORT, BACK, PLAY_COOP, PLAY_VERSUS}
 
 ## メニューから選ばれた（どうするかは編集画面が決める。保存にはステージ、もどるには確かめが要るため）。
 signal item_chosen(item: Item)
@@ -26,8 +29,14 @@ signal failed(message: String)
 ## メニューの項目。Item と同じ順番。横に書いてあるのは、同じことができるキー。
 const ITEM_LABELS: Array[String] = [
 	"保存　Ctrl+S", "読み込む　Ctrl+O", "ファイルに書き出す（友達に渡す）", "ファイルを読み込む（もらったファイル）",
-	"タイトルへもどる　Esc",
+	"タイトルへもどる　Esc", "みんなで遊ぶ（協力）", "みんなで遊ぶ（対戦）　まだ作っていません",
 ]
+## メニューに出す順番。みんなで遊ぶは、いちばん上に出す（作ってすぐ遊ぶ流れの、次にすることなので）。
+const ITEM_ORDER: Array[Item] = [
+	Item.PLAY_COOP, Item.PLAY_VERSUS, Item.SAVE, Item.LOAD, Item.EXPORT, Item.IMPORT, Item.BACK,
+]
+## まだ作っていないので、押せない項目。
+const DISABLED_ITEMS: Array[Item] = [Item.PLAY_VERSUS]
 ## はじめて保存するときの名前の案。
 const DEFAULT_NAME: String = "わたしのステージ"
 const NO_NAME: String = "名前を入れてください"
@@ -67,8 +76,9 @@ var _file_dialog: StageFileDialog = null
 
 func _ready() -> void:
 	var popup: PopupMenu = get_popup()
-	for index: int in ITEM_LABELS.size():
-		popup.add_item(ITEM_LABELS[index], index)
+	for item: Item in ITEM_ORDER:
+		popup.add_item(ITEM_LABELS[item], item)
+		popup.set_item_disabled(popup.get_item_index(item), DISABLED_ITEMS.has(item))
 	popup.id_pressed.connect(func(id: int) -> void: item_chosen.emit(id as Item))
 	_make_name_dialog()
 	_make_load_dialog()

@@ -4,6 +4,8 @@ extends Node2D
 ## 面の中身は、本編と同じ World をそのまま使う（敵の動きや弾を、本編と同じにするため）。
 ## ためすための機能なので、残機・セーブ・リザルトはなく、敵を全滅させる・自機がやられる・Esc のどれかで終わる。
 ## 終わったら finished を出すだけで、編集画面に戻す（面を片づける）のは、呼んだ側が stop() でする。
+## 「みんなで遊ぶ（協力）」も、人数を変えてこれで遊ぶ。終わり方は同じで、全員やられたら MISS
+## （置いたとおりの敵で遊ぶ。本編の協力プレイと違い、人数に合わせて敵は足さない。残機もない）。
 
 ## テストプレイが終わった。
 signal finished(result: Result)
@@ -12,6 +14,11 @@ enum Result { CLEAR, MISS, QUIT }
 
 const DIFFICULTY_DATA: Difficulty = preload("res://data/difficulty.tres")
 const STATUS_TEXT: String = "テストプレイ   敵 %d   Esc: 編集にもどる"
+## みんなで遊ぶときの上の表示。%d に人数と、残りの敵の数が入る。
+const COOP_STATUS_TEXT: String = "みんなで遊ぶ（協力 %d人）   敵 %d   Esc: 編集にもどる"
+## 2P からはゲームパッドで動かすので、足りないときは上の表示に付け足す。%d に足りない台数が入る。
+## 止めはしない（あとからつないでも動かせるため。人数をえらぶ画面と同じ考え）。
+const PAD_SHORT_TEXT: String = "   パッドが %d 台足りません"
 const CLEAR_TEXT: String = "CLEAR"
 const MISS_TEXT: String = "MISS"
 
@@ -21,6 +28,9 @@ const MISS_TEXT: String = "MISS"
 @export var end_seconds: float = 1.5
 
 var world: World = null
+
+## 遊んでいる人数（テストプレイは 1人）。
+var player_count: int = GameStart.MIN_PLAYERS
 
 var _result: Result = Result.QUIT
 var _ended: bool = false
@@ -41,12 +51,14 @@ func is_playing() -> bool:
 
 
 ## data の面で遊び始める。data は遊ぶ用の写し（StageEdit.make_play_data）を渡す。
-func start(data: StageData) -> void:
+## count は遊ぶ人数（2人以上なら協力プレイ）。自機は data の player_starts の順に置く。
+func start(data: StageData, count: int = GameStart.MIN_PLAYERS) -> void:
 	stop()
+	player_count = clampi(count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS)
 	world = World.new()
 	world.name = "World"
 	add_child(world)
-	world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(Difficulty.DEFAULT_LEVEL))
+	world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(Difficulty.DEFAULT_LEVEL), player_count)
 	world.all_players_destroyed.connect(_end.bind(Result.MISS, MISS_TEXT))
 	world.enemy_destroyed.connect(_on_enemy_destroyed)
 	# 始まる前の少しの間は、面の中身をまるごと止める。
@@ -105,4 +117,12 @@ func _on_timer_timeout() -> void:
 
 
 func _update_status() -> void:
-	_status_label.text = STATUS_TEXT % world.enemies_left
+	if player_count <= GameStart.MIN_PLAYERS:
+		_status_label.text = STATUS_TEXT % world.enemies_left
+		return
+	var text: String = COOP_STATUS_TEXT % [player_count, world.enemies_left]
+	# 1P はキーボード＋マウスなので、いるパッドは「人数 − 1」台。
+	var short: int = player_count - GameStart.MIN_PLAYERS - Input.get_connected_joypads().size()
+	if short > 0:
+		text += PAD_SHORT_TEXT % short
+	_status_label.text = text

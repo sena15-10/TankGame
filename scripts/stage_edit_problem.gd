@@ -21,6 +21,12 @@ const EXPORT_NO_ENEMY: String = "書き出すには、敵が 1 台以上必要�
 ## 書き出せるのは、保存したステージだけ（仕様書 8-2）。画面とファイルの中身がちがうものを、友達に渡さないように。
 const EXPORT_NOT_SAVED: String = "書き出すには、先に保存してください（Ctrl+S）"
 const EXPORT_CHANGED: String = "保存していない変更があります。保存してから書き出してください"
+## みんなで遊ぶのに要るスタート位置の数（人数は置いたスタート位置の数で決まる。1人なら、テストプレイで遊べるため）。
+const COOP_MIN_STARTS: int = 2
+## みんなで遊ぶ（協力）にも、1P と敵が要る。
+const COOP_NO_START: String = "みんなで遊ぶには、1P のスタート位置が必要です"
+const COOP_NO_ENEMY: String = "みんなで遊ぶには、敵が 1 台以上必要です"
+const COOP_ONE_START: String = "みんなで遊ぶには、スタート位置を %d つ以上置いてください（2P〜4P）" % COOP_MIN_STARTS
 ## まだ使えない敵の色を選ぼうとした（例: 「青は、5 面をクリアすると使えます」）。
 const LOCKED_COLOR: String = "%sは、%d 面をクリアすると使えます"
 
@@ -58,6 +64,21 @@ static func for_play(data: StageData) -> String:
 	if data.player_starts.is_empty() or data.player_starts[0] == StageEdit.NO_CELL:
 		return PLAY_NO_START
 	return PLAY_NO_ENEMY if data.enemy_cells.is_empty() else NONE
+
+
+## みんなで遊ぶ（協力）を始められない理由。遊ぶ人数は、置いたスタート位置の数（仕様書 8-2「遊ぶ人数分」）。
+static func for_coop_play(data: StageData) -> String:
+	match for_play(data):
+		PLAY_NO_START:
+			return COOP_NO_START
+		PLAY_NO_ENEMY:
+			return COOP_NO_ENEMY
+	return COOP_ONE_START if start_count(data) < COOP_MIN_STARTS else NONE
+
+
+## 置いてあるスタート位置の数（1P〜4P のうち、置いていない番号は数えない）。
+static func start_count(data: StageData) -> int:
+	return data.player_starts.size() - data.player_starts.count(StageEdit.NO_CELL)
 
 
 ## data を保存できない理由。
