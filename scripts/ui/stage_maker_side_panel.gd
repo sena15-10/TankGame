@@ -78,7 +78,11 @@ func add_part_button(button: Button, key_text: String, is_start: bool) -> void:
 	# 左寄せにして、右上のキーの文字と名前が重ならないようにする。
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_key_mark(button, key_text)
-	(_start_grid if is_start else _terrain_box).add_child(button)
+	# 置き場所の型（GridContainer と VBoxContainer）がちがうので、三項演算子ではなく if で選ぶ（警告を出さないため）。
+	var parent: Container = _terrain_box
+	if is_start:
+		parent = _start_grid
+	parent.add_child(button)
 
 
 ## button の右上に、キーの文字を小さく出す。

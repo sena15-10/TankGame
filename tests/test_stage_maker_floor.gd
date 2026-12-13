@@ -45,7 +45,7 @@ func _ready() -> void:
 	await _wait()
 	_set_check(0, await _check_tabs())
 	_set_check(1, await _check_pick())
-	_set_check(2, await _check_undo())
+	_set_check(2, _check_undo())
 	_set_check(3, _check_file())
 	_set_check(4, _check_play())
 	var parts: PackedStringArray = PackedStringArray()
