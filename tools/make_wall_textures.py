@@ -10,6 +10,9 @@
                      目地を深くし、ひびや欠けを入れて「もろくて壊せる」ように見せる
 - wall_frame_h.png … 外周の壁の上と下の列。太い木の枠（濃い紺にぬった板）。木目は横向き
 - wall_frame_v.png … 外周の壁の左と右の列。wall_frame_h.png を90度回したもの（木目は縦向き）
+- wall_dark.png    … 41〜50面の壁（#）と外周の枠。つやのある黒。マスの区切りの線も、1マスごとの枠も入れない
+                     （つながった壁を1つのかたまりに見せ、まわりに WallDarkStyle が光る縁を描くため）。
+                     外周の枠は、同じ画像を WallPainter がさらに暗くして貼る
 壁の形・高さ・影は今までどおり WallPainter が図形で描き、この画像は「上の面」と「横の面」の表面にだけ使う。
 1マスの模様は、マスの区切り（32px ごと）にそろえて作る（WallPainter がマスの位置で切り出すため）。
 光は左上から当たる（上・左のふちを明るく、下・右のふちを暗くする）。
@@ -51,6 +54,12 @@ FRAME_COLOR = (0.22, 0.27, 0.36)    # WallPainter.FRAME_TOP_COLOR と同じ色�
 FRAME_GRAIN = 0.20                  # 木目の濃さ（枠は太い1枚板なので、積み木よりはっきり見せる）
 FRAME_PLANK_TILES = 4               # 枠の板1枚の長さ（マス）。板の継ぎ目はマスの区切りに重ねる
 FRAME_FINE_NOISE = 0.05
+# 41〜50面の壁（つやのある黒）
+DARK_SEED = 45                      # ほかの画像と別の種にして、ここを変えても今の4枚の模様が変わらないようにする
+DARK_COLOR = (0.13, 0.14, 0.18)     # WallDarkStyle.TOP_COLOR と同じ色。少し青みのある黒
+DARK_GLOSS = 0.25                   # ななめの映りこみ（つや）の強さ
+DARK_GLOSS_WAVES = 2                # 画像1枚の中の映りこみの帯の数（画像の大きさで割り切れる周期にして、つなぎ目を出さない）
+DARK_FINE_NOISE = 0.06
 
 
 def periodic_noise(rng: np.random.Generator, cells: int) -> np.ndarray:
@@ -169,6 +178,18 @@ def make_frame(rng: np.random.Generator) -> np.ndarray:
     return image
 
 
+def make_dark(rng: np.random.Generator) -> np.ndarray:
+    """41〜50面の壁。つなぎ目のない、つやのある黒。"""
+    warp = periodic_noise(rng, 4)
+    fine = periodic_noise(rng, 64)
+    ys, xs = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    # 左上からの光が、ななめにゆるく映りこんで見える帯。4乗して、帯を細く・まわりを暗くする。
+    gloss = 0.5 + 0.5 * np.sin((xs - ys) * 2.0 * np.pi / SIZE * DARK_GLOSS_WAVES + warp * 3.0)
+    shade = (1.0 - DARK_GLOSS * 0.6 + DARK_GLOSS * gloss ** 4
+             + DARK_FINE_NOISE * (fine - 0.5))
+    return np.array(DARK_COLOR, np.float32) * shade[..., None]
+
+
 def main() -> None:
     rng = np.random.default_rng(SEED)
     save(make_wood(rng), "wall_wood.png")
@@ -176,6 +197,7 @@ def main() -> None:
     frame = make_frame(rng)
     save(frame, "wall_frame_h.png")
     save(np.transpose(frame, (1, 0, 2)), "wall_frame_v.png")
+    save(make_dark(np.random.default_rng(DARK_SEED)), "wall_dark.png")
 
 
 if __name__ == "__main__":
