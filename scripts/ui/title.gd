@@ -25,6 +25,8 @@ signal stage_selected(stage_number: int)
 
 ## セーブがあるときの「つづきから」の文字。%d に始める面、%s に難易度の名前（つづきから遊ぶ難易度）が入る。
 const CONTINUE_TEXT_FORMAT: String = "つづきから（STAGE %d・%s）"
+## タイトル画面で静かに流し続ける BGM。
+const TITLE_BGM: AudioStream = preload("res://assets/bgm/title_bgm.wav")
 ## 面を選ぶボタンの大きさ（px）と文字の大きさ。30面なら 10 個ずつ 3 段に並ぶ。
 const STAGE_BUTTON_SIZE: Vector2 = Vector2(52.0, 40.0)
 const STAGE_BUTTON_FONT_SIZE: int = 18
@@ -45,6 +47,7 @@ var save_path: String = SaveData.DEFAULT_PATH
 var _pending_mode: GameStart.Mode = GameStart.Mode.NEW_GAME
 var _pending_stage: int = GameStart.FIRST_STAGE
 var _pending_players: int = GameStart.MIN_PLAYERS
+var _bgm_player: AudioStreamPlayer = null
 
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
@@ -73,6 +76,7 @@ func _ready() -> void:
 	# 設定画面を閉じたら、選択を「設定」に戻す（Enter で続けて開け閉めできるように）。
 	_settings_screen.closed.connect(_settings_button.grab_focus)
 	_load_settings().apply()
+	_start_bgm()
 	_stage_select_button.visible = OS.has_feature("editor")
 	_stage_select_button.pressed.connect(_open_stage_select)
 	_back_button.pressed.connect(_close_stage_select)
@@ -207,3 +211,19 @@ func _load_settings() -> GameSettings:
 	var settings: GameSettings = GameSettings.new(settings_path)
 	settings.read()
 	return settings
+
+
+## タイトル画面の静かな BGM を、BGM バスで最初からすき間なくくり返し流す。
+func _start_bgm() -> void:
+	_bgm_player = AudioStreamPlayer.new()
+	_bgm_player.stream = Sfx.make_looping(TITLE_BGM)
+	_bgm_player.bus = GameSettings.BUS_BGM
+	add_child(_bgm_player)
+	_bgm_player.play()
+
+
+## 画面を外れるときは、タイトル BGM を止めて音を手放す。
+func _exit_tree() -> void:
+	if _bgm_player != null:
+		_bgm_player.stop()
+		_bgm_player.stream = null

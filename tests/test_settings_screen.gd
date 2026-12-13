@@ -85,10 +85,14 @@ func _check_screen() -> Check:
 	ok = (ok and settings.bgm_volume == HALF_VOLUME and not FileAccess.file_exists(TEST_PATH)
 			and is_equal_approx(AudioServer.get_bus_volume_db(bgm_index),
 					GameSettings.bgm_volume_to_db(HALF_VOLUME)))
+	(screen.get_node("%FullscreenButton") as Button).pressed.emit()
+	ok = (ok and settings.fullscreen
+			and (screen.get_node("%FullscreenButton") as Button).text == SettingsScreen.FULLSCREEN_ON_TEXT)
 	(screen.get_node("%BackButton") as Button).pressed.emit()
 	var reloaded: GameSettings = _read_test_settings()
 	ok = (ok and not screen.visible and counts["closed"] == 1
-			and reloaded.bgm_volume == HALF_VOLUME and reloaded.sfx_volume == SAVED_SFX)
+			and reloaded.bgm_volume == HALF_VOLUME and reloaded.sfx_volume == SAVED_SFX
+			and reloaded.fullscreen)
 	screen.open(settings)
 	_push_escape()
 	ok = ok and not screen.visible and counts["closed"] == 2

@@ -91,13 +91,15 @@ func _check_save_load() -> Check:
 	_remove_test_file()
 	var missing: GameSettings = _read_test_settings()
 	var ok: bool = (missing.bgm_volume == GameSettings.DEFAULT_BGM_VOLUME
-			and missing.sfx_volume == GameSettings.MAX_VOLUME)
+			and missing.sfx_volume == GameSettings.MAX_VOLUME
+			and not missing.fullscreen)
 	var saved: GameSettings = GameSettings.new(TEST_PATH)
 	saved.bgm_volume = SAVED_BGM
 	saved.sfx_volume = SAVED_SFX
+	saved.fullscreen = true
 	ok = saved.write() == OK and ok
 	var loaded: GameSettings = _read_test_settings()
-	ok = ok and loaded.bgm_volume == SAVED_BGM and loaded.sfx_volume == SAVED_SFX
+	ok = ok and loaded.bgm_volume == SAVED_BGM and loaded.sfx_volume == SAVED_SFX and loaded.fullscreen
 	for text: String in BROKEN_FILES:
 		var file: FileAccess = FileAccess.open(TEST_PATH, FileAccess.WRITE)
 		file.store_string(text)

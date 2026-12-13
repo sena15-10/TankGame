@@ -34,7 +34,7 @@ offset_right = 230.0
 offset_bottom = 270.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 alignment = 1
 
 [node name="HeadingLabel" type="Label" parent="Content"]
@@ -95,6 +95,28 @@ theme_override_font_sizes/font_size = 22
 text = "100%"
 horizontal_alignment = 2
 
+[node name="DisplayRow" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 16
+
+[node name="DisplayName" type="Label" parent="Content/DisplayRow"]
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "画面"
+
+[node name="FullscreenButton" type="Button" parent="Content/DisplayRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+text = "ウィンドウ"
+
+[node name="DisplaySpacer" type="Control" parent="Content/DisplayRow"]
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+
 [node name="KeysHeading" type="Label" parent="Content"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
@@ -129,5 +151,5 @@ text = "もどる"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.85, 0.85, 0.85, 1)
 theme_override_font_sizes/font_size = 16
-text = "↑↓ で選ぶ ・ ←→ で大きさを変える ・ Esc でもどる"
+text = "↑↓ で選ぶ ・ ←→ で音量を変える ・ Enter で切替 ・ Esc でもどる"
 horizontal_alignment = 1

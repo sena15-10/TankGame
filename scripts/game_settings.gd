@@ -16,6 +16,8 @@ const DEFAULT_PATH: String = "user://settings.cfg"
 const SECTION: String = "audio"
 const KEY_BGM: String = "bgm_volume"
 const KEY_SFX: String = "sfx_volume"
+const SECTION_DISPLAY: String = "display"
+const KEY_FULLSCREEN: String = "fullscreen"
 ## いちばん大きい音量（%）。効果音は、このときバスの大きさが 0 dB（元の音のまま）。
 const MAX_VOLUME: int = 100
 ## BGM を 100% にしたときの大きさ（曲の元の大きさの何倍か）。
@@ -28,6 +30,7 @@ const VOLUME_STEP: int = 10
 
 var bgm_volume: int = DEFAULT_BGM_VOLUME
 var sfx_volume: int = MAX_VOLUME
+var fullscreen: bool = false
 var keys: KeyBindings = KeyBindings.new()
 var _path: String = DEFAULT_PATH
 
@@ -44,6 +47,7 @@ func read() -> void:
 		return
 	bgm_volume = _read_volume(file, KEY_BGM, DEFAULT_BGM_VOLUME)
 	sfx_volume = _read_volume(file, KEY_SFX, MAX_VOLUME)
+	fullscreen = _read_bool(file, SECTION_DISPLAY, KEY_FULLSCREEN, false)
 	keys.read(file)
 
 
@@ -52,14 +56,16 @@ func write() -> Error:
 	var file: ConfigFile = ConfigFile.new()
 	file.set_value(SECTION, KEY_BGM, bgm_volume)
 	file.set_value(SECTION, KEY_SFX, sfx_volume)
+	file.set_value(SECTION_DISPLAY, KEY_FULLSCREEN, fullscreen)
 	keys.write(file)
 	return file.save(_path)
 
 
-## いまの音量を BGM と SFX のバスに、キー配置をゲームの操作に反映する。
+## いまの音量を BGM と SFX のバスに、画面モードとキー配置をゲームに反映する。
 func apply() -> void:
 	_apply_to_bus(BUS_BGM, bgm_volume, bgm_volume_to_db(bgm_volume))
 	_apply_to_bus(BUS_SFX, sfx_volume, volume_to_db(sfx_volume))
+	_apply_display_mode(fullscreen)
 	keys.apply()
 
 
@@ -91,3 +97,20 @@ static func _apply_to_bus(bus_name: StringName, volume: int, volume_db: float) -
 	AudioServer.set_bus_mute(index, volume <= 0)
 	if volume > 0:
 		AudioServer.set_bus_volume_db(index, volume_db)
+
+
+static func _read_bool(file: ConfigFile, section: String, key: String, fallback: bool) -> bool:
+	var value: Variant = file.get_value(section, key, fallback)
+	if typeof(value) != TYPE_BOOL:
+		return fallback
+	return value as bool
+
+
+static func _apply_display_mode(enabled: bool) -> void:
+	# ヘッドレス実行（自動テストなど）ではウィンドウがないため切り替えない。
+	if DisplayServer.get_name() == "headless":
+		return
+	var target_mode: DisplayServer.WindowMode = (DisplayServer.WINDOW_MODE_FULLSCREEN
+			if enabled else DisplayServer.WINDOW_MODE_WINDOWED)
+	if DisplayServer.window_get_mode() != target_mode:
+		DisplayServer.window_set_mode(target_mode)
