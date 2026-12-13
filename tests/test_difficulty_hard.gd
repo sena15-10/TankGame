@@ -7,7 +7,8 @@ extends Node2D
 ## ・ふつう: ふつう・やさしいでは何も上書きせず、性能データ（.tres）をそのまま使う
 ## ・元のデータ: むずかしいの面を作る前とあとで、性能データ（.tres）の値が変わらない
 ## ・赤の先読み: 画面の外で、上下に動く的を、むずかしいの赤はまっすぐ撃つときに少し先（1割）を狙い、
-##   ふつうの赤は的のいまの場所を狙う（LEAD_SECONDS 秒動かして調べる。的が向きを変えた直後の弾は数えない）
+##   ふつうの赤は的のいまの場所を狙う（LEAD_SECONDS 秒動かして調べる。的が向きを変えた直後の弾と、
+##   砲台が向き終わる前に撃った弾は数えない）
 ## 上の帯には OK・NG だけを出す。くわしい数字は「出力」に1行で出す。
 ## 調べ終わったら、むずかしいの面をそのまま遊べる（自機1台と全部の色）。
 
@@ -24,7 +25,7 @@ const EXPECTED: Dictionary[String, Dictionary] = {
 	"red": {"move_speed": 115.2, "aim_lead_ratio": 0.1},
 	"black": {"aim_lead_ratio": 0.7, "dodge_rate": 0.65},
 	"orange": {"dodge_rate": 0.5},
-	"pink": {"move_speed": 134.4, "aim_fire_rate": 0.7},
+	"pink": {"move_speed": 134.4, "aim_fire_rate": 1.0},
 }
 ## 表にねらい撃ち率を書いた色（×1.5 を掛けない）。
 const FIXED_AIM_TYPES: Array[String] = ["purple", "pink"]
@@ -57,8 +58,14 @@ const LEAD_SECONDS: float = 12.0
 const LEAD_SETTLE_SECONDS: float = 1.0
 ## 遠くへ行った弾を消す距離（px。壁が無いので、消さないと残り続ける）。
 const LEAD_BULLET_LIMIT: float = 320.0
-## 予測した場所への向きと、撃った向きの差がこの角度（度）以内なら「予測した場所を狙った」。
-const LEAD_TOLERANCE_DEG: float = Enemy.FIRE_ANGLE_TOLERANCE_DEG + 1.0
+## 予測した場所・的のいまの場所のどちらかへの向きと、撃った向きの差がこの角度（度）以内の弾だけを数え、
+## 近いほうを狙ったとする。赤は、1周の最初の弾を砲台が回っている途中（撃ってよい幅
+## Enemy.FIRE_ANGLE_TOLERANCE_DEG の中）で撃つことがあり、その弾は予測の差（3〜4 度）より大きくずれて、
+## どちらに数えるかが運で決まってしまうため。
+const LEAD_TOLERANCE_DEG: float = 1.0
+## 撃ったフレームで、砲台がこの角度（度）より大きく回っていたら、回っている途中の弾として数えない
+## （回る途中で、たまたま的のいまの場所の向きを通ったときの弾を、いまの場所を狙った弾と数えないため）。
+const LEAD_TURNING_DEG: float = 1.0
 const LEAD_MIN_RATIO: float = 0.8
 const RED_STATS: TankStats = preload("res://data/enemy_red_stats.tres")
 const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
@@ -77,6 +84,8 @@ var _time: float = 0.0
 var _probe_root: Node2D = null
 ## 赤の先読み: [むずかしい, ふつう] の赤と的、撃った弾の数、予測した場所を狙った弾の数、いまの場所を狙った弾の数。
 var _lead_reds: Array[EnemyBerserker] = []
+## 赤の砲台の、ひとつ前の物理フレームの向き（ラジアン）。撃ったフレームで砲台が回っていたかを見る。
+var _lead_turret_rotations: Array[float] = []
 var _lead_targets: Array[MovingDummy] = []
 var _lead_shots: Array[int] = [0, 0]
 var _lead_on_lead: Array[int] = [0, 0]
@@ -144,6 +153,9 @@ func _physics_process(delta: float) -> void:
 	if _probe_root == null:
 		return
 	_time += delta
+	# 赤より先に呼ばれる（親が先）ので、ここで取った向きは、赤がこのフレームで回る前の向き。
+	for index: int in _lead_reds.size():
+		_lead_turret_rotations[index] = (_lead_reds[index].get("_turret") as Node2D).global_rotation
 	for holder: Node in _probe_root.get_children():
 		for child: Node in holder.get_children():
 			var bullet: Bullet = child as Bullet
@@ -225,6 +237,7 @@ func _start_lead_check() -> void:
 	add_child(_probe_root)
 	_time = 0.0
 	_lead_reds.clear()
+	_lead_turret_rotations.clear()
 	_lead_targets.clear()
 	_lead_shots = [0, 0]
 	_lead_on_lead = [0, 0]
@@ -248,6 +261,7 @@ func _start_lead_check() -> void:
 		holder.add_child(red)
 		holder.child_entered_tree.connect(_on_lead_child_entered.bind(index))
 		_lead_reds.append(red)
+		_lead_turret_rotations.append(0.0)
 		_lead_targets.append(dummy)
 
 
@@ -269,17 +283,20 @@ func _on_lead_child_entered(node: Node, index: int) -> void:
 	if bullet == null or float(Engine.get_physics_frames() - _lead_targets[index].turned_frame) < settle_frames:
 		return
 	var red: EnemyBerserker = _lead_reds[index]
+	var turret_rotation: float = (red.get("_turret") as Node2D).global_rotation
+	if absf(angle_difference(turret_rotation, _lead_turret_rotations[index])) > deg_to_rad(LEAD_TURNING_DEG):
+		return
 	var origin: Vector2 = red.global_position
 	var lead_point: Vector2 = LeadAim.get_lead_point(red, _lead_targets[index])
-	var tolerance: float = deg_to_rad(LEAD_TOLERANCE_DEG)
-	var lead_angle: float = (lead_point - origin).angle()
-	var now_angle: float = (_lead_targets[index].global_position - origin).angle()
-	var shot: float = bullet.direction.angle()
+	var lead_error: float = absf(angle_difference(bullet.direction.angle(), (lead_point - origin).angle()))
+	var now_error: float = absf(angle_difference(bullet.direction.angle(),
+			(_lead_targets[index].global_position - origin).angle()))
+	if minf(lead_error, now_error) > deg_to_rad(LEAD_TOLERANCE_DEG):
+		return
 	_lead_shots[index] += 1
-	if absf(angle_difference(shot, lead_angle)) <= tolerance \
-			and absf(angle_difference(shot, lead_angle)) < absf(angle_difference(shot, now_angle)):
+	if lead_error < now_error:
 		_lead_on_lead[index] += 1
-	elif absf(angle_difference(shot, now_angle)) <= tolerance:
+	else:
 		_lead_on_now[index] += 1
 
 
@@ -289,7 +306,7 @@ func _finish_lead_check() -> void:
 	var normal_ok: bool = (_lead_shots[1] > 0 and _lead_on_lead[1] == 0
 			and float(_lead_on_now[1]) >= float(_lead_shots[1]) * LEAD_MIN_RATIO)
 	_set_check(4, hard_ok and normal_ok and is_zero_approx(RED_STATS.aim_lead_ratio),
-			"むずかしい: 撃った %d 発・予測した場所 %d 発 / ふつう: 撃った %d 発・いまの場所 %d 発・予測した場所 %d 発" % [
+			"むずかしい: 数えた %d 発・予測した場所 %d 発 / ふつう: 数えた %d 発・いまの場所 %d 発・予測した場所 %d 発" % [
 			_lead_shots[0], _lead_on_lead[0], _lead_shots[1], _lead_on_now[1], _lead_on_lead[1]])
 	_probe_root.queue_free()
 	_probe_root = null

@@ -1,14 +1,14 @@
 extends Node2D
 ## ピンク（リコシェ（仮））の確認用。R キーでやり直す。
 ## 始まると、まず 16 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: データが仕様書 6-1・7章の値（自機の 1.3 倍・同時5発・弾 5.3 マス/秒で1回跳ね返る・撃つ間隔 0.6 秒・
-##   ねらい撃ち率 70%・回避率 80%・砲台 130 度/秒・見張り 90 度/秒で左右 60 度・先読み1割・地雷なし）。
+## ・性能: データが仕様書 6-1・7章の値（自機の 1.3 倍・同時6発・弾 5.3 マス/秒で1回跳ね返る・撃つ間隔 0.25 秒・
+##   ねらい撃ち率 85%・回避率 80%・砲台 180 度/秒・見張り 90 度/秒で左右 60 度・先読み3割・地雷なし）。
 ##   砲台の上に白い輪があり、車体の色は 2P の自機の色とちがう。味方は撃たない設定
 ## ・跳ね返り: 画面の外で、まっすぐの線と、上の壁で跳ね返る線の両方があるとき、跳ね返る線で撃って的に当てる
 ## ・まっすぐ: 画面の外で、壁がなく、まっすぐの線しかないときは、まっすぐ撃って的に当てる
 ## ・距離: 画面のピンク（弾が当たっても壊れない）が、的から 7 マスくらいを保ち、4 マスより近くにはほとんどいない
 ## ・くじ: 次の動きを決めるくじを何度も引くと、前進が約 20%、後退が約 25% 出る（前進と後退は同時に出ない）
-## ・予測: 画面の外で、動く的をまっすぐ撃つとき、的のいまの場所より少し先（1割）を狙う
+## ・予測: 画面の外で、動く的をまっすぐ撃つとき、的のいまの場所より少し先（3割）を狙う
 ## ・地雷（弱点）: 道を探すとき、地雷のまわりを通らないマスにしない（地雷をよける設定にすると、するのに）。
 ##   画面の外で、自分のすぐ前の地雷を撃つ弾には回避のくじを引かず（地雷がなければ「当たる弾」とみなすのに）、
 ##   爆風でやられる
@@ -49,16 +49,16 @@ const PLAY_CELLS: Array[Vector2i] = [Vector2i(23, 2), Vector2i(2, 15)]
 const CHECK_SECONDS: float = 16.0
 ## 仕様書 6-1・7章のピンクの値。
 const EXPECTED_SPEED_RATIO: float = 1.3
-const EXPECTED_MAX_BULLETS: int = 5
+const EXPECTED_MAX_BULLETS: int = 6
 const EXPECTED_BULLET_TILES: float = 5.3
 const EXPECTED_BOUNCES: int = 1
-const EXPECTED_FIRE_INTERVAL: float = 0.6
-const EXPECTED_AIM_FIRE_RATE: float = 0.7
+const EXPECTED_FIRE_INTERVAL: float = 0.25
+const EXPECTED_AIM_FIRE_RATE: float = 0.85
 const EXPECTED_DODGE_RATE: float = 0.8
-const EXPECTED_TURRET_DEG: float = 130.0
+const EXPECTED_TURRET_DEG: float = 180.0
 const EXPECTED_WATCH_DEG: float = 90.0
 const EXPECTED_SWEEP_DEG: float = 60.0
-const EXPECTED_LEAD_RATIO: float = 0.1
+const EXPECTED_LEAD_RATIO: float = 0.3
 const EXPECTED_KEEP_TILES: float = 7.0
 const EXPECTED_NEAR_TILES: float = 4.0
 const EXPECTED_ADVANCE: float = 0.2
@@ -84,10 +84,11 @@ const LEAD_MIN_RATIO: float = 0.8
 ## 距離: この時間（秒）がたってから数える（すみから近づいてくる間は数えない）。
 const MOVE_SETTLE_SECONDS: float = 4.0
 ## 距離: near_limit より半マス内側を「近すぎる」とし、その時間がこの割合以下なら OK。平均はこの範囲
-## （前進のくじでは 4 マスまで詰めるので、下限は 7 マスより低くする。9 回動かして平均 5.2〜7.8 マスだった）。
+## （前進のくじでは 4 マスまで詰めるので、下限は 7 マスより低くする。詰めたあと 7 マスの帯へ戻るように
+## 直したあと、4 回動かして平均 6.4〜6.9 マスだった。直す前は 5.2 マスまで下がった）。
 const NEAR_MARGIN_TILES: float = 0.5
 const NEAR_MAX_RATIO: float = 0.1
-const AVERAGE_MIN_TILES: float = 4.5
+const AVERAGE_MIN_TILES: float = 5.5
 const AVERAGE_MAX_TILES: float = 9.5
 ## 地雷: 画面の外で、ピンクの左 MINE_OFFSET に自機の地雷を置き、さらに左 MINE_BULLET_OFFSET から右へ弾を撃つ
 ## （弾はピンクへ向かうが、先に地雷に当たる。地雷はピンクのすぐそばなので、爆風が届く）。
@@ -376,7 +377,7 @@ func _on_direct_child_entered(node: Node) -> void:
 		_direct_bad_shots += 1
 
 
-## 予測を測るピンクが撃った。撃った向きが、「1割予測した場所」への向きと合っているかを見る。
+## 予測を測るピンクが撃った。撃った向きが、「3割予測した場所」への向きと合っているかを見る。
 func _on_lead_child_entered(node: Node) -> void:
 	var bullet: Bullet = node as Bullet
 	if bullet == null or not _checking or _time - _lead_turn_time < LEAD_SETTLE_SECONDS:

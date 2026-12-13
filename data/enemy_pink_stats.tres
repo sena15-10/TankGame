@@ -5,21 +5,21 @@
 [resource]
 script = ExtResource("1")
 move_speed = 124.8
-turret_turn_speed_deg = 130.0
-max_bullets = 5
-fire_interval = 0.6
+turret_turn_speed_deg = 180.0
+max_bullets = 6
+fire_interval = 0.25
 bullet_speed = 169.6
-body_color = Color(1, 0.55, 0.8, 1)
+body_color = Color(0.91, 0.353, 0.612, 1)
 use_ricochet_aim = true
 patrol_while_ricochet_aim = true
 patrol_turn_interval = 2.0
 max_bounces = 1
 aim_error_deg = 0.0
-aim_lead_ratio = 0.1
+aim_lead_ratio = 0.3
 approach_distance_tiles = 7.0
 watch_turn_speed_deg = 90.0
 watch_sweep_deg = 60.0
-aim_fire_rate = 0.7
+aim_fire_rate = 0.85
 dodge_rate = 0.8
 enemy_bullet_dodge_rate = 1.0
 retreat_chance = 0.25

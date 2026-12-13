@@ -6,7 +6,8 @@ extends EnemyMineLayer
 ## ・自機のほうから stats.near_limit_tiles（4）マスより近くへ寄ってきたら、撃ちながら下がる（引き撃ち）。
 ##   下がる向きは、自機から離れる向き（斜めもふくむ）のうち、空いている向きからでたらめに選ぶ
 ## ・跳ね返る線だけで撃つ。まっすぐの線は、当たる線さがしでも、撃つ直前の確かめでも数えない
-##   （金の正面に出ると撃たれにくい、という攻略のヒントのため）。先読みはしない
+##   （金の正面に出ると撃たれにくい、という攻略のヒントのため）
+## ・跳ね返った先で、自機が動いていく所を stats.aim_lead_ratio（2割）だけ予測して狙う（計算は LeadAim）
 ## ・砲台は、当たる線がない間も自機のほうへ向けておく（stats.track_target_while_patrol。青・黒と同じ）
 ## ・車体のまわりに黒いふちどりを描く（仕様書 6-3 の見分けの印。3P の金色の自機と見分けるため）
 ## ・地雷は stats.max_mines（1）個までで、歩きながらは置かない（stats.mine_interval が 0）。
@@ -39,6 +40,8 @@ var _is_backing: bool = false
 var _back_direction: Vector2 = Vector2.ZERO
 ## 地雷の爆風が届きそうな所から離れる向きを決める。
 var _mine_avoid: MineAvoid = MineAvoid.new()
+## 跳ね返りで撃つときの、先読みした向き（ラジアン）。先読みしないときは NAN。
+var _ricochet_lead_angle: float = NAN
 
 
 func _ready() -> void:
@@ -56,6 +59,48 @@ func is_backing() -> bool:
 ## まっすぐの線では撃たない（跳ね返る線だけを使う）。
 func _recalculate_direct_aim() -> void:
 	_has_direct_aim = false
+
+
+func _recalculate_ricochet_aim() -> void:
+	super()
+	_update_ricochet_lead()
+
+
+## 跳ね返りで撃つときに、先読みした向きで狙っているか（確認用の表示にも使う）。
+func is_ricochet_leading() -> bool:
+	return not is_nan(_ricochet_lead_angle) and _has_ricochet_aim and not _has_direct_aim
+
+
+## 跳ね返る線が見つかったら、自機が動く先へ当たる向きも求めておく（LeadAim.find_ricochet_angle）。
+## 自機が止まっているときと、予測した場所まで届く線がないときは、ふつうに自機を狙う。
+func _update_ricochet_lead() -> void:
+	_ricochet_lead_angle = NAN
+	if _has_ricochet_aim and stats.aim_lead_ratio > 0.0 and not target.velocity.is_zero_approx():
+		_ricochet_lead_angle = LeadAim.find_ricochet_angle(self, target, _tracer,
+				global_position.distance_to(_muzzle.global_position), _ricochet_aim_angle)
+
+
+func _get_desired_aim_angle() -> float:
+	if is_ricochet_leading():
+		return _ricochet_lead_angle
+	return super()
+
+
+## 先読みした向きで狙っているときは、自機のいない所を狙っているので、跳ね返ったあと予測した場所まで
+## 届くかを確かめる（EnemyAim の確かめは、自機のいまの場所に当たるかを見るため）。
+func _confirm_shot() -> bool:
+	if is_ricochet_leading():
+		return LeadAim.is_ricochet_line_clear(self, target, _tracer,
+				global_position.distance_to(_muzzle.global_position), _turret.global_rotation - _aim_error_rad)
+	return super()
+
+
+## 撃つ直前の確かめに外れたら、自機のいまの場所に当たる角度を近くで探し直し、そこから先読みの向きも
+## 求め直す（先読みの向きは 0.25 秒ごとの線さがしで求めるので、自機が速く動くと、撃つころには古くなる。
+## 求め直さないと、狙い直したあとは先読みしないで撃つことになる）。
+func _refine_ricochet_aim() -> void:
+	super()
+	_update_ricochet_lead()
 
 
 ## 跳ね返らずに当たる線（まっすぐの線）は「当たらない」ことにする。当たる線さがし・撃つ直前の確かめ・

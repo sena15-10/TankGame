@@ -1,12 +1,14 @@
 extends Node2D
 ## 金（トリックスター（仮））の確認用。R キーでやり直す。
 ## 始まると、まず 12 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: データが仕様書 6-1・7章の値（自機と同じ速さ・同時2発・弾 7.5 マス/秒で1回跳ね返る・撃つ間隔 1.0 秒・
-##   ねらい撃ち率 60%・回避率 自機の弾 65%・敵の弾 90%・砲台 200 度/秒でいつも自機へ向ける・先読みなし・
+## ・性能: データが仕様書 6-1・7章の値（自機と同じ速さ・同時3発・高速弾 11.0 マス/秒で1回跳ね返る・撃つ間隔 0.5 秒・
+##   ねらい撃ち率 95%・回避率 自機の弾 55%・敵の弾 90%・砲台 200 度/秒でいつも自機へ向ける・先読み2割・
 ##   6 マスまで近づく・4 マスより近いと下がる・地雷1個で歩きながらは置かない）。画面の金は地雷を置かない。
 ##   車体に黒いふちどりがあり、
 ##   車体の色は 3P の自機・黄の敵の色とちがう。味方は撃たない設定
 ## ・跳ね返り: 画面の外で、まっすぐの線と、上の壁で跳ね返る線の両方があるとき、跳ね返る線で撃って的に当てる
+## ・跳ね返り予測: 画面の外で、左右に往復する的を上の壁で跳ね返して撃つとき、的のいまの場所より少し先（2割）を
+##   狙う（壁を鏡にして映した点で比べる。的が向きを変えた直後の弾は数えない）
 ## ・正面: 画面の外で、壁がなく、まっすぐの線しかないときは、1発も撃たない。砲台は的のほうへ向けている
 ## ・引き撃ち: 画面の外で、的の 2.5 マス右に金を8台置くと、どれも的から離れる向き（斜めもふくむ）へ下がって、
 ##   4 マスより遠くまで離れる。選ぶ向きは台によってちがい、斜めを選ぶ台もある
@@ -54,12 +56,13 @@ const PLAY_CELLS: Array[Vector2i] = [Vector2i(23, 2), Vector2i(2, 15)]
 const CHECK_SECONDS: float = 12.0
 ## 仕様書 6-1・7章の金の値。
 const EXPECTED_SPEED_RATIO: float = 1.0
-const EXPECTED_MAX_BULLETS: int = 2
-const EXPECTED_BULLET_TILES: float = 7.5
+const EXPECTED_MAX_BULLETS: int = 3
+const EXPECTED_BULLET_TILES: float = 11.0
 const EXPECTED_BOUNCES: int = 1
-const EXPECTED_FIRE_INTERVAL: float = 1.0
-const EXPECTED_AIM_FIRE_RATE: float = 0.6
-const EXPECTED_DODGE_RATE: float = 0.65
+const EXPECTED_FIRE_INTERVAL: float = 0.5
+const EXPECTED_AIM_FIRE_RATE: float = 0.95
+const EXPECTED_DODGE_RATE: float = 0.55
+const EXPECTED_LEAD_RATIO: float = 0.2
 const EXPECTED_ENEMY_DODGE_RATE: float = 0.9
 const EXPECTED_TURRET_DEG: float = 200.0
 const EXPECTED_KEEP_TILES: float = 6.0
@@ -78,6 +81,16 @@ const BANK_WALL_SIZE: Vector2 = Vector2(600.0, 32.0)
 const AIM_TOLERANCE_DEG: float = 5.0
 ## 正面: 砲台を的へ向け終わるまで待つ秒数（200 度/秒なので、半周でも 1 秒かからない）。
 const TRACK_SETTLE_SECONDS: float = 2.0
+## 跳ね返り予測: 金の場所と、的の動き（左右に LEAD_TARGET_RANGE px の幅で往復する）。壁は跳ね返りと同じ置き方。
+## 先読みの差は、的の速さが大きいほど開くので、自機より速く動かす。向きを変えたあと LEAD_SETTLE_SECONDS 秒の弾は
+## 数えない（砲台が向き直す前に撃つことがあるため）。外れた弾は遠くの何もない所へ飛び続けて、同時に撃てる数を
+## ふさぐので、金から LEAD_BULLET_LIMIT px より離れたら消す。
+const LEAD_ORIGIN: Vector2 = Vector2(12000.0, 3000.0)
+const LEAD_TARGET_SPEED: float = 192.0
+const LEAD_TARGET_RANGE: float = 96.0
+const LEAD_SETTLE_SECONDS: float = 0.25
+const LEAD_BULLET_LIMIT: float = 800.0
+const LEAD_MIN_RATIO: float = 0.8
 ## 引き撃ち: 金を置く場所（BACK_COUNT 台を BACK_SPACING ずつ下へずらす）と、的からの距離。
 const BACK_ORIGIN: Vector2 = Vector2(8000.0, 3000.0)
 const BACK_COUNT: int = 8
@@ -120,7 +133,7 @@ const AVOID_MAX_RATIO: float = 0.1
 ## 道さがしの確認で、地雷を置くマス（画面の地形の床）と、通らないはずのマス（地雷から右へ 3 マス）。
 const PATH_MINE_CELL: Vector2i = Vector2i(5, 14)
 const PATH_FAR_CELL: Vector2i = Vector2i(8, 14)
-const CHECK_NAMES: Array[String] = ["性能", "跳ね返り", "正面", "引き撃ち", "距離", "くじ", "地雷撃ち", "壁こわし", "地雷よけ"]
+const CHECK_NAMES: Array[String] = ["性能", "跳ね返り", "跳ね返り予測", "正面", "引き撃ち", "距離", "くじ", "地雷撃ち", "壁こわし", "地雷よけ"]
 const CHECK_BBCODE: Array[String] = [
 	"[color=yellow]確認中[/color]", "[color=lime]OK[/color]", "[color=red]NG[/color]",
 ]
@@ -143,6 +156,34 @@ class Dummy:
 
 	func take_hit() -> void:
 		hits += 1
+
+
+## 弾が当たっても壊れず、左右に往復する的。
+class MovingDummy:
+	extends Tank
+
+	var center_x: float = 0.0
+	var speed: float = 0.0
+	var span: float = 0.0
+	## 最後に向きを変えたときの、物理フレームの番号。
+	var turned_frame: int = 0
+
+	func _ready() -> void:
+		super()
+		collision_layer = Constants.LAYER_PLAYER
+		collision_mask = 0
+		center_x = position.x
+		velocity = Vector2(speed, 0.0)
+
+	func _physics_process(delta: float) -> void:
+		var offset: float = position.x - center_x
+		if absf(offset) > span and signf(offset) == signf(velocity.x):
+			velocity = -velocity
+			turned_frame = Engine.get_physics_frames()
+		position += velocity * delta
+
+	func take_hit() -> void:
+		pass
 
 
 ## 弾が当たっても壊れない金（画面で動かして、最後まで調べられるように）。当たった回数は数える。
@@ -177,6 +218,12 @@ var _bullet_bounces: int = -1
 var _direct_target: Dummy = null
 var _direct_probe: EnemyTrickster = null
 var _direct_shots: int = 0
+## 跳ね返り予測: 金・的、数えた弾、予測した場所を狙った弾、いまの場所を狙った弾。
+var _lead_probe: EnemyTrickster = null
+var _lead_target: MovingDummy = null
+var _lead_shots: int = 0
+var _lead_on_lead: int = 0
+var _lead_on_now: int = 0
 ## 正面: 砲台の向きと、的のいる方向の差（度）の、落ち着いてからの最大。
 var _direct_turret_error: float = 0.0
 ## 引き撃ち: 金・的、はじめに選んだ下がる向き、離れる向きとの内積の最小、いちばん離れた距離（マス）。
@@ -245,6 +292,7 @@ func _physics_process(delta: float) -> void:
 	_time += delta
 	_update_back_probes()
 	_update_mine_probes()
+	_free_far_lead_bullets()
 	if _time >= TRACK_SETTLE_SECONDS:
 		var turret: Node2D = _direct_probe.get("_turret") as Node2D
 		var wanted: float = (_direct_target.global_position - _direct_probe.global_position).angle()
@@ -297,6 +345,7 @@ func _start_probes() -> void:
 	var direct_holder: Node2D = _add_holder(_on_direct_child_entered)
 	_direct_probe = _add_shooter(direct_holder, stats, DIRECT_ORIGIN, TARGET_OFFSET)
 	_direct_target = _direct_probe.target as Dummy
+	_start_lead_probe(stats)
 	var back_offset: Vector2 = Vector2(-BACK_START_TILES * float(Constants.TILE_SIZE), 0.0)
 	for index: int in BACK_COUNT:
 		var holder: Node2D = _add_holder(func(_node: Node) -> void: pass)
@@ -308,6 +357,57 @@ func _start_probes() -> void:
 		_back_min_dot.append(INF)
 		_back_max_tiles.append(0.0)
 	_start_mine_probes()
+
+
+## 跳ね返り予測の金と、上の壁と、左右に往復する的を置く。
+func _start_lead_probe(stats: TankStats) -> void:
+	var holder: Node2D = _add_holder(_on_lead_child_entered)
+	holder.add_child(_make_wall(LEAD_ORIGIN + BANK_WALL_OFFSET, BANK_WALL_SIZE))
+	var node: Node = TANK_SCENE.instantiate()
+	node.set_script(MovingDummy)
+	_lead_target = node as MovingDummy
+	_lead_target.stats = PLAYER_STATS
+	_lead_target.speed = LEAD_TARGET_SPEED
+	_lead_target.span = LEAD_TARGET_RANGE
+	_lead_target.position = LEAD_ORIGIN + TARGET_OFFSET
+	holder.add_child(_lead_target)
+	_lead_probe = _make_enemy(SafeGold, stats)
+	_lead_probe.position = LEAD_ORIGIN
+	_lead_probe.target = _lead_target
+	holder.add_child(_lead_probe)
+
+
+## 跳ね返り予測の金が撃った弾のうち、遠くへ外れたものを消す。
+func _free_far_lead_bullets() -> void:
+	for child: Node in _lead_probe.get_parent().get_children():
+		var bullet: Bullet = child as Bullet
+		if bullet != null and bullet.global_position.distance_to(_lead_probe.global_position) > LEAD_BULLET_LIMIT:
+			bullet.queue_free()
+
+
+## 跳ね返り予測の金が撃った。上の壁を鏡にして、予測した場所・いまの場所を壁の向こうへ映した点を求め、
+## 撃った向きがどちらに近いかを数える（跳ね返る所の弾の中心は、壁の下の面から弾の半径ぶん下）。
+func _on_lead_child_entered(node: Node) -> void:
+	var bullet: Bullet = node as Bullet
+	var settle_frames: float = LEAD_SETTLE_SECONDS * float(Engine.physics_ticks_per_second)
+	if bullet == null or float(Engine.get_physics_frames() - _lead_target.turned_frame) < settle_frames:
+		return
+	var origin: Vector2 = _lead_probe.global_position
+	var mirror_y: float = LEAD_ORIGIN.y + BANK_WALL_OFFSET.y + BANK_WALL_SIZE.y * 0.5 + Bullet.RADIUS
+	var now_point: Vector2 = _lead_target.global_position
+	var now_mirror: Vector2 = Vector2(now_point.x, 2.0 * mirror_y - now_point.y)
+	# 跳ね返る所は、金から映した点への線と、鏡の線が交わる所。
+	var bounce: Vector2 = origin.lerp(now_mirror, (mirror_y - origin.y) / (now_mirror.y - origin.y))
+	var lead_point: Vector2 = LeadAim.get_ricochet_lead_point(_lead_probe, _lead_target, bounce)
+	var lead_mirror: Vector2 = Vector2(lead_point.x, 2.0 * mirror_y - lead_point.y)
+	var shot: float = bullet.direction.angle()
+	var lead_error: float = absf(angle_difference(shot, (lead_mirror - origin).angle()))
+	var now_error: float = absf(angle_difference(shot, (now_mirror - origin).angle()))
+	_lead_shots += 1
+	if lead_error < now_error:
+		_lead_on_lead += 1
+	else:
+		_lead_on_now += 1
 
 
 ## 地雷撃ち・壁こわし・地雷よけの金を置く。
@@ -482,30 +582,32 @@ func _finish_checks() -> void:
 			and is_equal_approx(s.dodge_rate, EXPECTED_DODGE_RATE)
 			and is_equal_approx(s.enemy_bullet_dodge_rate, EXPECTED_ENEMY_DODGE_RATE)
 			and is_equal_approx(s.turret_turn_speed_deg, EXPECTED_TURRET_DEG) and s.track_target_while_patrol
-			and is_zero_approx(s.aim_lead_ratio) and s.max_mines == 1 and is_zero_approx(s.mine_interval)
+			and is_equal_approx(s.aim_lead_ratio, EXPECTED_LEAD_RATIO) and s.max_mines == 1 and is_zero_approx(s.mine_interval)
 			and not _mover_placed_mine
 			and is_equal_approx(s.approach_distance_tiles, EXPECTED_KEEP_TILES)
 			and is_equal_approx(s.near_limit_tiles, EXPECTED_NEAR_TILES)
 			and s.avoid_ally_fire and s.avoid_mines and outline_ok and color_ok and _max_speed <= s.move_speed + 0.5,
-			"自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒（撃った弾 %.2f・跳ね返り %d 回）・間隔 %.1f 秒・ねらい %.0f%%・回避 %.0f%%（敵の弾 %.0f%%）・砲台 %.0f 度/秒・黒いふちどり %s・3P と黄と色ちがい %s・画面の金が地雷を%s" % [
+			"自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒（撃った弾 %.2f・跳ね返り %d 回）・間隔 %.1f 秒・ねらい %.0f%%・回避 %.0f%%（敵の弾 %.0f%%）・砲台 %.0f 度/秒・先読み %.0f%%・黒いふちどり %s・3P と黄と色ちがい %s・画面の金が地雷を%s" % [
 			speed_ratio, s.max_bullets, s.bullet_speed / float(Constants.TILE_SIZE), _bullet_tiles, _bullet_bounces,
 			s.fire_interval, s.aim_fire_rate * 100.0, s.dodge_rate * 100.0, s.enemy_bullet_dodge_rate * 100.0,
-			s.turret_turn_speed_deg, "○" if outline_ok else "×", "○" if color_ok else "×",
+			s.turret_turn_speed_deg, s.aim_lead_ratio * 100.0, "○" if outline_ok else "×", "○" if color_ok else "×",
 			"置いた" if _mover_placed_mine else "置かない"])
 	_set_check(1, _bank_shots > 0 and _bank_direct_shots == 0 and _bank_target.hits > 0
 			and is_equal_approx(_bullet_tiles, EXPECTED_BULLET_TILES) and _bullet_bounces == EXPECTED_BOUNCES,
 			"撃った %d 発・まっすぐ向いた弾 %d 発・的に当たった %d 回" % [_bank_shots, _bank_direct_shots, _bank_target.hits])
-	_set_check(2, _direct_shots == 0 and _direct_target.hits == 0 and _direct_turret_error <= AIM_TOLERANCE_DEG,
+	_set_check(2, _lead_shots > 0 and float(_lead_on_lead) >= float(_lead_shots) * LEAD_MIN_RATIO,
+			"撃った %d 発・予測した場所 %d 発・いまの場所 %d 発" % [_lead_shots, _lead_on_lead, _lead_on_now])
+	_set_check(3, _direct_shots == 0 and _direct_target.hits == 0 and _direct_turret_error <= AIM_TOLERANCE_DEG,
 			"撃った %d 発・的に当たった %d 回・砲台と的の向きの差 最大 %.1f 度" % [
 			_direct_shots, _direct_target.hits, _direct_turret_error])
 	_finish_back_check()
 	var average: float = _tiles_total / maxf(_move_time, 0.001)
-	_set_check(4, _near_time <= _move_time * NEAR_MAX_RATIO and average >= AVERAGE_MIN_TILES
+	_set_check(5, _near_time <= _move_time * NEAR_MAX_RATIO and average >= AVERAGE_MIN_TILES
 			and average <= AVERAGE_MAX_TILES,
 			"平均 %.1f マス・%.1f マスより近い時間 %.1f%%" % [average,
 			ENEMY_STATS.near_limit_tiles - NEAR_MARGIN_TILES, _near_time * 100.0 / maxf(_move_time, 0.001)])
 	var retreat: float = _count_lottery()
-	_set_check(5, absf(retreat - s.retreat_chance) <= LOTTERY_TOLERANCE
+	_set_check(6, absf(retreat - s.retreat_chance) <= LOTTERY_TOLERANCE
 			and is_equal_approx(s.retreat_chance, EXPECTED_RETREAT) and is_zero_approx(s.advance_chance),
 			"%d 回で後退 %.1f%%" % [LOTTERY_DRAWS, retreat * 100.0])
 	_finish_mine_checks()
@@ -539,7 +641,7 @@ func _finish_back_check() -> void:
 		if absf(first.x) > 0.3 and absf(first.y) > 0.3:
 			diagonal += 1
 	all_away = all_away and worst_dot > EnemyPatrol.NEAR_TOWARD_DOT
-	_set_check(3, all_away and min_tiles >= ENEMY_STATS.near_limit_tiles and kinds.size() >= 2 and diagonal > 0,
+	_set_check(4, all_away and min_tiles >= ENEMY_STATS.near_limit_tiles and kinds.size() >= 2 and diagonal > 0,
 			"%d 台とも離れる向きへ %s（向きと離れる向きの内積 最小 %.2f）・いちばん離れた距離の最小 %.1f マス・向き %d 種類・斜め %d 台" % [
 			BACK_COUNT, "下がった" if all_away else "下がらなかった", worst_dot, min_tiles, kinds.size(), diagonal])
 
@@ -547,16 +649,16 @@ func _finish_back_check() -> void:
 ## 地雷撃ち・壁こわし・地雷よけの確認をまとめる。
 func _finish_mine_checks() -> void:
 	var attack_mine_gone: bool = not _is_alive(_attack_mine)
-	_set_check(6, attack_mine_gone and _attack_target.hits > 0,
+	_set_check(7, attack_mine_gone and _attack_target.hits > 0,
 			"地雷が%s・的が爆風に%s" % ["爆発した" if attack_mine_gone else "残った",
 			"かかった" if _attack_target.hits > 0 else "かからない"])
-	_set_check(7, _breach_placed and _breach_gone and _breach_probe.hits == 0
+	_set_check(8, _breach_placed and _breach_gone and _breach_probe.hits == 0
 			and _breach_distance >= EnemyMineLayer.MINE_AVOID_DISTANCE - 1.0,
 			"地雷を%s・%s（そのときの距離 %.0f px）・金が%s" % ["置いた" if _breach_placed else "置かない",
 			"撃って爆発させた" if _breach_gone else "爆発しない", _breach_distance,
 			"やられた" if _breach_probe.hits > 0 else "無事"])
 	var far_blocked: bool = _is_far_cell_blocked()
-	_set_check(8, _avoid_time > 0.0 and _avoid_in_zone_time <= _avoid_time * AVOID_MAX_RATIO
+	_set_check(9, _avoid_time > 0.0 and _avoid_in_zone_time <= _avoid_time * AVOID_MAX_RATIO
 			and _avoid_probe.hits == 0 and far_blocked,
 			"爆風の円（%.0f px 以内）にいた時間 %.1f / %.1f 秒・爆発で金が%s・道さがしで 3 マス先を%s" % [
 			Mine.BLAST_RADIUS, _avoid_in_zone_time, _avoid_time,
