@@ -80,8 +80,9 @@ func build(data: StageData, aim_fire_rate_scale: float = 1.0, player_count: int 
 			var enemy: Enemy = ENEMY_SCENES[type].instantiate() as Enemy
 			enemy.target = _nearest_player(StageData.cell_to_position(cell))
 			enemy.nav = nav
-			enemy.aim_fire_rate_scale = aim_fire_rate_scale
-			Difficulty.apply_stat_overrides(enemy, stat_overrides.get(type, {}))
+			var overrides: Dictionary = stat_overrides.get(type, {})
+			enemy.stats = Difficulty.make_overridden_stats(enemy.stats, overrides)
+			enemy.aim_fire_rate_scale = 1.0 if Difficulty.fixes_aim_fire_rate(overrides) else aim_fire_rate_scale
 			_add_enemy(enemy, cell)
 		else:
 			var placeholder: PlaceholderEnemy = (

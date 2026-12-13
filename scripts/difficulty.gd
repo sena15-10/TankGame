@@ -5,7 +5,7 @@ extends Resource
 ## ・面ごとの敵の種類と数: ステージファイルの enemies の easy・normal・hard（StageLoader が読む）
 ## ・ねらい撃ち率: data/enemy_色.tres の値は「ふつう」の値で、それに難易度の倍率を掛ける（EnemyAim が使う）
 ## ・むずかしいの強化: むずかしいだけ、色ごとに速さや回避率などの数値を少し上げる（hard_stat_overrides。
-##   World が敵を置くときに apply_stat_overrides で上書きする）
+##   World が敵を置くときに make_overridden_stats で作った写しを使う）
 ## 倍率と上書きする数値は、遊びながら調整できるよう data/difficulty.tres に置く。難易度の名前（ファイルに書く名前と、
 ## 画面に出す名前）は、使う所ごとに書くとずれてしまうので、ここにまとめる。
 
@@ -73,20 +73,24 @@ func get_stat_overrides(level: Level) -> Dictionary[String, Dictionary]:
 	return none
 
 
-## enemy の性能を overrides（{ 項目名: 値 }）で上書きする。敵をツリーに入れる前に呼ぶ。
+## stats を overrides（{ 項目名: 値 }）で上書きした写し。overrides が空なら stats をそのまま返す。
 ## 性能データ（.tres）はほかの敵と同じものを使っているので、写しを作ってから上書きする
 ## （元を書きかえると、同じ色のほかの敵や、ほかの難易度で遊ぶときまで変わってしまうため）。
-## ねらい撃ち率を書いたときは、その値をそのまま使うように、倍率を 1 にする。
-static func apply_stat_overrides(enemy: Enemy, overrides: Dictionary) -> void:
+## ここでは敵のクラス（Enemy）を使わない（World → Difficulty → Enemy → … と読み込みが輪になり、
+## 読み込む順によっては Godot がクラスを見つけられなくなるため）。
+static func make_overridden_stats(stats: TankStats, overrides: Dictionary) -> TankStats:
 	if overrides.is_empty():
-		return
-	var stats: TankStats = enemy.stats.duplicate() as TankStats
+		return stats
+	var copy: TankStats = stats.duplicate() as TankStats
 	for key: Variant in overrides:
 		var property: String = str(key)
-		if not property in stats:
+		if not property in copy:
 			push_error("難易度の上書きに、性能データに無い項目があります: %s" % property)
 			continue
-		stats.set(property, overrides[key])
-	if overrides.has(AIM_FIRE_RATE_KEY):
-		enemy.aim_fire_rate_scale = 1.0
-	enemy.stats = stats
+		copy.set(property, overrides[key])
+	return copy
+
+
+## overrides にねらい撃ち率が書いてあるか（書いてあれば、その値をそのまま使い、倍率は掛けない）。
+static func fixes_aim_fire_rate(overrides: Dictionary) -> bool:
+	return overrides.has(AIM_FIRE_RATE_KEY)

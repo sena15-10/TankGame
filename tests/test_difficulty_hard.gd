@@ -238,8 +238,8 @@ func _start_lead_check() -> void:
 		dummy.position = origins[index] + LEAD_TARGET_OFFSET
 		holder.add_child(dummy)
 		var red: EnemyBerserker = World.ENEMY_SCENES["red"].instantiate() as EnemyBerserker
-		Difficulty.apply_stat_overrides(red, DIFFICULTY_DATA.get_stat_overrides(levels[index]).get("red", {}))
-		var stats: TankStats = red.stats.duplicate() as TankStats
+		var overrides: Dictionary = DIFFICULTY_DATA.get_stat_overrides(levels[index]).get("red", {})
+		var stats: TankStats = Difficulty.make_overridden_stats(red.stats, overrides).duplicate() as TankStats
 		stats.move_speed = 0.0
 		stats.aim_fire_rate = 1.0
 		red.stats = stats
