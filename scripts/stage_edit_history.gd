@@ -54,6 +54,7 @@ static func copy(data: StageData) -> StageData:
 	var result: StageData = StageData.new()
 	result.stage_number = data.stage_number
 	result.terrain_name = data.terrain_name
+	result.floor_area = data.floor_area
 	result.wall_cells = data.wall_cells.duplicate()
 	result.breakable_cells = data.breakable_cells.duplicate()
 	result.hole_cells = data.hole_cells.duplicate()

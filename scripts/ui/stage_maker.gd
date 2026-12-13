@@ -2,6 +2,7 @@ class_name StageMaker
 extends Control
 ## ステージメイクの編集画面（仕様書 8-2）。マス目に部品を置いて、ステージを作る。
 ## 今できること: 木の壁・赤い壁・穴・スタート位置（1P〜4P）・敵（色を選ぶ）を置く・消す（まわりの壁は変えられない）。
+## 左の欄の「床」のタブで、床を本編の5種類（木の板・畳・テーブルクロス・濃い木の机・コンクリート）から選べる。
 ## 左クリックで置く、右クリックで消す、押したまま動かすと続けて置く（消す）。数字キー 1〜7 でも部品を選べる。
 ## 敵の色は、「敵」のボタン（E キー）で開く一覧から選ぶ（scripts/ui/stage_maker_enemy_menu.gd）。
 ## Tab キーでは、画面の真ん中に 12 色を大きく並べた一覧が開く（scripts/ui/stage_maker_palette.gd）。
@@ -121,6 +122,8 @@ func _ready() -> void:
 	_file_menu.failed.connect(_hint.show_problem)
 	_test_play_button.pressed.connect(start_test_play)
 	_save_button.pressed.connect(save_stage)
+	_side.add_floor_page()
+	_side.floor_selected.connect(select_floor)
 	_undo_button.pressed.connect(undo)
 	_redo_button.pressed.connect(redo)
 	_test_play.finished.connect(_on_test_play_finished)
@@ -242,6 +245,23 @@ func select_part(part: StageEdit.Part) -> void:
 	selected_enemy = StageEdit.NO_ENEMY
 	_enemy_menu.close()
 	_update_buttons()
+
+
+## 床を area（FloorPainter.FLOOR_TEXTURES の番号）にする。Ctrl+Z で戻せるよう、1回の操作として記録する。
+func select_floor(area: int) -> void:
+	if area == floor_area():
+		_side.show_floor(area)
+		return
+	_history.record(StageEditHistory.copy(data))
+	data.floor_area = area
+	_changed = true
+	_refresh()
+	_hint.show_note("床を「%s」にしました" % FloorPainter.FLOOR_NAMES[area])
+
+
+## いまの床（FloorPainter.FLOOR_TEXTURES の番号）。選んでいないステージは、はじめの床（木の板）。
+func floor_area() -> int:
+	return maxi(data.floor_area, 0)
 
 
 ## 敵の種類（"gray" など）を選ぶ。まだ使えない色なら選ばずに、使えるようになる面を下の行に出す。
@@ -558,6 +578,8 @@ func _screen_to_cell(screen_position: Vector2) -> Vector2i:
 func _refresh() -> void:
 	_stage.build(data)
 	_overlay.show_data(data)
+	# 戻す・読み込むで床が変わることがあるので、床のボタンの見た目も合わせる。
+	_side.show_floor(floor_area())
 	_update_count()
 	_update_blocked()
 

@@ -47,8 +47,10 @@ func build(data: StageData) -> void:
 	_hole_cells = data.hole_cells.duplicate()
 	_breakable_cells = data.breakable_cells.duplicate()
 	# 面の番号を種にして、同じ面ならいつも同じ床の模様にする。
-	_floor = FloorPainter.new(data.stage_number)
-	_dark_walls = WallDarkStyle.applies_to(data.stage_number)
+	_floor = FloorPainter.new(data.stage_number, data.floor_area)
+	# ステージメイクで床を選んだときは、その床を使う面と同じ壁にする（41〜50面の床なら黒い壁）。
+	_dark_walls = WallDarkStyle.applies_to(data.stage_number) if data.floor_area < 0 \
+			else data.floor_area >= WallDarkStyle.FIRST_AREA
 	_update_solid_cells()
 	_rebuild_body($Walls as StaticBody2D, Constants.LAYER_WALL, _wall_cells)
 	# 弾のマスクには穴のレイヤーを入れていないので、弾は穴の上を通り抜ける。

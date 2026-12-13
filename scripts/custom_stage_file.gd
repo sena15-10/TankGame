@@ -7,6 +7,7 @@ extends RefCounted
 ##   ...
 ##   start 2 2 12                 ← 2P〜4P のスタート位置（start 番号 x y）。置いていない番号は書かない
 ##   enemy gray 20 7              ← 敵（enemy 色 x y）
+##   floor tatami                 ← 床（floor 名前）。木の板の床のときは書かない（前に保存したファイルと同じ形のままにするため）
 ## 空の行は読みとばす。読めないところがあったら、何行目が・なぜ読めないかを error に入れて、data は null にする
 ## （友達からもらったファイルが壊れていても、ゲームが止まらないように。push_error は使わない）。
 
@@ -22,6 +23,9 @@ const BOM: String = "\uFEFF"
 const NAME_PREFIX: String = "name="
 const START_WORD: String = "start"
 const ENEMY_WORD: String = "enemy"
+const FLOOR_WORD: String = "floor"
+## floor は「floor 名前」で、2 つに区切られる。
+const FLOOR_LINE_PARTS: int = 2
 ## 名前の長さの上限（文字）。一覧の1行に収まる長さ。
 const MAX_NAME_LENGTH: int = 20
 ## 2P〜4P の番号（1P は地図の P で書く）。
@@ -45,6 +49,9 @@ static func to_text(data: StageData, stage_name: String) -> String:
 	for index: int in data.enemy_cells.size():
 		var cell: Vector2i = data.enemy_cells[index]
 		lines.append("%s %s %d %d" % [ENEMY_WORD, data.enemy_types[index], cell.x, cell.y])
+	# 木の板（はじめの床）は書かない。書かなければ、床を選べる前のゲームでも、このファイルを読める。
+	if data.floor_area > 0 and data.floor_area < FloorPainter.FLOOR_KEYS.size():
+		lines.append("%s %s" % [FLOOR_WORD, FloorPainter.FLOOR_KEYS[data.floor_area]])
 	return "\n".join(lines) + "\n"
 
 
@@ -120,6 +127,13 @@ static func _read_items(lines: PackedStringArray, first: int, data: StageData) -
 			continue
 		var parts: PackedStringArray = line.split(" ", false)
 		var line_number: int = index + 1
+		if parts.size() == FLOOR_LINE_PARTS and parts[0] == FLOOR_WORD:
+			var floor_area: int = FloorPainter.FLOOR_KEYS.find(parts[1])
+			if floor_area < 0:
+				return "%d 行目: 床「%s」はありません（%s のどれかにしてください）" % [
+						line_number, parts[1], "・".join(FloorPainter.FLOOR_KEYS)]
+			data.floor_area = floor_area
+			continue
 		if parts.size() != LINE_PARTS or not parts[2].is_valid_int() or not parts[3].is_valid_int():
 			return "%d 行目が読めません（「%s 番号 x y」か「%s 色 x y」にしてください）" % [
 					line_number, START_WORD, ENEMY_WORD]
