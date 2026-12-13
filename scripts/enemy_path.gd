@@ -172,6 +172,7 @@ func _axis_direction(offset: Vector2) -> Vector2:
 
 
 ## 道探しのときに通らないことにするマス: ほかの戦車（自機は除く）のマスと、地雷のまわり。
+## 地雷をよけない色（stats.avoid_mines が false。ピンク）は、地雷のまわりを数えない。
 func _get_blocked_cells() -> Array[Vector2i]:
 	var blocked: Array[Vector2i] = []
 	for node: Node in get_tree().get_nodes_in_group(Tank.GROUP):
@@ -179,6 +180,8 @@ func _get_blocked_cells() -> Array[Vector2i]:
 		if tank == null or tank == self or tank == target or tank.is_queued_for_deletion():
 			continue
 		blocked.append(NavGrid.position_to_cell(tank.global_position))
+	if not stats.avoid_mines:
+		return blocked
 	var tile: float = float(Constants.TILE_SIZE)
 	var reach: int = ceili(MINE_DANGER_DISTANCE / tile)
 	for node: Node in get_tree().get_nodes_in_group(Mine.GROUP):

@@ -10,7 +10,8 @@ extends EnemyBerserker
 ## ・まっすぐの線と跳ね返る線の両方で当たるときは、跳ね返る線を選ぶ（まっすぐの線しかないときは、まっすぐ撃つ）
 ## ・まっすぐ撃つときだけ、自機が動く先を少し予測する（stats.aim_lead_ratio。計算は灰＋茶と同じ）
 ## ・砲台の上に白い輪を描く（仕様書 6-3 の見分けの印。2P の桃色の自機と見分けるため）
-## 地雷と爆風をよけない弱点は、まだ入れていない（次の作業で入れる）。
+## 弱点は地雷（stats.avoid_mines が false）。地雷と爆風をよけず、道を探すときも地雷のまわりを通る。
+## 地雷に当たって止まる弾（地雷を撃つ弾）には、回避のくじを引かない（BulletDodge.stops_at_mines）。
 
 ## 予測で見る時間の上限（秒）。遠くの自機を狙うときに、先を読みすぎないようにする（灰＋茶・黒と同じ値）。
 const LEAD_MAX_SECONDS: float = 2.0
@@ -31,6 +32,7 @@ var _is_leading: bool = false
 
 func _ready() -> void:
 	super()
+	_dodge.stops_at_mines = not stats.avoid_mines
 	_add_ring()
 
 

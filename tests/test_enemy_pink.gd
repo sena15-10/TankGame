@@ -9,6 +9,9 @@ extends Node2D
 ## ・距離: 画面のピンク（弾が当たっても壊れない）が、的から 7 マスくらいを保ち、4 マスより近くにはほとんどいない
 ## ・くじ: 次の動きを決めるくじを何度も引くと、前進が約 20%、後退が約 25% 出る（前進と後退は同時に出ない）
 ## ・予測: 画面の外で、動く的をまっすぐ撃つとき、的のいまの場所より少し先（1割）を狙う
+## ・地雷（弱点）: 道を探すとき、地雷のまわりを通らないマスにしない（地雷をよける設定にすると、するのに）。
+##   画面の外で、自分のすぐ前の地雷を撃つ弾には回避のくじを引かず（地雷がなければ「当たる弾」とみなすのに）、
+##   爆風でやられる
 ## 上の帯には OK・NG だけを出す。くわしい数字は、調べ終わったときに「出力」に1行で出す。
 ## 調べ終わったら、同じ地形で、ピンク2台と本物の自機で遊べるようにする（ピンクが出る 45 面は、まだ無いため）。
 
@@ -40,6 +43,7 @@ const ENEMY_SCENE: PackedScene = preload("res://scenes/enemy_pink.tscn")
 const ENEMY_STATS: TankStats = preload("res://data/enemy_pink_stats.tres")
 const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
 const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
+const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const MOVE_CELL: Vector2i = Vector2i(23, 2)
 const PLAY_CELLS: Array[Vector2i] = [Vector2i(23, 2), Vector2i(2, 15)]
 const CHECK_SECONDS: float = 16.0
@@ -85,6 +89,16 @@ const NEAR_MARGIN_TILES: float = 0.5
 const NEAR_MAX_RATIO: float = 0.1
 const AVERAGE_MIN_TILES: float = 4.5
 const AVERAGE_MAX_TILES: float = 9.5
+## 地雷: 画面の外で、ピンクの左 MINE_OFFSET に自機の地雷を置き、さらに左 MINE_BULLET_OFFSET から右へ弾を撃つ
+## （弾はピンクへ向かうが、先に地雷に当たる。地雷はピンクのすぐそばなので、爆風が届く）。
+## 弾は、ほかの確認が落ち着いた MINE_SHOT_SECONDS 秒に撃ち、MINE_WAIT_SECONDS 秒のうちにやられるかを見る。
+const MINE_ORIGIN: Vector2 = Vector2(8000.0, 3000.0)
+const MINE_OFFSET: Vector2 = Vector2(-40.0, 0.0)
+const MINE_BULLET_OFFSET: Vector2 = Vector2(-240.0, 0.0)
+const MINE_SHOT_SECONDS: float = 1.0
+const MINE_WAIT_SECONDS: float = 3.0
+## 道さがしの確認で、地雷を置くマス（画面の地形の床）。
+const PATH_MINE_CELL: Vector2i = Vector2i(5, 13)
 ## くじ: 引く回数と、率の許す幅。
 const LOTTERY_DRAWS: int = 2000
 const LOTTERY_TOLERANCE: float = 0.04
@@ -94,7 +108,7 @@ const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
 const FONT_SIZE: int = 13
-const CHECK_NAMES: Array[String] = ["性能", "跳ね返り", "まっすぐ", "距離", "くじ", "予測"]
+const CHECK_NAMES: Array[String] = ["性能", "跳ね返り", "まっすぐ", "距離", "くじ", "予測", "地雷"]
 const CHECK_BBCODE: Array[String] = [
 	"[color=yellow]確認中[/color]", "[color=lime]OK[/color]", "[color=red]NG[/color]",
 ]
@@ -119,6 +133,14 @@ class Dummy:
 
 	func take_hit() -> void:
 		hits += 1
+
+
+## 巡回で動かないピンク（弾のよけ方だけを見るため。よけるときは動く）。
+class StillPink:
+	extends EnemyRicochet
+
+	func _patrol_step(_delta: float) -> void:
+		pass
 
 
 ## 弾が当たっても壊れないピンク（画面で動かして、最後まで調べられるように）。
@@ -159,6 +181,15 @@ var _lead_turn_time: float = 0.0
 var _lead_shots: int = 0
 var _lead_ok_shots: int = 0
 var _lead_angle_total: float = 0.0
+## 地雷の確認: ピンク・撃った弾、弾が出た直後の「当たる弾か」（地雷を見る・見ない）、くじを引いたか、やられたか。
+var _mine_probe: EnemyRicochet = null
+var _mine_bullet: Bullet = null
+var _mine_threat_seen: bool = false
+var _mine_threat_ignoring_mine: bool = false
+var _mine_checked: bool = false
+var _mine_rolled: bool = false
+var _mine_destroyed: bool = false
+var _mine_gone: bool = false
 
 
 func _ready() -> void:
@@ -202,6 +233,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_time += delta
 	_move_lead_target()
+	_update_mine_probe()
 	_max_speed = maxf(_max_speed, _mover.velocity.length())
 	if _time >= MOVE_SETTLE_SECONDS:
 		var tiles: float = _mover.global_position.distance_to(_dummy.global_position) / float(Constants.TILE_SIZE)
@@ -252,6 +284,59 @@ func _start_probes() -> void:
 	_lead_probe = _add_shooter(_lead_holder, stats, LEAD_ORIGIN)
 	_lead_target = _lead_probe.target as Dummy
 	_lead_target.move_velocity = Vector2(0.0, PLAYER_STATS.move_speed)
+	var mine_holder: Node2D = _add_holder(func(_node: Node) -> void: pass)
+	_mine_probe = _make_enemy(StillPink, ENEMY_STATS)
+	_mine_probe.position = MINE_ORIGIN
+	var placer: Dummy = _make_dummy(PLAYER_STATS)
+	placer.position = MINE_ORIGIN + MINE_BULLET_OFFSET * 2.0
+	mine_holder.add_child(placer)
+	_mine_probe.target = placer
+	mine_holder.add_child(_mine_probe)
+	var mine: Mine = Tank.MINE_SCENE.instantiate() as Mine
+	mine.position = MINE_ORIGIN + MINE_OFFSET
+	mine.setup(placer)
+	mine_holder.add_child(mine)
+
+
+## 地雷の確認: MINE_SHOT_SECONDS 秒に、地雷へ向けて（その先にピンクがいる）弾を撃つ。
+## 撃ったあとは、出た直後の「当たる弾か」を調べ、くじを引いたか・やられたかを見続ける。
+func _update_mine_probe() -> void:
+	if _mine_bullet == null:
+		if _time >= MINE_SHOT_SECONDS:
+			_mine_bullet = BULLET_SCENE.instantiate() as Bullet
+			_mine_bullet.setup(MINE_ORIGIN + MINE_BULLET_OFFSET, Vector2.RIGHT)
+			_mine_probe.get_parent().add_child(_mine_bullet)
+		return
+	if not is_instance_valid(_mine_probe) or _mine_probe.is_queued_for_deletion():
+		# やられた最初のフレームで決める（あとのフレームで決め直すと、待つ時間を過ぎたときに false に戻るため）。
+		if not _mine_gone:
+			_mine_gone = true
+			_mine_destroyed = _time <= MINE_SHOT_SECONDS + MINE_WAIT_SECONDS
+		return
+	var dodge: BulletDodge = _mine_probe.get("_dodge") as BulletDodge
+	if is_instance_valid(_mine_bullet) and not _mine_checked:
+		_mine_checked = true
+		_mine_threat_seen = dodge._is_threat(_mine_probe, _mine_bullet, BulletDodge.HIT_MARGIN)
+		_mine_threat_ignoring_mine = BulletDodge.new()._is_threat(_mine_probe, _mine_bullet, BulletDodge.HIT_MARGIN)
+	if is_instance_valid(_mine_bullet) and dodge._rolled.has(_mine_bullet.get_instance_id()):
+		_mine_rolled = true
+
+
+## 道さがしの確認: 画面の地形に地雷を置き、ピンクが通らないマスに数えるか（地雷をよける設定とくらべる）。
+func _count_mine_blocked() -> Vector2i:
+	var mine: Mine = Tank.MINE_SCENE.instantiate() as Mine
+	mine.position = StageData.cell_to_position(PATH_MINE_CELL)
+	mine.setup(_dummy)
+	_world.add_child(mine)
+	var blocked: int = _mover._get_blocked_cells().count(PATH_MINE_CELL)
+	var real_stats: TankStats = _mover.stats
+	var careful: TankStats = ENEMY_STATS.duplicate() as TankStats
+	careful.avoid_mines = true
+	_mover.stats = careful
+	var careful_blocked: int = _mover._get_blocked_cells().count(PATH_MINE_CELL)
+	_mover.stats = real_stats
+	mine.queue_free()
+	return Vector2i(blocked, careful_blocked)
 
 
 ## 予測を測る的を、上下に往復させる。遠くへ行った弾は消す（壁が無いので、消さないと弾が残り続ける）。
@@ -412,6 +497,14 @@ func _finish_checks() -> void:
 			and float(_lead_ok_shots) >= float(_lead_shots) * LEAD_MIN_RATIO,
 			"合っている弾 %d/%d・的のいまの場所より平均 %.1f 度先" % [_lead_ok_shots, _lead_shots,
 			_lead_angle_total / float(maxi(_lead_shots, 1))])
+	var path_blocked: Vector2i = _count_mine_blocked()
+	_set_check(6, not s.avoid_mines and path_blocked.x == 0 and path_blocked.y > 0
+			and _mine_checked and not _mine_threat_seen and _mine_threat_ignoring_mine
+			and not _mine_rolled and _mine_destroyed,
+			"道さがしで地雷のマスを通らない数 %d（よける設定なら %d）・地雷を撃つ弾を当たる弾と%s（地雷を見なければ%s）・くじ%s・爆風で%s" % [
+			path_blocked.x, path_blocked.y, "みた" if _mine_threat_seen else "みない",
+			"みる" if _mine_threat_ignoring_mine else "みない", "を引いた" if _mine_rolled else "は引かない",
+			"やられた" if _mine_destroyed else "残った"])
 	var parts: PackedStringArray = PackedStringArray()
 	for index: int in CHECK_NAMES.size():
 		parts.append("%s %s（%s）" % [CHECK_NAMES[index], CHECK_PLAIN[_checks[index]], _notes[index]])

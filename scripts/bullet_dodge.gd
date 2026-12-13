@@ -36,6 +36,9 @@ var _direction: Vector2 = Vector2.ZERO
 ## 壁などにぶつかって、よけるのをあきらめたか。あきらめても、弾が通り過ぎるまでは覚えておく。
 var _gave_up: bool = false
 var _room_query: PhysicsShapeQueryParameters2D = null
+## 弾と自分の間に地雷があれば、その弾は地雷に当たって止まるので「当たる弾」とみなさないか
+## （地雷をよけない色。ピンクは、地雷を撃つ弾には回避のくじを引かない）。ふつうは false（壁だけを見る）。
+var stops_at_mines: bool = false
 
 
 ## よけ終わった弾が通り過ぎるまでの間、弾の通り道へ入らないように direction（長さ1以下）を直して返す。
@@ -147,9 +150,9 @@ func _is_threat_at(tank: Tank, point: Vector2, bullet: Bullet, margin: float) ->
 		return false
 	if absf(offset.dot(bullet.direction.orthogonal())) > TANK_RADIUS + Bullet.RADIUS + margin:
 		return false
+	var mask: int = Constants.LAYER_WALL | (Constants.LAYER_MINE if stops_at_mines else 0)
 	var query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
-			bullet.global_position, bullet.global_position + bullet.direction * along,
-			Constants.LAYER_WALL)
+			bullet.global_position, bullet.global_position + bullet.direction * along, mask)
 	return tank.get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 
 
