@@ -2,7 +2,7 @@ extends Control
 ## ステージメイクで、使える敵の色と台数の上限が、本編の進み具合で増えることの確認用（手順 5）。
 ## 次のことを自動で調べて OK / NG を出す:
 ## ・初登場: 色ごとの初めて出てくる面を、ステージファイルの「ふつう」の配置から数えると、下の FIRST_STAGES と同じ
-## ・進み具合: 記録なしなら灰・茶だけ。6 面まで着いたら灰・茶・青。31 面まで着いたら 12 色ぜんぶ
+## ・進み具合: 記録なしなら灰・茶だけ。6 面まで着いたら灰・茶・青。51 面まで着いたら 14 色ぜんぶ
 ## ・上限: 最後の面をクリアしていなければ 8 台、クリアしていれば 12 台（色も全部）
 ## ・セーブ: 「最後の面をクリアした」印を書いて読み直せる。印のない古いセーブ・true でない値は、クリアしていない
 ## ・見た目: 使えない色のボタンには鍵の印が出て、絵は白黒になる。使える色には鍵が出ない
@@ -23,13 +23,14 @@ const TEST_FOLDER: String = "user://test_stage_maker_unlock"
 const FIRST_STAGES: Dictionary[String, int] = {
 	"gray": 1, "brown": 2, "blue": 5, "yellow": 7, "lime": 9, "purple": 11,
 	"red": 15, "black": 20, "white": 20, "orange": 24, "cyan": 27, "graybrown": 30,
+	"pink": 45, "gold": 50,
 }
 ## 6 面まで着いた（1〜5 面をクリアした）ことにする記録と、そのとき使える色。
 const REACHED_STAGE: int = 6
 const REACHED_COLORS: Array[String] = ["gray", "brown", "blue"]
 const START_COLORS: Array[String] = ["gray", "brown"]
-## 全部の色が使える、着いた面（いちばん遅い初登場の 30 面をクリアした）。
-const ALL_COLORS_STAGE: int = 31
+## 全部の色が使える、着いた面（いちばん遅い初登場の 50 面をクリアした）。
+const ALL_COLORS_STAGE: int = 51
 const LOCKED_TYPE: String = "yellow"
 const LOCKED_CELL: Vector2i = Vector2i(20, 8)
 const OTHER_LOCKED_TYPE: String = "black"
@@ -111,7 +112,7 @@ func _check_progress() -> bool:
 	# 初登場の面に着いただけ（まだクリアしていない）では使えない。
 	var just_reached: bool = not StageMakerUnlocks.new(FIRST_STAGES["blue"], false).is_unlocked("blue")
 	var locked: Dictionary[String, int] = StageMakerUnlocks.new(REACHED_STAGE, false).locked_colors()
-	_notes[1] = "記録なし %s、6 面まで %s、31 面まで %d 色、5 面に着いただけで青 %s、6 面までのとき黄は %d 面で解放" % [
+	_notes[1] = "記録なし %s、6 面まで %s、51 面まで %d 色、5 面に着いただけで青 %s、6 面までのとき黄は %d 面で解放" % [
 			",".join(none), ",".join(reached), all_colors.size(), "使えない" if just_reached else "使える",
 			locked.get(LOCKED_TYPE, 0)]
 	return (none == START_COLORS and reached == REACHED_COLORS and all_colors.size() == FIRST_STAGES.size()

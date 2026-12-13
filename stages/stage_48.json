@@ -1,0 +1,46 @@
+{
+ "stage": 48,
+ "terrain": "T4_b",
+ "player_starts": [
+  [
+   5,
+   7
+  ],
+  [
+   2,
+   5
+  ],
+  [
+   2,
+   11
+  ],
+  [
+   2,
+   2
+  ]
+ ],
+ "enemies": {
+  "normal": [
+   {
+    "type": "graybrown",
+    "x": 23,
+    "y": 5
+   },
+   {
+    "type": "graybrown",
+    "x": 23,
+    "y": 14
+   },
+   {
+    "type": "pink",
+    "x": 23,
+    "y": 8
+   },
+   {
+    "type": "pink",
+    "x": 23,
+    "y": 11
+   }
+  ]
+ }
+}
