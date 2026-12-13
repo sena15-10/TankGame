@@ -26,3 +26,4 @@ near_limit_tiles = 4.0
 move_decision_min = 2.0
 move_decision_max = 4.0
 move_diagonally = true
+max_mines = 1

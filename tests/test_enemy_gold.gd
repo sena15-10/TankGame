@@ -3,7 +3,8 @@ extends Node2D
 ## 始まると、まず 12 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
 ## ・性能: データが仕様書 6-1・7章の値（自機と同じ速さ・同時2発・弾 7.5 マス/秒で1回跳ね返る・撃つ間隔 1.0 秒・
 ##   ねらい撃ち率 60%・回避率 自機の弾 65%・敵の弾 90%・砲台 200 度/秒でいつも自機へ向ける・先読みなし・
-##   6 マスまで近づく・4 マスより近いと下がる・地雷なし）。車体に黒いふちどりがあり、
+##   6 マスまで近づく・4 マスより近いと下がる・地雷1個で歩きながらは置かない）。画面の金は地雷を置かない。
+##   車体に黒いふちどりがあり、
 ##   車体の色は 3P の自機・黄の敵の色とちがう。味方は撃たない設定
 ## ・跳ね返り: 画面の外で、まっすぐの線と、上の壁で跳ね返る線の両方があるとき、跳ね返る線で撃って的に当てる
 ## ・正面: 画面の外で、壁がなく、まっすぐの線しかないときは、1発も撃たない。砲台は的のほうへ向けている
@@ -11,6 +12,11 @@ extends Node2D
 ##   4 マスより遠くまで離れる。選ぶ向きは台によってちがい、斜めを選ぶ台もある
 ## ・距離: 画面の金（弾が当たっても壊れない）が、的から 6 マスくらいまで近づき、4 マスより近くにはほとんどいない
 ## ・くじ: 次の動きを決めるくじを何度も引くと、後退が約 25% 出る
+## ・地雷撃ち: 画面の外で、動かない金が、的のそばにある自機の地雷を撃って爆発させ、爆風で的に当てる
+## ・壁こわし: 画面の外で、金に「次のマスが赤い壁」と伝えると、その場に地雷を置いて下がり、爆風の外から
+##   撃って爆発させる（金はやられない）
+## ・地雷よけ: 画面の外で、敵の地雷のすぐそばに置いた金が、爆風の円から出て、爆発でやられない。
+##   道を探すときは、地雷から 3 マス離れたマスも通らない（白と同じ広さ）
 ## 上の帯には OK・NG だけを出す。くわしい数字は、調べ終わったときに「出力」に1行で出す。
 ## 調べ終わったら、同じ地形で、金2台と本物の自機で遊べるようにする（金が出る 50 面は、まだ無いため）。
 
@@ -95,7 +101,26 @@ const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
 const FONT_SIZE: int = 13
-const CHECK_NAMES: Array[String] = ["性能", "跳ね返り", "正面", "引き撃ち", "距離", "くじ"]
+## 地雷撃ち: 金の右 ATTACK_MINE_OFFSET に地雷、その下 ATTACK_TARGET_OFFSET に的（爆風の中・地雷が反応する距離の外）。
+const ATTACK_ORIGIN: Vector2 = Vector2(2000.0, 6000.0)
+const ATTACK_MINE_OFFSET: Vector2 = Vector2(220.0, 0.0)
+const ATTACK_TARGET_OFFSET: Vector2 = Vector2(0.0, 40.0)
+## 壁こわし: BREACH_START_SECONDS 秒に「右が赤い壁」と伝える。的は遠く（近づかない・狙えない所）に置く。
+const BREACH_ORIGIN: Vector2 = Vector2(6000.0, 6000.0)
+const BREACH_TARGET_OFFSET: Vector2 = Vector2(0.0, 1000.0)
+const BREACH_START_SECONDS: float = 0.5
+## 地雷よけ: 金の左 AVOID_MINE_OFFSET に金自身の地雷を置く。AVOID_SETTLE_SECONDS 秒（爆風の外へ出るのに
+## かかる時間より長い）たってから、地雷が残っている間に、爆風の円（Mine.BLAST_RADIUS）の中にいた時間を数え、
+## AVOID_MAX_RATIO 以下なら OK（白の確認と同じ基準）。爆風が届きそうな所（MINE_AVOID_DISTANCE）は、
+## 出たあとも巡回で境目を出入りするので数えない。地雷は 10 秒で爆発するので、そのときに無事かも見る。
+const AVOID_ORIGIN: Vector2 = Vector2(10000.0, 6000.0)
+const AVOID_MINE_OFFSET: Vector2 = Vector2(-40.0, 0.0)
+const AVOID_SETTLE_SECONDS: float = 1.0
+const AVOID_MAX_RATIO: float = 0.1
+## 道さがしの確認で、地雷を置くマス（画面の地形の床）と、通らないはずのマス（地雷から右へ 3 マス）。
+const PATH_MINE_CELL: Vector2i = Vector2i(5, 14)
+const PATH_FAR_CELL: Vector2i = Vector2i(8, 14)
+const CHECK_NAMES: Array[String] = ["性能", "跳ね返り", "正面", "引き撃ち", "距離", "くじ", "地雷撃ち", "壁こわし", "地雷よけ"]
 const CHECK_BBCODE: Array[String] = [
 	"[color=yellow]確認中[/color]", "[color=lime]OK[/color]", "[color=red]NG[/color]",
 ]
@@ -120,12 +145,14 @@ class Dummy:
 		hits += 1
 
 
-## 弾が当たっても壊れない金（画面で動かして、最後まで調べられるように）。
+## 弾が当たっても壊れない金（画面で動かして、最後まで調べられるように）。当たった回数は数える。
 class SafeGold:
 	extends EnemyTrickster
 
+	var hits: int = 0
+
 	func take_hit() -> void:
-		pass
+		hits += 1
 
 
 var _world: World = null
@@ -158,6 +185,22 @@ var _back_targets: Array[Dummy] = []
 var _back_first: Array[Vector2] = []
 var _back_min_dot: Array[float] = []
 var _back_max_tiles: Array[float] = []
+## 画面の金が地雷を置いたか。
+var _mover_placed_mine: bool = false
+var _attack_target: Dummy = null
+var _attack_mine: Mine = null
+var _breach_probe: SafeGold = null
+var _breach_started: bool = false
+## 壁こわし: 置いた地雷と、それが爆発したときの金との距離（px）。
+var _breach_mine: Mine = null
+var _breach_placed: bool = false
+var _breach_gone: bool = false
+var _breach_distance: float = 0.0
+var _avoid_probe: SafeGold = null
+var _avoid_mine: Mine = null
+## 地雷よけ: 数えた時間と、そのうち爆風の円の中にいた時間（秒）。
+var _avoid_time: float = 0.0
+var _avoid_in_zone_time: float = 0.0
 
 
 func _ready() -> void:
@@ -201,6 +244,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_time += delta
 	_update_back_probes()
+	_update_mine_probes()
 	if _time >= TRACK_SETTLE_SECONDS:
 		var turret: Node2D = _direct_probe.get("_turret") as Node2D
 		var wanted: float = (_direct_target.global_position - _direct_probe.global_position).angle()
@@ -263,6 +307,48 @@ func _start_probes() -> void:
 		_back_first.append(Vector2.ZERO)
 		_back_min_dot.append(INF)
 		_back_max_tiles.append(0.0)
+	_start_mine_probes()
+
+
+## 地雷撃ち・壁こわし・地雷よけの金を置く。
+func _start_mine_probes() -> void:
+	var still: TankStats = ENEMY_STATS.duplicate() as TankStats
+	still.move_speed = 0.0
+	var attack_holder: Node2D = _add_holder(func(_node: Node) -> void: pass)
+	var attack_probe: EnemyTrickster = _add_shooter(attack_holder, still, ATTACK_ORIGIN,
+			ATTACK_MINE_OFFSET + ATTACK_TARGET_OFFSET)
+	_attack_target = attack_probe.target as Dummy
+	_attack_mine = _place_mine(attack_holder, ATTACK_ORIGIN + ATTACK_MINE_OFFSET, _attack_target)
+	var breach_holder: Node2D = _add_holder(func(_node: Node) -> void: pass)
+	_breach_probe = _add_shooter(breach_holder, ENEMY_STATS, BREACH_ORIGIN, BREACH_TARGET_OFFSET) as SafeGold
+	var avoid_holder: Node2D = _add_holder(func(_node: Node) -> void: pass)
+	_avoid_probe = _add_shooter(avoid_holder, ENEMY_STATS, AVOID_ORIGIN, BREACH_TARGET_OFFSET) as SafeGold
+	_avoid_mine = _place_mine(avoid_holder, AVOID_ORIGIN + AVOID_MINE_OFFSET, _avoid_probe)
+
+
+## 地雷の確認を1フレームぶん進める。
+func _update_mine_probes() -> void:
+	for node: Node in get_tree().get_nodes_in_group(Mine.GROUP):
+		var mine: Mine = node as Mine
+		if mine == null:
+			continue
+		if mine.placer_id == _mover.get_instance_id():
+			_mover_placed_mine = true
+		elif mine.placer_id == _breach_probe.get_instance_id() and _breach_mine == null:
+			_breach_mine = mine
+			_breach_placed = true
+	if not _breach_started and _time >= BREACH_START_SECONDS:
+		_breach_started = true
+		_breach_probe._breach_wall_ahead(Vector2.RIGHT)
+	# 地雷があるうちは距離を測り続ける。爆発したら、その直前の距離が残る。
+	if _breach_placed and _is_alive(_breach_mine):
+		_breach_distance = _breach_probe.global_position.distance_to(_breach_mine.global_position)
+	elif _breach_placed:
+		_breach_gone = true
+	if _time >= AVOID_SETTLE_SECONDS and _is_alive(_avoid_mine):
+		_avoid_time += get_physics_process_delta_time()
+		if _avoid_probe.global_position.distance_to(_avoid_mine.global_position) < Mine.BLAST_RADIUS:
+			_avoid_in_zone_time += get_physics_process_delta_time()
 
 
 ## 引き撃ちの確認: 下がっている間の向き（的から離れる向きか）と、いちばん離れた距離を記録する。
@@ -297,6 +383,28 @@ func _on_bank_child_entered(node: Node) -> void:
 func _on_direct_child_entered(node: Node) -> void:
 	if node is Bullet:
 		_direct_shots += 1
+
+
+## placer が置いたことにした地雷を mine_position に置く。
+func _place_mine(parent: Node, mine_position: Vector2, placer: Tank) -> Mine:
+	var mine: Mine = Tank.MINE_SCENE.instantiate() as Mine
+	mine.position = mine_position
+	mine.setup(placer)
+	parent.add_child(mine)
+	return mine
+
+
+## 爆発して消えた地雷（もう無いオブジェクト）も渡せるように、引数の型は Variant にしてある。
+func _is_alive(node: Variant) -> bool:
+	return is_instance_valid(node) and not (node as Node).is_queued_for_deletion()
+
+
+## 道さがしの確認: 画面の地形に金自身の地雷を置き、3 マス離れたマスを通らないマスに数えるか。
+func _is_far_cell_blocked() -> bool:
+	var mine: Mine = _place_mine(_world, StageData.cell_to_position(PATH_MINE_CELL), _mover)
+	var blocked: bool = _mover._get_blocked_cells().has(PATH_FAR_CELL)
+	mine.queue_free()
+	return blocked
 
 
 ## 撃った弾を数えるための入れ物（弾は、撃った戦車の親に足される）を作る。
@@ -374,14 +482,16 @@ func _finish_checks() -> void:
 			and is_equal_approx(s.dodge_rate, EXPECTED_DODGE_RATE)
 			and is_equal_approx(s.enemy_bullet_dodge_rate, EXPECTED_ENEMY_DODGE_RATE)
 			and is_equal_approx(s.turret_turn_speed_deg, EXPECTED_TURRET_DEG) and s.track_target_while_patrol
-			and is_zero_approx(s.aim_lead_ratio) and s.max_mines == 0
+			and is_zero_approx(s.aim_lead_ratio) and s.max_mines == 1 and is_zero_approx(s.mine_interval)
+			and not _mover_placed_mine
 			and is_equal_approx(s.approach_distance_tiles, EXPECTED_KEEP_TILES)
 			and is_equal_approx(s.near_limit_tiles, EXPECTED_NEAR_TILES)
 			and s.avoid_ally_fire and s.avoid_mines and outline_ok and color_ok and _max_speed <= s.move_speed + 0.5,
-			"自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒（撃った弾 %.2f・跳ね返り %d 回）・間隔 %.1f 秒・ねらい %.0f%%・回避 %.0f%%（敵の弾 %.0f%%）・砲台 %.0f 度/秒・黒いふちどり %s・3P と黄と色ちがい %s" % [
+			"自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒（撃った弾 %.2f・跳ね返り %d 回）・間隔 %.1f 秒・ねらい %.0f%%・回避 %.0f%%（敵の弾 %.0f%%）・砲台 %.0f 度/秒・黒いふちどり %s・3P と黄と色ちがい %s・画面の金が地雷を%s" % [
 			speed_ratio, s.max_bullets, s.bullet_speed / float(Constants.TILE_SIZE), _bullet_tiles, _bullet_bounces,
 			s.fire_interval, s.aim_fire_rate * 100.0, s.dodge_rate * 100.0, s.enemy_bullet_dodge_rate * 100.0,
-			s.turret_turn_speed_deg, "○" if outline_ok else "×", "○" if color_ok else "×"])
+			s.turret_turn_speed_deg, "○" if outline_ok else "×", "○" if color_ok else "×",
+			"置いた" if _mover_placed_mine else "置かない"])
 	_set_check(1, _bank_shots > 0 and _bank_direct_shots == 0 and _bank_target.hits > 0
 			and is_equal_approx(_bullet_tiles, EXPECTED_BULLET_TILES) and _bullet_bounces == EXPECTED_BOUNCES,
 			"撃った %d 発・まっすぐ向いた弾 %d 発・的に当たった %d 回" % [_bank_shots, _bank_direct_shots, _bank_target.hits])
@@ -398,6 +508,7 @@ func _finish_checks() -> void:
 	_set_check(5, absf(retreat - s.retreat_chance) <= LOTTERY_TOLERANCE
 			and is_equal_approx(s.retreat_chance, EXPECTED_RETREAT) and is_zero_approx(s.advance_chance),
 			"%d 回で後退 %.1f%%" % [LOTTERY_DRAWS, retreat * 100.0])
+	_finish_mine_checks()
 	var parts: PackedStringArray = PackedStringArray()
 	for index: int in CHECK_NAMES.size():
 		parts.append("%s %s（%s）" % [CHECK_NAMES[index], CHECK_PLAIN[_checks[index]], _notes[index]])
@@ -431,6 +542,25 @@ func _finish_back_check() -> void:
 	_set_check(3, all_away and min_tiles >= ENEMY_STATS.near_limit_tiles and kinds.size() >= 2 and diagonal > 0,
 			"%d 台とも離れる向きへ %s（向きと離れる向きの内積 最小 %.2f）・いちばん離れた距離の最小 %.1f マス・向き %d 種類・斜め %d 台" % [
 			BACK_COUNT, "下がった" if all_away else "下がらなかった", worst_dot, min_tiles, kinds.size(), diagonal])
+
+
+## 地雷撃ち・壁こわし・地雷よけの確認をまとめる。
+func _finish_mine_checks() -> void:
+	var attack_mine_gone: bool = not _is_alive(_attack_mine)
+	_set_check(6, attack_mine_gone and _attack_target.hits > 0,
+			"地雷が%s・的が爆風に%s" % ["爆発した" if attack_mine_gone else "残った",
+			"かかった" if _attack_target.hits > 0 else "かからない"])
+	_set_check(7, _breach_placed and _breach_gone and _breach_probe.hits == 0
+			and _breach_distance >= EnemyMineLayer.MINE_AVOID_DISTANCE - 1.0,
+			"地雷を%s・%s（そのときの距離 %.0f px）・金が%s" % ["置いた" if _breach_placed else "置かない",
+			"撃って爆発させた" if _breach_gone else "爆発しない", _breach_distance,
+			"やられた" if _breach_probe.hits > 0 else "無事"])
+	var far_blocked: bool = _is_far_cell_blocked()
+	_set_check(8, _avoid_time > 0.0 and _avoid_in_zone_time <= _avoid_time * AVOID_MAX_RATIO
+			and _avoid_probe.hits == 0 and far_blocked,
+			"爆風の円（%.0f px 以内）にいた時間 %.1f / %.1f 秒・爆発で金が%s・道さがしで 3 マス先を%s" % [
+			Mine.BLAST_RADIUS, _avoid_in_zone_time, _avoid_time,
+			"やられた" if _avoid_probe.hits > 0 else "無事", "通らない" if far_blocked else "通る"])
 
 
 func _set_check(index: int, ok: bool, note: String) -> void:

@@ -46,14 +46,17 @@ func _ready() -> void:
 
 
 ## Enemy の巡回に、「自分の地雷をよける」と「地雷を置く」を足す。
+## 歩きながら置かない色（stats.mine_interval が 0。金）も、壁を壊す地雷と、自機のそばの地雷は撃つ。
 func _patrol_step(delta: float) -> void:
 	if stats.move_speed > 0.0 and not _patrol_direction.is_zero_approx():
 		_steer_away_from_mines()
 	super(delta)
-	if _is_destroyed or stats.mine_interval <= 0.0:
+	if _is_destroyed or (stats.mine_interval <= 0.0 and stats.max_mines <= 0):
 		return
 	_try_detonate_breach_mine(delta)
 	_try_attack_with_mine(delta)
+	if stats.mine_interval <= 0.0:
+		return
 	var rate: float = 1.0
 	if is_instance_valid(target) and global_position.distance_to(target.global_position) \
 			<= NEAR_PLAYER_MINE_TILES * float(Constants.TILE_SIZE):

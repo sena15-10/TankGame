@@ -9,9 +9,13 @@ extends EnemyMineLayer
 ##   （金の正面に出ると撃たれにくい、という攻略のヒントのため）。先読みはしない
 ## ・砲台は、当たる線がない間も自機のほうへ向けておく（stats.track_target_while_patrol。青・黒と同じ）
 ## ・車体のまわりに黒いふちどりを描く（仕様書 6-3 の見分けの印。3P の金色の自機と見分けるため）
+## ・地雷は stats.max_mines（1）個までで、歩きながらは置かない（stats.mine_interval が 0）。
+##   黄（EnemyMineLayer）の使い方のうち、赤い壁を壊す（壁の手前で止まって置く）と、自機が爆風の届く所に
+##   いる地雷を撃って爆発させる、の2つだけをする
+## ・敵の地雷（自分のも、ほかの敵のも）の爆風が届きそうな所には入らず、入っていたら先に離れる
+##   （離れる向きの選び方は MineAvoid。黒・白と同じ）。撃つと自分か味方が爆発に巻きこまれる地雷が
+##   弾の通り道にある線も選ばない（白と同じ）
 ## 弱点は同士討ち（敵の弾をよける率 stats.enemy_bullet_dodge_rate が 90%）。
-## 地雷の使い方（赤い壁を壊す・自機のそばの地雷を撃つ）と、地雷をよける動きは、次の作業で足す
-## （それまでは stats.max_mines を 0 にして、地雷を使わない）。
 
 ## 下がる向きの候補（上下左右と斜め）。
 const BACK_DIRECTIONS: Array[Vector2] = [
@@ -33,6 +37,8 @@ const OUTLINE_COLOR: Color = Color(0.0, 0.0, 0.0, 1.0)
 var _is_backing: bool = false
 ## 下がっている向き。まだ選んでいなければ ZERO。
 var _back_direction: Vector2 = Vector2.ZERO
+## 地雷の爆風が届きそうな所から離れる向きを決める。
+var _mine_avoid: MineAvoid = MineAvoid.new()
 
 
 func _ready() -> void:
@@ -63,12 +69,82 @@ func _trace_ricochet_path(
 	var distance: float = super(space, angle_rad, muzzle_distance, max_bounces, use_bullet_size)
 	if distance >= 0.0 and _tracer.last_bounces == 0:
 		return -1.0
+	if distance < 0.0 or not use_bullet_size:
+		# 細い線で大まかに探す段階では、地雷は調べない（数が多いため。白と同じ）。
+		return distance
+	var path: PackedVector2Array = FireLineGuard.get_bullet_path(
+			self, _tracer, space, angle_rad, muzzle_distance, stats.max_bounces)
+	if FireLineGuard.is_risky_mine_near_path(self, target, path, MINE_AVOID_DISTANCE):
+		return -1.0
 	return distance
+
+
+## 赤い壁を壊して通るのは、地雷が残っているときだけ。金は歩きながら置かない（mine_interval が 0）が、
+## 壁を壊すときは壁の手前で止まって置くので、mine_interval は見ない（EnemyPath は mine_interval も見る）。
+func _can_breach_walls() -> bool:
+	return stats.max_mines > 0 and get_mines_available() > 0
+
+
+## 壁を壊す地雷や、自機のそばの地雷を撃とうとしている間は、砲台をそちらへ向けるので、自機へは向けない
+## （向けると、地雷と自機の間を行ったり来たりして、地雷を撃てないため）。
+func _track_target(delta: float) -> void:
+	if _is_turret_busy():
+		return
+	super(delta)
+
+
+## 敵の地雷の爆風が届きそうな所にいる間は、道をたどるのも巡回も下がるのもやめて、先に地雷から離れる
+## （白の EnemyGhost と同じ）。赤い壁を壊す地雷を置いたところは、黄と同じ動きで、爆風の外まで下がる。
+func _patrol_step(delta: float) -> void:
+	var mines: Array[Mine] = _get_avoid_mines()
+	if (stats.move_speed <= 0.0 or is_instance_valid(_breach_mine)
+			or not MineAvoid.is_in_zone(mines, global_position)):
+		_mine_avoid.stop()
+		super(delta)
+		return
+	# 後退のくじの時間は、離れている間も進める。
+	_update_move_decision(delta)
+	var target_position: Vector2 = global_position
+	if is_instance_valid(target):
+		target_position = target.global_position
+	var direction: Vector2 = _mine_avoid.update(self, mines, _patrol_direction, target_position,
+			stats.approach_distance_tiles * float(Constants.TILE_SIZE), delta)
+	# マスの中心から外れて動くので、あとで巡回に戻るときは、まず中心へ戻らせる。
+	_off_grid = true
+	if not direction.is_zero_approx():
+		_patrol_direction = direction
+	# 逃げ場が無いとき（向きが ZERO）は、動くと地雷へ近づくだけなので、その場で待つ。
+	move_tank(direction, delta)
+	_invalidate_path()
+
+
+## 道探しでは、敵の地雷のまわりを、ふつうより広く（白と同じ EnemyGhost.MINE_PATH_DISTANCE）通らないことにする。
+func _get_blocked_cells() -> Array[Vector2i]:
+	var blocked: Array[Vector2i] = super()
+	var reach: int = ceili(EnemyGhost.MINE_PATH_DISTANCE / float(Constants.TILE_SIZE))
+	for mine: Mine in _get_avoid_mines():
+		var mine_cell: Vector2i = NavGrid.position_to_cell(mine.global_position)
+		for dx: int in range(-reach, reach + 1):
+			for dy: int in range(-reach, reach + 1):
+				var cell: Vector2i = mine_cell + Vector2i(dx, dy)
+				var distance: float = StageData.cell_to_position(cell).distance_to(mine.global_position)
+				if distance <= EnemyGhost.MINE_PATH_DISTANCE and not blocked.has(cell):
+					blocked.append(cell)
+	return blocked
+
+
+## よける地雷（自機が置いたもの以外）。自機がもういないときは、すべての地雷をよける。
+func _get_avoid_mines() -> Array[Mine]:
+	var player_id: int = target.get_instance_id() if is_instance_valid(target) else 0
+	return MineAvoid.get_mines(self, player_id)
 
 
 ## 自機の近くまで来ている間の1フレームぶん。自機に寄られていれば下がる（動かしたら true）。
 ## 寄られていなければ、ふつうの巡回にまかせる（自機のほうへは進まない。EnemyPatrol）。
 func _hold_distance_step(delta: float) -> bool:
+	if is_instance_valid(_breach_mine):
+		# 赤い壁を壊す地雷を置いたところ。黄と同じ動きで、爆風の外まで下がる。
+		return false
 	var tiles: float = global_position.distance_to(target.global_position) / float(Constants.TILE_SIZE)
 	if tiles < stats.near_limit_tiles:
 		_is_backing = true
@@ -93,11 +169,13 @@ func _hold_distance_step(delta: float) -> bool:
 	return true
 
 
-## direction が、自機から離れる向きで、少し先まで空いているか。
+## direction が、自機から離れる向きで、少し先まで空いていて、その先が敵の地雷の爆風の届きそうな所でないか。
 func _is_back_direction_ok(direction: Vector2, away: Vector2) -> bool:
 	if direction.is_zero_approx() or direction.dot(away) <= NEAR_TOWARD_DOT:
 		return false
-	return not test_move(global_transform, direction * float(Constants.TILE_SIZE) * BACK_PROBE_TILES)
+	var step: Vector2 = direction * float(Constants.TILE_SIZE) * BACK_PROBE_TILES
+	return not test_move(global_transform, step) \
+			and not MineAvoid.is_in_zone(_get_avoid_mines(), global_position + step)
 
 
 ## 自機から離れる向き（斜めもふくむ）のうち、空いている向きをでたらめに1つ選ぶ。無ければ ZERO。
