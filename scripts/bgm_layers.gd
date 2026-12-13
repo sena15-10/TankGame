@@ -20,7 +20,7 @@ const LAST_ONE_DUCK_DB: float = -4.5
 ## 敵の色を、仕様書 6-1 の初登場の順に並べたもの。後ろほど新しい。
 const TYPE_ORDER: Array[String] = [
 	"gray", "brown", "blue", "yellow", "lime", "purple",
-	"red", "black", "white", "orange", "cyan", "graybrown",
+	"red", "black", "white", "orange", "cyan", "graybrown", "pink", "gold",
 ]
 ## ベース曲の3つの層。3つを足すと、ベース曲（stage_bgm.wav）と同じ音になる。
 const DRUMS: AudioStream = preload("res://assets/bgm/layers/bgm_layer_base_drums.wav")
@@ -29,6 +29,7 @@ const REST: AudioStream = preload("res://assets/bgm/layers/bgm_layer_base_rest.w
 const LAST_ONE: AudioStream = preload("res://assets/bgm/layers/bgm_layer_last_one_01.wav")
 ## 色ごとの層。灰・茶・青には色の層がない（ベース曲だけ。人が決めたこと）。
 ## 黄・橙・残り1台は、3つの候補から人が選んだもの（どれも 01）。
+## ピンク（重低音の暗い和音）と金（弦楽四重奏）は、人が聴いて決めたもの（依頼 B-11 のあとに作った）。
 const COLOR_STREAMS: Dictionary[String, AudioStream] = {
 	"yellow": preload("res://assets/bgm/layers/bgm_layer_yellow_01.wav"),
 	"lime": preload("res://assets/bgm/layers/bgm_layer_lime.wav"),
@@ -39,11 +40,13 @@ const COLOR_STREAMS: Dictionary[String, AudioStream] = {
 	"orange": preload("res://assets/bgm/layers/bgm_layer_orange_01.wav"),
 	"cyan": preload("res://assets/bgm/layers/bgm_layer_cyan.wav"),
 	"graybrown": preload("res://assets/bgm/layers/bgm_layer_graybrown.wav"),
+	"pink": preload("res://assets/bgm/layers/bgm_layer_pink.wav"),
+	"gold": preload("res://assets/bgm/layers/bgm_layer_gold.wav"),
 }
 ## 色の層が鳴っている間に、ベース曲の層を下げる量（dB）。元の色の曲が、ベース曲をこれだけ下げて作られているため。
 const COLOR_GAIN_DB: Dictionary[String, float] = {
 	"yellow": -1.9, "lime": -0.501, "purple": -2.8, "red": -1.306, "black": -1.307,
-	"white": -0.3, "orange": -1.8, "cyan": -3.481, "graybrown": -5.0,
+	"white": -0.3, "orange": -1.8, "cyan": -3.481, "graybrown": -5.0, "pink": -4.5, "gold": -5.0,
 }
 ## 層の名前。AudioStreamSynchronized の中の並び順でもある。
 const BASE_NAMES: Array[String] = ["drums", "bass", "rest"]
