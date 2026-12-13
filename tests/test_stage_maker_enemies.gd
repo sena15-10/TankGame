@@ -42,7 +42,8 @@ var _types: Array[String] = []
 func _ready() -> void:
 	# この確認の画面がクリックを受け取ってしまわないよう、マウスは下の編集画面へ通す。
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_types.assign(Constants.ENEMY_LABELS.keys())
+	# 置けるのは上限の 12 台までなので、前から 12 色を使う（13 色目のピンクからは、この確認では置かない）。
+	_types.assign(Constants.ENEMY_LABELS.keys().slice(0, StageEdit.MAX_ENEMIES_FULL))
 	_new_maker(StageEdit.MAX_ENEMIES_FULL)
 	_make_panel()
 	for index: int in CHECK_NAMES.size():

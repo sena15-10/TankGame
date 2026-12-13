@@ -16,7 +16,7 @@ const WALLS: Array[Vector2i] = [Vector2i(5, 5), Vector2i(6, 5), Vector2i(7, 5)]
 const BREAKABLES: Array[Vector2i] = [Vector2i(10, 10), Vector2i(10, 11)]
 const HOLES: Array[Vector2i] = [Vector2i(15, 3), Vector2i(16, 3)]
 const STARTS: Array[Vector2i] = [Vector2i(2, 8), Vector2i(2, 10), Vector2i(4, 8), Vector2i(4, 10)]
-## 敵は 12 台（いちばん上の上限）。色は全部の種類を1台ずつ、2 段に 6 台ずつ並べる。
+## 敵は 12 台（いちばん上の上限）。色は前から 12 種類を1台ずつ、2 段に 6 台ずつ並べる（13 種類目からは上限で置けない）。
 const ENEMY_ROW: int = 14
 const FIRST_ENEMY_COL: int = 3
 const ENEMY_COL_STEP: int = 3
@@ -38,7 +38,7 @@ var _broken_cases: Array[Array] = [
 	[4, "#....X" + ".".repeat(19) + "#", "使えない記号「X」"],
 	[5, ".".repeat(25) + "#", "まわりは #"],
 	[10, "#" + ".".repeat(24) + "#", "P（1P のスタート位置）が 0 個"],
-	[-1, "enemy pink 20 7", "敵の色「pink」"],
+	[-1, "enemy silver 20 7", "敵の色「silver」"],
 	[-1, "enemy gray 0 7", "床ではありません"],
 	[-1, "enemy gray 6 5", "床ではありません"],
 	[-1, "enemy gray 2 8", "ほかのもの"],
@@ -103,7 +103,7 @@ func _check_shape() -> bool:
 	_notes[1] = "1 行目「%s」、地図 %d 行 %s、P の位置 %s、start %d 行、enemy %d 行" % [lines[0],
 			Constants.STAGE_ROWS, "26 文字" if map_ok else "文字数ちがい", player_row[STARTS[0].x], starts, enemies]
 	return (lines[0] == "name=" + STAGE_NAME and map_ok and player_row[STARTS[0].x] == "P"
-			and starts == STARTS.size() - 1 and enemies == Constants.ENEMY_LABELS.size())
+			and starts == STARTS.size() - 1 and enemies == mini(Constants.ENEMY_LABELS.size(), StageEdit.MAX_ENEMIES_FULL))
 
 
 func _check_broken() -> bool:

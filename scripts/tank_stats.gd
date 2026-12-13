@@ -81,6 +81,12 @@ extends Resource
 ## 次の動きを決めるくじで「後退」が出る確率（0〜1。茶は 0.25 = 前進75%・後退25%）。
 ## 後退が出たら、味方のいるところへ（いなければ自機から離れる向きへ）下がる。0 なら下がらない。
 @export_range(0.0, 1.0) var retreat_chance: float = 0.0
+## 次の動きを決めるくじで「前進」が出る確率（0〜1。ピンクは 0.2）。前進が出たら、次のくじまで、
+## near_limit_tiles マスまで自機へ詰めて前に出る。後退と前進のどちらでもなければ、そのまま動く。
+@export_range(0.0, 1.0) var advance_chance: float = 0.0
+## 距離を保つ敵（ピンク）が、自機にこれより近くへ寄られたら離れる距離（マス）。前進のくじのときは、
+## ここまで詰める（ピンクは 4）。
+@export var near_limit_tiles: float = 4.0
 ## 次の動きを決めるくじを引く間隔（秒）の範囲（茶は 2〜4 秒ごと）。
 @export var move_decision_min: float = 2.0
 @export var move_decision_max: float = 4.0

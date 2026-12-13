@@ -19,6 +19,9 @@ const SELF_TURN_RATIO: float = 0.5
 const BOUNCE_OFFSET: float = 0.5
 
 var _cast_query: PhysicsShapeQueryParameters2D = null
+## 直前の trace で自機に当たったとき、それまでに壁で跳ね返った回数（0 ならまっすぐの線）。
+## ピンクが「跳ね返る線を先に選ぶ」ために見る。当たらなかったときは変えない。
+var last_bounces: int = 0
 
 
 ## 1 本の角度について最大 max_bounces 回まで壁反射をたどり、自機に当たれば総距離を返す。
@@ -43,6 +46,7 @@ func trace(
 	var muzzle_hit: Dictionary = space.intersect_ray(muzzle_query)
 	if not muzzle_hit.is_empty():
 		if (muzzle_hit["collider"] as Object) == target:
+			last_bounces = 0
 			return tank.global_position.distance_to(muzzle_hit["position"] as Vector2)
 		return -1.0
 
@@ -67,6 +71,7 @@ func trace(
 			return -1.0
 		var collider: Object = hit["collider"] as Object
 		if collider == target:
+			last_bounces = bounce
 			return total_distance
 		# 途中で自分自身やほかの敵に当たる角度は使わない。
 		if collider is Tank:
