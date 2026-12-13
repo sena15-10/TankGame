@@ -7,6 +7,7 @@ extends RefCounted
 ## 形・高さ・影・ふちは画像のときも図形で描くので、画像を外しても見た目の作りは変わらない。
 ## 木の壁は色をぬった積み木、赤い壁はひびの入ったレンガ、外周の壁は太い木の枠に見せる（仕様書 11-4）。
 ## 外周の壁は、中の壁と同じ「木の壁（#）」だが、ここが場の端だと分かるよう、濃い色の枠として描く。
+## 41〜50面は、木の壁と外周の枠を黒い壁にする（色と画像は WallDarkStyle。光る縁は Stage があとで重ねる）。
 
 enum Style { WOOD, BRICK }
 
@@ -62,8 +63,9 @@ static func draw_shadows(canvas: CanvasItem, cells: Array[Vector2i]) -> void:
 
 ## 1マスぶんの壁を描く。solid は「壁があるマス」の集まり（木の壁・赤い壁の両方）。
 ## となりも壁なら、そちらとつながって見えるよう、その向きのふちと横の面を描かない。
+## dark が true なら、木の壁を 41〜50面の黒い壁にする（赤い壁はそのまま）。
 static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vector2i, bool],
-		style: Style) -> void:
+		style: Style, dark: bool = false) -> void:
 	var rect: Rect2 = _cell_rect(cell)
 	var open_up: bool = not solid.has(cell + Vector2i.UP)
 	var open_down: bool = not solid.has(cell + Vector2i.DOWN)
@@ -80,6 +82,14 @@ static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vec
 		side_color = FRAME_SIDE_COLOR
 		edge_color = FRAME_EDGE_COLOR
 		highlight_color = FRAME_HIGHLIGHT_COLOR
+	var dark_wood: bool = dark and is_wood
+	if dark_wood:
+		top_color = WallDarkStyle.FRAME_TOP_COLOR if is_frame else WallDarkStyle.TOP_COLOR
+		side_color = WallDarkStyle.FRAME_SIDE_COLOR if is_frame else WallDarkStyle.SIDE_COLOR
+		edge_color = WallDarkStyle.FRAME_EDGE_COLOR if is_frame else WallDarkStyle.EDGE_COLOR
+		highlight_color = WallDarkStyle.FRAME_HIGHLIGHT_COLOR if is_frame else WallDarkStyle.HIGHLIGHT_COLOR
+	# 黒い壁の枠は、中の壁と同じ画像を暗くして貼る。
+	var surface_shade: Color = WallDarkStyle.FRAME_TEXTURE_SHADE if dark_wood and is_frame else Color.WHITE
 	var texture: Texture2D = null
 	if VisualStyle.use_images:
 		texture = WOOD_TEXTURE if is_wood else BRICK_TEXTURE
@@ -87,6 +97,8 @@ static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vec
 			# 左右の列（角をのぞく）は木目を縦に、上下の列と四すみは横にする。
 			var on_side: bool = cell.y > 0 and cell.y < Constants.STAGE_ROWS - 1
 			texture = FRAME_V_TEXTURE if on_side else FRAME_H_TEXTURE
+		if dark_wood:
+			texture = WallDarkStyle.TEXTURE
 
 	# 下が床のときだけ、マスの下側を「手前の横の面」にする。下も壁なら上の面が続いて見える。
 	var top_rect: Rect2 = rect
@@ -95,17 +107,17 @@ static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vec
 		var side_rect: Rect2 = Rect2(rect.position.x, top_rect.end.y, rect.size.x, SIDE_HEIGHT)
 		canvas.draw_rect(side_rect, side_color)
 		if texture != null:
-			_draw_surface(canvas, texture, side_rect, SIDE_TEXTURE_SHADE)
+			_draw_surface(canvas, texture, side_rect, SIDE_TEXTURE_SHADE * surface_shade)
 		# 上の面と横の面の境目（角）を暗い線で強調する。
 		canvas.draw_line(Vector2(rect.position.x, top_rect.end.y), Vector2(rect.end.x, top_rect.end.y),
 				edge_color, SEAM_WIDTH)
 	canvas.draw_rect(top_rect, top_color)
 	if texture != null:
-		_draw_surface(canvas, texture, top_rect, Color.WHITE)
-	if is_wood and not is_frame:
-		# 枠は1本の太い板に見せたいので、積み木の継ぎ目は描かない。
+		_draw_surface(canvas, texture, top_rect, surface_shade)
+	if is_wood and not is_frame and not dark_wood:
+		# 枠は1本の太い板に見せたいので、積み木の継ぎ目は描かない。黒い壁も、1つのかたまりに見せるので描かない。
 		_draw_seams(canvas, rect, top_rect, open_up, open_left)
-	elif texture == null:
+	elif texture == null and not dark_wood:
 		# 画像のレンガには模様が入っているので、図形のレンガ模様は図形のときだけ描く。
 		_draw_bricks(canvas, top_rect)
 

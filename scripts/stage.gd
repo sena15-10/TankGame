@@ -25,6 +25,8 @@ var _breakable_cells: Array[Vector2i] = []
 var _solid_cells: Dictionary[Vector2i, bool] = {}
 ## 床の板模様。面ごとに1回だけ作り、描き直しでは同じ模様を使う。
 var _floor: FloorPainter = FloorPainter.new()
+## 41〜50面は、木の壁を黒い壁にして、まわりに光る縁を回す（WallDarkStyle）。
+var _dark_walls: bool = false
 
 
 func _enter_tree() -> void:
@@ -46,6 +48,7 @@ func build(data: StageData) -> void:
 	_breakable_cells = data.breakable_cells.duplicate()
 	# 面の番号を種にして、同じ面ならいつも同じ床の模様にする。
 	_floor = FloorPainter.new(data.stage_number)
+	_dark_walls = WallDarkStyle.applies_to(data.stage_number)
 	_update_solid_cells()
 	_rebuild_body($Walls as StaticBody2D, Constants.LAYER_WALL, _wall_cells)
 	# 弾のマスクには穴のレイヤーを入れていないので、弾は穴の上を通り抜ける。
@@ -124,9 +127,11 @@ func _draw() -> void:
 	WallPainter.draw_shadows(self, _wall_cells)
 	WallPainter.draw_shadows(self, _breakable_cells)
 	for cell: Vector2i in _wall_cells:
-		WallPainter.draw_block(self, cell, _solid_cells, WallPainter.Style.WOOD)
+		WallPainter.draw_block(self, cell, _solid_cells, WallPainter.Style.WOOD, _dark_walls)
 	for cell: Vector2i in _breakable_cells:
 		WallPainter.draw_block(self, cell, _solid_cells, WallPainter.Style.BRICK)
+	if _dark_walls:
+		WallDarkStyle.draw_glow_edges(self, _wall_cells, _solid_cells)
 
 
 func _update_solid_cells() -> void:

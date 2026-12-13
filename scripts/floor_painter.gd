@@ -8,18 +8,21 @@ extends RefCounted
 ## VisualStyle.use_images が true なら、tools/make_floor_texture.py で作った床の画像を並べて貼る。
 ## 画像は上下左右につなぎ目なしで並べられるので、面ごとにずらす位置を変えて、面ごとに違う床に見せる。
 ## 床の素材は10面ごとに変える（仕様書 11-4。同じ床が40面続くと単調で、先へ進んだことも分かりにくいため）。
+## 41〜50面は、強い敵と戦う場所に見せるため、こげ跡のあるコンクリートにする。
 
 ## 床の画像（どれも 512×512、つなぎ目なし）。作り方は tools/make_floor_texture.py。
-## 並びは 1〜10面・11〜20面・21〜30面・31〜40面の順（木の板・畳・テーブルクロス・濃い木の机）。
+## 並びは 1〜10面・11〜20面・21〜30面・31〜40面・41〜50面の順（木の板・畳・テーブルクロス・濃い木の机・コンクリート）。
 const FLOOR_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/textures/floor_wood.png"),
 	preload("res://assets/textures/floor_tatami.png"),
 	preload("res://assets/textures/floor_cloth.png"),
 	preload("res://assets/textures/floor_desk.png"),
+	preload("res://assets/textures/floor_concrete.png"),
 ]
 ## 図形で描くとき（画像を使わないとき）の、床ごとの地の色。画像の床の色に合わせる。
 const AREA_COLORS: PackedColorArray = [
 	Color(0.80, 0.72, 0.56), Color(0.74, 0.72, 0.50), Color(0.86, 0.62, 0.68), Color(0.44, 0.26, 0.24),
+	Color(0.52, 0.45, 0.35),
 ]
 ## 何面ごとに床を変えるか。
 const STAGES_PER_AREA: int = 10
@@ -88,7 +91,7 @@ func _init(stage_number: int = 0) -> void:
 
 
 ## 面の番号から、何番目の床（FLOOR_TEXTURES の番号）かを決める。
-## 0 以下（ステージメイクで作った面など、本編の番号がない面）は最初の床、41面より先は最後の床にする。
+## 0 以下（ステージメイクで作った面など、本編の番号がない面）は最初の床、51面より先は最後の床にする。
 static func area_of(stage_number: int) -> int:
 	if stage_number < GameStart.FIRST_STAGE:
 		return 0

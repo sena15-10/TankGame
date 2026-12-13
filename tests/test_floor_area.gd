@@ -1,18 +1,21 @@
 extends Node2D
 ## 10面ごとに変わる床（仕様書 11-4）の確認用。次のことを自動で調べて OK / NG を出す:
-## ・面と床: 1〜10面は木の板、11〜20面は畳、21〜30面はテーブルクロス、31〜40面は濃い木の机。
-##   番号のない面（ステージメイクの面）は木の板、41面より先は机
-## ・画像: 4枚とも 512×512 で、マス（32px）の倍数になっている（ずらしてもマスの区切りがそろうように）
+## ・面と床: 1〜10面は木の板、11〜20面は畳、21〜30面はテーブルクロス、31〜40面は濃い木の机、
+##   41〜50面はこげ跡のあるコンクリート。番号のない面（ステージメイクの面）は木の板、51面より先はコンクリート
+## ・画像: 5枚とも 512×512 で、マス（32px）の倍数になっている（ずらしてもマスの区切りがそろうように）
 ## ・見分け: どの床でも、敵の12色・自機・木の壁・赤い壁・外周の枠・穴が、床とはっきり違う色になっている
 ##   （床の中でいちばん近い1割の所との色の差 ΔE が MIN_DELTA_E 以上。今までの木の床でいちばん近い灰が約25）
 ## 調べ終わったら本物の面を出す。自分で見比べられる。
-## [1]〜[4] その床の最初の面  [N] 次の面  [B] 前の面  [I] 画像/図形
+## 41〜50面のステージファイルはまだないので、その面は最後の面（40面）の地形と敵を借りて、床だけ41面として出す。
+## [1]〜[5] その床の最初の面  [N] 次の面  [B] 前の面  [I] 画像/図形
 
-const AREA_NAMES: Array[String] = ["木の板", "畳", "テーブルクロス", "濃い木の机"]
+const AREA_NAMES: Array[String] = ["木の板", "畳", "テーブルクロス", "濃い木の机", "コンクリート"]
 ## 面と、その面の床の番号（FloorPainter.FLOOR_TEXTURES の番号）。
 const STAGE_AREAS: Dictionary[int, int] = {
-	0: 0, 1: 0, 10: 0, 11: 1, 20: 1, 21: 2, 30: 2, 31: 3, 40: 3, 41: 3,
+	0: 0, 1: 0, 10: 0, 11: 1, 20: 1, 21: 2, 30: 2, 31: 3, 40: 3, 41: 4, 50: 4, 51: 4,
 }
+## [N]/[B] で回る面の数。41〜50面のステージファイルがまだなくても、コンクリートの床まで見られるようにする。
+const LAST_PREVIEW_STAGE: int = 50
 const TEXTURE_SIZE: int = 512
 ## 床と見分けたいものとの色の差の下限。床の模様の暗い所・明るい所も入れて数えるので、少し低めにする。
 const MIN_DELTA_E: float = 20.0
@@ -44,7 +47,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_label.text = "床の確認 STAGE %d（%s・%s）  [1]〜[4] 床  [N]/[B] 面  [I] 画像/図形\n%s" % [
+	_label.text = "床の確認 STAGE %d（%s・%s）  [1]〜[5] 床  [N]/[B] 面  [I] 画像/図形\n%s" % [
 			_stage_number, AREA_NAMES[FloorPainter.area_of(_stage_number)],
 			"画像" if VisualStyle.use_images else "図形", _result]
 
@@ -53,9 +56,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key_event: InputEventKey = event as InputEventKey
 	if key_event == null or not key_event.pressed or key_event.echo:
 		return
-	var stage_count: int = StageLoader.count_stages()
+	var stage_count: int = maxi(StageLoader.count_stages(), LAST_PREVIEW_STAGE)
 	match key_event.physical_keycode:
-		KEY_1, KEY_2, KEY_3, KEY_4:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			var area: int = key_event.physical_keycode - KEY_1
 			_start_stage(mini(area * FloorPainter.STAGES_PER_AREA + GameStart.FIRST_STAGE, stage_count))
 		KEY_N:
@@ -154,9 +157,14 @@ func _ok(ok: bool) -> String:
 
 
 func _start_stage(stage_number: int) -> void:
-	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number))
+	var path: String = StageLoader.stage_path(stage_number)
+	if not FileAccess.file_exists(path):
+		# まだステージファイルがない面は、いちばん後ろの面を借り、番号だけ変えて床を選ばせる。
+		path = StageLoader.stage_path(StageLoader.count_stages())
+	var data: StageData = StageLoader.load_stage(path)
 	if data == null:
 		return
+	data.stage_number = stage_number
 	if _world != null:
 		remove_child(_world)
 		_world.queue_free()
