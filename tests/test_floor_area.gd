@@ -108,7 +108,11 @@ func _target_colors() -> Dictionary[String, Color]:
 		"穴": Stage.HOLE_COLOR,
 	}
 	for type: String in Constants.ENEMY_LABELS:
-		var stats: Resource = load("res://data/enemy_%s_stats.tres" % type) as Resource
+		# 金のように、まだ性能データのない色（仮の敵）は飛ばす。load に失敗するとエラーが出るため、先に有無を調べる。
+		var path: String = "res://data/enemy_%s_stats.tres" % type
+		if not ResourceLoader.exists(path):
+			continue
+		var stats: Resource = load(path) as Resource
 		if stats != null:
 			colors[Constants.ENEMY_LABELS[type]] = stats.get("body_color")
 	return colors

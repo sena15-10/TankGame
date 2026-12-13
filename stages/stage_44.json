@@ -1,0 +1,51 @@
+{
+ "stage": 44,
+ "terrain": "T8_b",
+ "player_starts": [
+  [
+   2,
+   10
+  ],
+  [
+   5,
+   9
+  ],
+  [
+   5,
+   11
+  ],
+  [
+   8,
+   10
+  ]
+ ],
+ "enemies": {
+  "normal": [
+   {
+    "type": "lime",
+    "x": 21,
+    "y": 14
+   },
+   {
+    "type": "lime",
+    "x": 20,
+    "y": 2
+   },
+   {
+    "type": "orange",
+    "x": 8,
+    "y": 2
+   },
+   {
+    "type": "graybrown",
+    "x": 13,
+    "y": 3
+   },
+   {
+    "type": "black",
+    "x": 23,
+    "y": 10
+   }
+  ]
+ }
+}
