@@ -2,10 +2,16 @@ class_name StageData
 extends RefCounted
 ## ステージファイルと地形ファイルから読み込んだ1面分のデータ。座標はマス単位（左上が 0,0）。
 
+## floor_area で「床を選んでいない（面の番号から決める）」を表す値。
+const NO_FLOOR: int = -1
+
 ## ステージファイルの "stage"（面の番号）。地形だけを読んだときは 0。
 var stage_number: int = 0
 ## 使っている地形ファイルの名前（例: "T8_b"）。地形だけを読んだときは空。
 var terrain_name: String = ""
+## 床の種類（FloorPainter.FLOOR_TEXTURES の番号）。NO_FLOOR（-1）なら、面の番号から決める（本編の面）。
+## ステージメイクで床を選んだときだけ 0 以上にする。
+var floor_area: int = NO_FLOOR
 ## 木の壁（#）のマス。
 var wall_cells: Array[Vector2i] = []
 ## 赤い壁（~）のマス。地雷の爆風で壊れる。

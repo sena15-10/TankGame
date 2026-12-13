@@ -1,8 +1,8 @@
 extends Control
 ## ステージメイクの「敵」のボタンと、押すと開く敵の色の一覧の確認用。
 ## 編集画面を出し、マウスとキーの操作をプログラムから送って、次のことを自動で調べて OK / NG を出す:
-## ・隠れている: はじめは一覧が出ていない。欄は1行で、ステージの下の端より下にある
-## ・開く: 「敵」のボタンで一覧が開く。12色が並び、画面からはみ出さず、欄のすぐ上に出る。E キーでも開く
+## ・隠れている: はじめは一覧が出ていない。「敵」のボタンは左の欄にあり、ステージの左の端より左にある
+## ・開く: 「敵」のボタンで一覧が開く。全部の色が並び、画面からはみ出さず、ボタンのすぐ右に出る。E キーでも開く
 ## ・選ぶと閉じる: 一覧の色を押すと閉じて、その色が置けるようになる。「敵」のボタンの絵も、その色になる
 ## ・外をクリック: 開いている間にステージをクリックすると、一覧が閉じるだけで、何も置かれない。次のクリックで置ける
 ## ・Esc: 開いている間の Esc は、一覧が閉じるだけで、タイトルへはもどらない（確かめの窓も出ない）
@@ -68,15 +68,14 @@ func _ready() -> void:
 func _check_hidden() -> bool:
 	await _new_maker()
 	var not_shown: bool = not _menu.is_open() and not _list.is_visible_in_tree()
-	# 欄は、ステージの下の端（いちばん下の段のマスの下）より下にあること（ステージに重ならない）。
-	var stage_bottom: float = _maker.cell_to_screen(Vector2i(0, Constants.STAGE_ROWS - 1)).y
-	var menu_top: float = _menu.get_global_rect().position.y
-	var row: Control = _menu.get_parent() as Control
+	# 「敵」のボタンは左の欄にあり、ステージの左の端（いちばん左の列のマスの中心）より左にあること（ステージに重ならない）。
+	var stage_left: float = _maker.cell_to_screen(Vector2i(0, 0)).x
+	var menu_right: float = _menu.get_global_rect().end.x
 	var screen: Rect2 = get_viewport_rect()
-	var fits: bool = screen.encloses(row.get_global_rect())
-	_notes[0] = "一覧は%s、欄の上の端 %.0f px はステージのいちばん下の段の中心 %.0f px より下、欄は画面に%s" % [
-			"出ていない" if not_shown else "出ている", menu_top, stage_bottom, "収まる" if fits else "収まらない"]
-	return not_shown and menu_top > stage_bottom and fits
+	var fits: bool = screen.encloses(_menu.get_global_rect())
+	_notes[0] = "一覧は%s、ボタンの右の端 %.0f px はステージのいちばん左の列の中心 %.0f px より左、ボタンは画面に%s" % [
+			"出ていない" if not_shown else "出ている", menu_right, stage_left, "収まる" if fits else "収まらない"]
+	return not_shown and menu_right < stage_left and fits
 
 
 func _check_open() -> bool:
@@ -89,17 +88,17 @@ func _check_open() -> bool:
 		if item != null and item.is_visible_in_tree() and get_viewport_rect().encloses(item.get_global_rect()):
 			items += 1
 	var rect: Rect2 = _list.get_global_rect()
-	var above: bool = rect.end.y <= _menu.get_global_rect().position.y
+	var beside: bool = rect.position.x >= _menu.get_global_rect().end.x
 	# ボタンを押しただけでも、最後に選んだ色（はじめは灰）が選ばれる。
 	var first_type: String = _maker.selected_enemy
 	await _click_control(_menu)
 	var closed: bool = not _menu.is_open()
 	await _press_key(KEY_E)
 	var by_key: bool = _menu.is_open()
-	_notes[1] = "「敵」を押す → 一覧が%s・画面の中の色 %d 個・欄の%s、選ばれる色は「%s」、E キー → %s" % [
-			"開く" if opened else "開かない", items, "上" if above else "上ではない",
+	_notes[1] = "「敵」を押す → 一覧が%s・画面の中の色 %d 個・ボタンの%s、選ばれる色は「%s」、E キー → %s" % [
+			"開く" if opened else "開かない", items, "右" if beside else "右ではない",
 			Constants.ENEMY_LABELS.get(first_type, "なし"), "開く" if by_key else "開かない"]
-	return (opened and items == Constants.ENEMY_LABELS.size() and above and closed and by_key
+	return (opened and items == Constants.ENEMY_LABELS.size() and beside and closed and by_key
 			and first_type == Constants.ENEMY_LABELS.keys()[0])
 
 

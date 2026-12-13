@@ -136,6 +136,7 @@ static func make_play_data(data: StageData) -> StageData:
 	copy.enemy_types = data.enemy_types.duplicate()
 	copy.enemy_cells = data.enemy_cells.duplicate()
 	copy.player_cell = data.player_cell
+	copy.floor_area = data.floor_area
 	for cell: Vector2i in data.player_starts:
 		if cell != NO_CELL:
 			copy.player_starts.append(cell)

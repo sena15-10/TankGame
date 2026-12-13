@@ -19,6 +19,11 @@ const FLOOR_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/textures/floor_desk.png"),
 	preload("res://assets/textures/floor_concrete.png"),
 ]
+## 床の名前と、どの面で使うか（ステージメイクの「床」の一覧に出す）。FLOOR_TEXTURES と同じ順番。
+const FLOOR_NAMES: Array[String] = ["木の板", "畳", "テーブルクロス", "濃い木の机", "コンクリート"]
+const FLOOR_STAGES: Array[String] = ["1〜10面", "11〜20面", "21〜30面", "31〜40面", "41〜50面"]
+## 自作ステージのファイルに書く、床の名前（英語の小文字。ファイルは記号と英語で書くため）。FLOOR_TEXTURES と同じ順番。
+const FLOOR_KEYS: Array[String] = ["wood", "tatami", "cloth", "desk", "concrete"]
 ## 図形で描くとき（画像を使わないとき）の、床ごとの地の色。画像の床の色に合わせる。
 const AREA_COLORS: PackedColorArray = [
 	Color(0.80, 0.72, 0.56), Color(0.74, 0.72, 0.50), Color(0.86, 0.62, 0.68), Color(0.44, 0.26, 0.24),
@@ -74,8 +79,9 @@ var _texture_offset: Vector2 = Vector2.ZERO
 
 
 ## stage_number が同じなら、いつも同じ模様になる。床の素材も stage_number で決める。
-func _init(stage_number: int = 0) -> void:
-	var area: int = area_of(stage_number)
+## chosen_area が 0 以上なら、その床にする（ステージメイクで床を選んだとき）。
+func _init(stage_number: int = 0, chosen_area: int = StageData.NO_FLOOR) -> void:
+	var area: int = clampi(chosen_area, 0, FLOOR_TEXTURES.size() - 1) if chosen_area >= 0 else area_of(stage_number)
 	_texture = FLOOR_TEXTURES[area]
 	_base_color = AREA_COLORS[area]
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()

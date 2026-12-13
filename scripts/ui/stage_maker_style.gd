@@ -15,6 +15,15 @@ const PART_COLORS: Array[Color] = [
 ]
 ## ボタンの左に出す色の四角の大きさ（px）と、四角の縁の色（暗い穴の色でも、暗いボタンの上で見えるように明るめ）。
 const SWATCH_SIZE: int = 10
+## 左の欄のボタンに付ける四角の大きさ。地形のボタンは幅があるので大きく（置いたあとの色が見て分かるように）、
+## スタート位置のボタンは背が低いので小さくする。
+const LARGE_SWATCH_SIZE: int = 18
+const SMALL_SWATCH_SIZE: int = 12
+## 「消す」の絵の地の色・×の色・×の太さ（px）・×を描く範囲のふち（px）。
+const ERASER_BACK_COLOR: Color = Color(0.95, 0.95, 0.93)
+const ERASER_MARK_COLOR: Color = Color(0.85, 0.15, 0.12)
+const ERASER_THICKNESS: int = 2
+const ERASER_INSET: int = 4
 const SWATCH_EDGE_COLOR: Color = Color(0.85, 0.85, 0.85)
 
 ## ボタンの地の色。ふだん・マウスが乗ったとき・選んでいるとき。
@@ -28,13 +37,34 @@ const BUTTON_EDGE_WIDTH: int = 1
 const SELECTED_EDGE_WIDTH: int = 3
 const CORNER_RADIUS: int = 4
 const SELECTED_FONT_COLOR: Color = Color(1.0, 0.95, 0.7)
+## 上の段と下の段の地の色と、中のすきま（左右・上下 px）。
+const BAR_COLOR: Color = Color(0.08, 0.075, 0.07)
+const BAR_MARGIN: Vector2 = Vector2(8.0, 4.0)
+## テストプレイのボタンの色（緑）。ふだん・マウスが乗ったとき、縁。
+const MAIN_COLOR: Color = Color(0.18, 0.47, 0.22)
+const MAIN_HOVER_COLOR: Color = Color(0.24, 0.58, 0.29)
+const MAIN_EDGE_COLOR: Color = Color(0.36, 0.72, 0.4)
 
 
 ## part の色の小さな四角の絵（ボタンの icon に使う。画像のファイルではなく、ここで作る）。
-static func make_swatch(part: StageEdit.Part) -> ImageTexture:
-	var image: Image = Image.create(SWATCH_SIZE, SWATCH_SIZE, false, Image.FORMAT_RGBA8)
+static func make_swatch(part: StageEdit.Part, swatch_size: int = SWATCH_SIZE) -> ImageTexture:
+	var image: Image = Image.create(swatch_size, swatch_size, false, Image.FORMAT_RGBA8)
 	image.fill(SWATCH_EDGE_COLOR)
-	image.fill_rect(Rect2i(1, 1, SWATCH_SIZE - 2, SWATCH_SIZE - 2), PART_COLORS[int(part)])
+	image.fill_rect(Rect2i(1, 1, swatch_size - 2, swatch_size - 2), PART_COLORS[int(part)])
+	return ImageTexture.create_from_image(image)
+
+
+## 「消す」のボタンに付ける絵（白い四角に赤い×。マウスの位置に出す「消す」の印と同じ色）。
+static func make_eraser_icon() -> ImageTexture:
+	var image: Image = Image.create(LARGE_SWATCH_SIZE, LARGE_SWATCH_SIZE, false, Image.FORMAT_RGBA8)
+	image.fill(SWATCH_EDGE_COLOR)
+	image.fill_rect(Rect2i(1, 1, LARGE_SWATCH_SIZE - 2, LARGE_SWATCH_SIZE - 2), ERASER_BACK_COLOR)
+	# 斜めの2本の線を、1px ずつ太らせて描く（細いと小さな絵では見えにくいため）。
+	for step: int in range(ERASER_INSET, LARGE_SWATCH_SIZE - ERASER_INSET):
+		for thick: int in ERASER_THICKNESS:
+			var x: int = mini(step + thick, LARGE_SWATCH_SIZE - ERASER_INSET - 1)
+			image.set_pixel(x, step, ERASER_MARK_COLOR)
+			image.set_pixel(LARGE_SWATCH_SIZE - 1 - x, step, ERASER_MARK_COLOR)
 	return ImageTexture.create_from_image(image)
 
 
@@ -70,6 +100,27 @@ static func style_button(button: Button) -> void:
 		button.add_theme_color_override(&"font_pressed_color", SELECTED_FONT_COLOR)
 	if not button.has_theme_color_override(&"font_hover_pressed_color"):
 		button.add_theme_color_override(&"font_hover_pressed_color", SELECTED_FONT_COLOR)
+
+
+## 上の段と下の段の地（暗い帯）。文字やボタンが画面の端にくっつかないよう、まわりを少しあける。
+static func make_bar_box() -> StyleBoxFlat:
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = BAR_COLOR
+	box.content_margin_left = BAR_MARGIN.x
+	box.content_margin_right = BAR_MARGIN.x
+	box.content_margin_top = BAR_MARGIN.y
+	box.content_margin_bottom = BAR_MARGIN.y
+	return box
+
+
+## いちばんよく押すボタン（テストプレイ）を、緑で目立たせる。どこを押せば遊べるか、初めての人にもすぐ分かるように。
+static func style_main_button(button: Button) -> void:
+	button.add_theme_stylebox_override(&"normal", _make_box(MAIN_COLOR, MAIN_EDGE_COLOR, BUTTON_EDGE_WIDTH))
+	button.add_theme_stylebox_override(&"hover", _make_box(MAIN_HOVER_COLOR, MAIN_EDGE_COLOR, BUTTON_EDGE_WIDTH))
+	button.add_theme_stylebox_override(&"pressed", _make_box(MAIN_HOVER_COLOR, SELECTED_EDGE_COLOR,
+			SELECTED_EDGE_WIDTH))
+	button.add_theme_color_override(&"font_color", Color.WHITE)
+	button.add_theme_color_override(&"font_hover_color", Color.WHITE)
 
 
 static func _make_box(color: Color, edge_color: Color, edge_width: int) -> StyleBoxFlat:
