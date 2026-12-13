@@ -1,6 +1,6 @@
 class_name StageMakerHint
 extends Label
-## ステージメイクの編集画面の、いちばん下の1行。
+## ステージメイクの編集画面の、いちばん下の段の説明。
 ## ふだんは操作の説明を出し、置けなかった・消せなかったときは、その理由を目立つ色でしばらく出す。
 ## 保存できた・読み込めたときの知らせ（note）も、同じ行にしばらく出す。
 
@@ -43,6 +43,14 @@ func show_note(message: String) -> void:
 	problem = ""
 	note = message
 	_show(message, note_color)
+
+
+## ふだん出す操作の説明を変える（選んでいる部品に合わせて「左クリック: 木の壁 を置く」などにする）。
+## 理由や知らせを出している間は、それが消えてから出す（読んでいる途中で消えないように）。
+func set_guide(guide: String) -> void:
+	_hint_text = guide
+	if problem.is_empty() and note.is_empty():
+		text = guide
 
 
 ## 理由を消して、操作の説明に戻す（置けた・消せたときにも呼ぶ。古い理由が残らないように）。

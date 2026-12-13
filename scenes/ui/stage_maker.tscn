@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/stage_maker.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/stage.tscn" id="2"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/ui/stage_maker_enemy_menu.gd" id="5"]
 [ext_resource type="Script" path="res://scripts/ui/stage_test_play.gd" id="6"]
 [ext_resource type="Script" path="res://scripts/ui/stage_maker_file_menu.gd" id="7"]
+[ext_resource type="Script" path="res://scripts/ui/stage_maker_side_panel.gd" id="8"]
 
 [node name="StageMaker" type="Control"]
 layout_mode = 3
@@ -29,84 +30,136 @@ mouse_filter = 2
 color = Color(0.18, 0.16, 0.13, 1)
 
 [node name="View" type="Node2D" parent="."]
-position = Vector2(50, 4)
-scale = Vector2(0.88, 0.88)
+position = Vector2(104, 40)
+scale = Vector2(0.875, 0.875)
 
 [node name="Stage" parent="View" instance=ExtResource("2")]
 
 [node name="Overlay" type="Node2D" parent="View"]
 script = ExtResource("3")
 
-[node name="BarBack" type="ColorRect" parent="."]
+[node name="Bar" type="Control" parent="."]
 layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -66.0
 grow_horizontal = 2
-grow_vertical = 0
+grow_vertical = 2
 mouse_filter = 2
-color = Color(0.07, 0.065, 0.06, 0.94)
 
-[node name="Bar" type="VBoxContainer" parent="."]
+[node name="TopBar" type="PanelContainer" parent="Bar"]
 layout_mode = 1
-anchors_preset = 12
-anchor_top = 1.0
+anchors_preset = 10
 anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 8.0
-offset_top = -62.0
-offset_right = -8.0
-offset_bottom = -4.0
+offset_bottom = 40.0
 grow_horizontal = 2
-grow_vertical = 0
-theme_override_constants/separation = 2
 
-[node name="Row" type="HBoxContainer" parent="Bar"]
-layout_mode = 2
-theme_override_constants/separation = 4
-alignment = 1
-
-[node name="Parts" type="HBoxContainer" parent="Bar/Row"]
+[node name="TopRow" type="HBoxContainer" parent="Bar/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 6
 
-[node name="EnemyMenu" type="Button" parent="Bar/Row"]
+[node name="FileMenu" type="MenuButton" parent="Bar/TopBar/TopRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(104, 34)
+custom_minimum_size = Vector2(84, 30)
 layout_mode = 2
-theme_override_font_sizes/font_size = 15
-text = "敵 0/8"
-script = ExtResource("5")
-
-[node name="TestPlayButton" type="Button" parent="Bar/Row"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(100, 34)
-layout_mode = 2
+size_flags_vertical = 4
 focus_mode = 0
-theme_override_font_sizes/font_size = 15
-text = "テストプレイ"
-
-[node name="FileMenu" type="MenuButton" parent="Bar/Row"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(80, 34)
-layout_mode = 2
-focus_mode = 0
+tooltip_text = "保存・読み込み・ファイルの書き出し・みんなで遊ぶ・タイトルへもどる"
 theme_override_font_sizes/font_size = 15
 text = "メニュー"
 flat = false
 script = ExtResource("7")
 
-[node name="HintLabel" type="Label" parent="Bar"]
+[node name="SaveButton" type="Button" parent="Bar/TopBar/TopRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 30)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+tooltip_text = "名前を付けて保存する（Ctrl+S）"
+theme_override_font_sizes/font_size = 15
+text = "保存"
+
+[node name="UndoButton" type="Button" parent="Bar/TopBar/TopRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(64, 30)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+tooltip_text = "1回前の操作を取り消す（Ctrl+Z）"
+theme_override_font_sizes/font_size = 15
+text = "戻す"
+
+[node name="RedoButton" type="Button" parent="Bar/TopBar/TopRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(80, 30)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+tooltip_text = "取り消した操作をもう一度する（Ctrl+Y）"
+theme_override_font_sizes/font_size = 15
+text = "やり直す"
+
+[node name="TestPlayButton" type="Button" parent="Bar/TopBar/TopRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(132, 30)
+layout_mode = 2
+size_flags_vertical = 4
+focus_mode = 0
+tooltip_text = "作っている途中のステージを、その場で遊ぶ（Enter）"
+theme_override_font_sizes/font_size = 16
+text = "テストプレイ"
+
+[node name="Side" type="PanelContainer" parent="Bar"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_top = 40.0
+offset_right = 104.0
+offset_bottom = 544.0
+script = ExtResource("8")
+
+[node name="EnemyMenu" type="Button" parent="Bar/Side"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 40)
+layout_mode = 2
+tooltip_text = "敵を置く。押すと色の一覧が開く（E）"
+theme_override_font_sizes/font_size = 15
+text = "敵 0/8"
+script = ExtResource("5")
+
+[node name="BottomBar" type="PanelContainer" parent="Bar"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -32.0
+grow_horizontal = 2
+grow_vertical = 0
+
+[node name="BottomRow" type="HBoxContainer" parent="Bar/BottomBar"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="HintLabel" type="Label" parent="Bar/BottomBar/BottomRow"]
 unique_name_in_owner = true
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.96, 0.94, 0.88, 1)
 theme_override_font_sizes/font_size = 14
-text = "左: 置く ・ 右: 消す ・ ドラッグ: 続けて ・ 1〜7: 部品 ・ E・Tab: 敵 ・ Enter: テスト ・ Ctrl+Z: 戻す ・ Ctrl+S: 保存 ・ Esc: もどる"
-horizontal_alignment = 1
+text = "左クリック: 置く ・ 右クリック: 消す ・ ドラッグ: 続けて"
+clip_text = true
+text_overrun_behavior = 3
 script = ExtResource("4")
+
+[node name="CellLabel" type="Label" parent="Bar/BottomBar/BottomRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.8, 0.77, 0.7, 1)
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 2
 
 [node name="TestPlay" type="Node2D" parent="."]
 script = ExtResource("6")

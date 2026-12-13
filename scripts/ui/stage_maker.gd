@@ -15,8 +15,11 @@ extends Control
 ## 同じメニューの「ファイルに書き出す」「ファイルを読み込む」で、ステージを1つのファイルにして友達に渡せる・もらえる。
 ## 保存していない変更があるときは、もどる・読み込む前に確かめる（うっかり消さないように）。
 ## 壁・赤い壁・穴・床は、本編と同じ Stage で描く（見た目を本編と同じにするため）。スタート位置と敵の印は Overlay が描く。
-## 本編はステージが画面いっぱいなので、ここではステージを少し縮めて上に出し、空いた下に部品の欄を置く
+## 本編はステージが画面いっぱいなので、ここではステージを少し縮めて右下に寄せ、空いた所に欄を置く
 ## （欄をステージに重ねると、下になったマスが見えず、置けなくなるため）。
+## 上の段: メニュー・保存・ステージの名前・戻す・やり直す・テストプレイ（いちばん押すので、緑で大きくする）。
+## 左の欄: 部品を「地形」「スタート位置」「敵」に分けて並べる（scripts/ui/stage_maker_side_panel.gd）。
+## 下の段: いま選んでいるものに合わせた操作の説明と、マウスの乗っているマスの番号。
 
 ## 「タイトルへもどる」か Esc が押された（title_scene_path が空のときは、シーンを切り替えずにこの合図だけを出す）。
 signal back_selected
@@ -25,8 +28,19 @@ signal test_play_finished(result: StageTestPlay.Result)
 
 ## 部品の欄に出す名前。StageEdit.Part と同じ順番。数字キーの番号（1 から）も、この順番。
 const PART_LABELS: Array[String] = ["木の壁", "赤い壁", "穴", "1P", "2P", "3P", "4P"]
-const PART_BUTTON_SIZE: Vector2 = Vector2(70.0, 34.0)
-const PART_FONT_SIZE: int = 15
+## 部品のボタンにマウスを乗せたときに出す、ひとことの説明。StageEdit.Part と同じ順番。
+const PART_TIPS: Array[String] = [
+	"弾は跳ね返る。地雷でも壊れない", "地雷の爆発で壊れる", "弾は通るが、戦車は通れない",
+	"1P のスタート位置", "2P のスタート位置（協力プレイ用）", "3P のスタート位置（協力プレイ用）",
+	"4P のスタート位置（協力プレイ用）",
+]
+## 下の段に出す、操作の説明の形。%s には「木の壁」「茶の敵」などが入る。
+## Tab の大きな一覧は、ボタンがなく知らないと使えないので、いつも書いておく。
+const GUIDE_TEXT: String = "左クリック: %s を置く ・ 右クリック: 消す ・ ドラッグ: 続けて ・ Tab: 敵の色の一覧"
+## 下の段の右に出す、マスの番号の形。
+const CELL_TEXT: String = "マス (%d, %d)"
+## 上の段に出すステージの名前の文字の大きさ（ボタンと並ぶので、ボタンの文字と同じくらいにする）。
+const TITLE_FONT_SIZE: int = 15
 const NO_CELL: Vector2i = StageEdit.NO_CELL
 
 ## 「もどる」で移るシーン。空にすると、シーンを切り替えずに back_selected だけを出す（確認用シーンのため）。
@@ -74,12 +88,16 @@ var _unlock_all: bool = false
 @onready var _view: Node2D = $View
 @onready var _stage: Stage = $View/Stage
 @onready var _overlay: StageMakerOverlay = $View/Overlay
-@onready var _parts_box: HBoxContainer = %Parts
+@onready var _side: StageMakerSidePanel = %Side
+@onready var _top_row: HBoxContainer = %TopRow
+@onready var _save_button: Button = %SaveButton
+@onready var _undo_button: Button = %UndoButton
+@onready var _redo_button: Button = %RedoButton
+@onready var _cell_label: Label = %CellLabel
 @onready var _enemy_menu: StageMakerEnemyMenu = %EnemyMenu
 @onready var _file_menu: StageMakerFileMenu = %FileMenu
+## 上の段・左の欄・下の段をまとめたもの（テストプレイの間は、まとめて隠す）。
 @onready var _bar: Control = $Bar
-## 欄の後ろの暗い帯（木目の床の上だと、説明の文字が読みにくいため）。
-@onready var _bar_back: Control = $BarBack
 @onready var _test_play: StageTestPlay = $TestPlay
 @onready var _test_play_button: Button = %TestPlayButton
 @onready var _hint: StageMakerHint = %HintLabel
@@ -102,14 +120,26 @@ func _ready() -> void:
 	_file_menu.imported.connect(_on_imported)
 	_file_menu.failed.connect(_hint.show_problem)
 	_test_play_button.pressed.connect(start_test_play)
+	_save_button.pressed.connect(save_stage)
+	_undo_button.pressed.connect(undo)
+	_redo_button.pressed.connect(redo)
 	_test_play.finished.connect(_on_test_play_finished)
 	_back_dialog.confirmed.connect(_go_back)
 	apply_unlocks(StageMakerUnlocks.from_save(save_path))
 	# 欄のボタン（敵の一覧の色のボタンも）を、選んでいるものが黄色の枠で分かる見た目にする。
 	StageMakerStyle.apply_to_buttons(_bar)
+	StageMakerStyle.style_main_button(_test_play_button)
+	for bar_panel: PanelContainer in [$Bar/TopBar as PanelContainer, $Bar/BottomBar as PanelContainer]:
+		bar_panel.add_theme_stylebox_override(&"panel", StageMakerStyle.make_bar_box())
+	# 名前は上の段の真ん中に出す（メニュー・保存の右、戻すの左）。長い名前は「…」で切る。
 	_title = StageMakerTitle.new()
 	_title.name = "Title"
-	_view.add_child(_title)
+	_top_row.add_child(_title)
+	_top_row.move_child(_title, _save_button.get_index() + 1)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_title.clip_text = true
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_title.add_theme_font_size_override(&"font_size", TITLE_FONT_SIZE)
 	_refresh()
 	_update_title()
 
@@ -121,6 +151,7 @@ func _input(event: InputEvent) -> void:
 	var motion_event: InputEventMouseMotion = event as InputEventMouseMotion
 	if motion_event != null and _screen_to_cell(motion_event.position) == NO_CELL:
 		_overlay.hover_cell = NO_CELL
+		_cell_label.text = ""
 		_update_blocked()
 
 
@@ -251,7 +282,6 @@ func _start_play(problem: String, count: int) -> bool:
 	# 本編と同じ大きさで遊べるよう、編集用のステージと欄を隠す。
 	_view.hide()
 	_bar.hide()
-	_bar_back.hide()
 	_test_play.start(StageEdit.make_play_data(data), count)
 	# 隠すだけでは、編集用のステージの壁の当たり判定が残る。編集用は縮めて置いてあるので、その壁が
 	# テストプレイの面の右と下の端より内側（敵をよく置く所）にずれて、見えない壁になり、弾がはね返ってしまう
@@ -271,7 +301,6 @@ func _on_test_play_finished(result: StageTestPlay.Result) -> void:
 	_test_play.stop()
 	_view.show()
 	_bar.show()
-	_bar_back.show()
 	test_play_finished.emit(result)
 
 
@@ -455,6 +484,8 @@ func _on_mouse_button(event: InputEventMouseButton) -> void:
 func _on_mouse_motion(event: InputEventMouseMotion) -> void:
 	var cell: Vector2i = _screen_to_cell(event.position)
 	_overlay.hover_cell = cell
+	# マスの番号を出す（仕様書やメモの「(12, 5)」と照らし合わせて置けるように）。
+	_cell_label.text = CELL_TEXT % [cell.x, cell.y] if cell != NO_CELL else ""
 	if _placing or _erasing:
 		_apply_to(cell)
 	_update_blocked()
@@ -540,6 +571,10 @@ func _update_buttons() -> void:
 	for index: int in _part_buttons.size():
 		_part_buttons[index].set_pressed_no_signal(not enemy_selected and index == int(selected_part))
 	_enemy_menu.set_selected(selected_enemy)
+	_side.show_enemy_name(_enemy_menu.last_type)
+	var selected_name: String = ("%sの敵" % Constants.ENEMY_LABELS[selected_enemy]) if enemy_selected \
+			else PART_LABELS[int(selected_part)]
+	_hint.set_guide(GUIDE_TEXT % selected_name)
 	# マウスの位置に、いま置く物の色を下見で出す（敵はその色の四角、スタート位置は丸）。
 	if enemy_selected:
 		_overlay.preview_color = StageMakerOverlay.enemy_color(selected_enemy)
@@ -550,28 +585,26 @@ func _update_buttons() -> void:
 	_update_blocked()
 
 
-## 部品のボタンを作る（数が多いので、シーンではなくここで作る）。押したままの見た目で、選んでいる部品を表す。
+## 部品のボタンを作って、左の欄に入れる（数が多いので、シーンではなくここで作る）。
+## 押したままの見た目で、選んでいる部品を表す。
 func _make_buttons() -> void:
 	for index: int in PART_LABELS.size():
-		var button: Button = _make_button("PartButton%d" % index, PART_BUTTON_SIZE, PART_FONT_SIZE)
-		button.text = "%d %s" % [index + 1, PART_LABELS[index]]
-		# 文字だけでは探しにくいので、部品の色の小さな四角を左に付ける。
-		button.icon = StageMakerStyle.make_swatch(index as StageEdit.Part)
-		button.pressed.connect(select_part.bind(index as StageEdit.Part))
-		_parts_box.add_child(button)
+		var part: StageEdit.Part = index as StageEdit.Part
+		var is_start: bool = part >= StageEdit.Part.START_1
+		var button: Button = Button.new()
+		button.name = "PartButton%d" % index
+		button.toggle_mode = true
+		# キーボードの選択は持たせない（数字キーで選ぶので。Space や Enter で、思わぬ部品に変わらないように）。
+		button.focus_mode = Control.FOCUS_NONE
+		button.text = PART_LABELS[index]
+		button.tooltip_text = "%s（キー %d）\n%s" % [PART_LABELS[index], index + 1, PART_TIPS[index]]
+		# 文字だけでは探しにくいので、部品の色の四角を左に付ける（スタート位置は背が低いので小さめ）。
+		button.icon = StageMakerStyle.make_swatch(part, StageMakerStyle.SMALL_SWATCH_SIZE if is_start
+				else StageMakerStyle.LARGE_SWATCH_SIZE)
+		button.pressed.connect(select_part.bind(part))
+		_side.add_part_button(button, str(index + 1), is_start)
 		_part_buttons.append(button)
 	_update_buttons()
-
-
-func _make_button(button_name: String, button_size: Vector2, font_size: int) -> Button:
-	var button: Button = Button.new()
-	button.name = button_name
-	button.toggle_mode = true
-	# キーボードの選択は持たせない（数字キーで選ぶので。Space や Enter で、思わぬ部品に変わらないように）。
-	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = button_size
-	button.add_theme_font_size_override(&"font_size", font_size)
-	return button
 
 
 ## 「タイトルへもどる」か Esc。保存していない変更があるときは、もどる前に確かめる（もどると消えるため）。

@@ -35,7 +35,7 @@ func _ready() -> void:
 	_maker.title_scene_path = ""
 	_maker.save_path = TEST_SAVE_PATH
 	add_child(_maker)
-	_title = _maker.get_node("View/Title") as StageMakerTitle
+	_title = _maker.find_child("Title", true, false) as StageMakerTitle
 	_file_menu = _maker.get_node("%FileMenu") as StageMakerFileMenu
 	_make_panel()
 	for index: int in CHECK_NAMES.size():

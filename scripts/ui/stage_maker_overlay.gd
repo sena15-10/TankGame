@@ -186,7 +186,11 @@ func _draw_grid() -> void:
 				var lines: PackedVector2Array = major if x % GRID_MAJOR_STEP == 0 else minor
 				lines.append_array([corner, corner + Vector2(0.0, tile)])
 	if not minor.is_empty():
-		draw_multiline(minor, GRID_COLOR, GRID_WIDTH)
+		# 縮めて置くと、1px の線が画面で 1px より細くなり、線が画素の境目にぴったり乗ると消えてしまう
+		# （0.875 倍だと線の位置が整数の px になり、細い線がまったく描かれなかった）。画面で 1px 以上になる太さにする。
+		var scale_x: float = absf(get_global_transform().get_scale().x)
+		var width: float = maxf(GRID_WIDTH, 1.0 / scale_x) if scale_x > 0.0 else GRID_WIDTH
+		draw_multiline(minor, GRID_COLOR, width)
 	if not major.is_empty():
 		draw_multiline(major, GRID_MAJOR_COLOR, GRID_MAJOR_WIDTH)
 

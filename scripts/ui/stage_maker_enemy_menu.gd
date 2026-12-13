@@ -1,7 +1,7 @@
 class_name StageMakerEnemyMenu
 extends Button
 ## ステージメイクの編集画面の「敵」のボタンと、押すと開く敵の色の一覧。
-## 一覧はふだん隠しておき、ボタンを押したときだけ、欄のすぐ上に出す（12色をいつも並べると欄が2行になり、
+## 一覧はふだん隠しておき、ボタンを押したときだけ、ボタンの右に出す（12色をいつも並べると欄が2行になり、
 ## ステージを小さくしないと入らないため）。一覧から色を選ぶと、enemy_selected を出して閉じる。
 ## ボタンには、いま選んでいる（最後に選んだ）色の戦車の絵と、置いた台数を出す。
 ## まだ使えない色（本編で初登場の面をクリアしていない色）は、白黒の絵に鍵の印を重ねて出し、押しても選ばない
@@ -78,14 +78,16 @@ func is_open() -> bool:
 	return _panel.visible
 
 
-## 一覧を、このボタンのすぐ上に開く（画面の左右からは、はみ出さないようにする）。
+## 一覧を、このボタンのすぐ右に開く（ボタンは左の欄にあるので、右のステージの上に、横から出す）。
+## 下の端はボタンの下の端にそろえ、画面の上下からは、はみ出さないようにする。
 func open() -> void:
 	_panel.reset_size()
 	var panel_size: Vector2 = _panel.get_combined_minimum_size()
-	var screen_width: float = get_viewport_rect().size.x
-	var left: float = global_position.x + (size.x - panel_size.x) * 0.5
-	_panel.global_position = Vector2(clampf(left, PANEL_GAP, screen_width - panel_size.x - PANEL_GAP),
-			global_position.y - panel_size.y - PANEL_GAP)
+	var screen: Vector2 = get_viewport_rect().size
+	var top: float = global_position.y + size.y - panel_size.y
+	_panel.global_position = Vector2(
+			clampf(global_position.x + size.x + PANEL_GAP, PANEL_GAP, screen.x - panel_size.x - PANEL_GAP),
+			clampf(top, PANEL_GAP, screen.y - panel_size.y - PANEL_GAP))
 	_panel.show()
 
 

@@ -4,7 +4,7 @@ extends Control
 ## ・下見: 選んだ部品（木の壁・赤い壁・穴・1P・茶の敵。茶ははじめから使える色）の色が、マウスの位置の下見の色になる。スタート位置は丸
 ## ・消す印: 右ボタンを押している間だけ、マウスの位置が赤い×になる
 ## ・選んだボタン: 選んでいる部品のボタンだけが、黄色の太い枠になる。部品のボタンには色の四角が付く
-## ・欄の帯: 欄の後ろに暗い帯があり、テストプレイの間は隠れて、終わると戻る
+## ・欄の帯: 上の段・左の欄・下の段（Bar）が出ていて、テストプレイの間は隠れて、終わると戻る
 ## ・禁止の印: 置けないマス（1P の上に赤い壁・まわりの壁に穴・上限の台数で敵）と、消せないマス（まわりの壁）に
 ##   マウスを乗せると、クリックする前から「禁止」の印になる。置けるマスでは出ない
 ## ・欄に移る: マウスがステージから下の欄に移ると、マスの下見と印が消える
@@ -127,7 +127,7 @@ func _check_buttons() -> bool:
 
 
 func _check_bar_back() -> bool:
-	var bar_back: Control = _maker.get_node("BarBack") as Control
+	var bar_back: Control = _maker.get_node("Bar") as Control
 	var shown: bool = bar_back.visible
 	_maker.select_enemy("gray")
 	StageEdit.place_enemy(_maker.data, "gray", ENEMY_CELL, StageEdit.MAX_ENEMIES)
