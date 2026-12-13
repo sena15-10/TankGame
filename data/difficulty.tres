@@ -7,3 +7,38 @@ script = ExtResource("1")
 easy_aim_fire_rate_scale = 0.5
 normal_aim_fire_rate_scale = 1.0
 hard_aim_fire_rate_scale = 1.5
+hard_stat_overrides = Dictionary[String, Dictionary]({
+"black": {
+"aim_lead_ratio": 0.7,
+"dodge_rate": 0.65
+},
+"blue": {
+"move_speed": 86.4
+},
+"brown": {
+"move_speed": 76.8
+},
+"gray": {
+"turret_turn_speed_deg": 120.0
+},
+"orange": {
+"dodge_rate": 0.5
+},
+"pink": {
+"aim_fire_rate": 0.7,
+"move_speed": 134.4
+},
+"purple": {
+"aim_fire_rate": 0.6,
+"dodge_rate": 0.6,
+"fire_interval": 0.8,
+"max_bullets": 4
+},
+"red": {
+"move_speed": 115.2
+},
+"yellow": {
+"max_mines": 5,
+"mine_interval": 2.25
+}
+})

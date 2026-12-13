@@ -53,7 +53,9 @@ var _retarget_left: float = RETARGET_INTERVAL
 
 ## シーンツリーに入れた後で呼ぶ。aim_fire_rate_scale は、難易度によるねらい撃ち率の倍率（仕様書 4-5）で、
 ## 置く敵すべてに渡す。player_count は遊ぶ人数で、ステージファイルの player_starts の数までにする。
-func build(data: StageData, aim_fire_rate_scale: float = 1.0, player_count: int = 1) -> void:
+## stat_overrides は、むずかしいの強化（色ごとの性能の上書き。Difficulty.get_stat_overrides）。
+func build(data: StageData, aim_fire_rate_scale: float = 1.0, player_count: int = 1,
+		stat_overrides: Dictionary[String, Dictionary] = {}) -> void:
 	var stage: Stage = STAGE_SCENE.instantiate() as Stage
 	add_child(stage)
 	stage.build(data)
@@ -79,6 +81,7 @@ func build(data: StageData, aim_fire_rate_scale: float = 1.0, player_count: int 
 			enemy.target = _nearest_player(StageData.cell_to_position(cell))
 			enemy.nav = nav
 			enemy.aim_fire_rate_scale = aim_fire_rate_scale
+			Difficulty.apply_stat_overrides(enemy, stat_overrides.get(type, {}))
 			_add_enemy(enemy, cell)
 		else:
 			var placeholder: PlaceholderEnemy = (

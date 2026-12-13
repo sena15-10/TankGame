@@ -223,7 +223,8 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_world.name = "World"
 	add_child(_world)
 	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty),
-			clampi(GameStart.player_count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS))
+			clampi(GameStart.player_count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS),
+			DIFFICULTY_DATA.get_stat_overrides(_difficulty))
 	_apply_invincible()
 	# 協力プレイでは、全員撃破されたときだけミスにする（仕様書 8-1）。1人がやられても、残りの人で続けられ、
 	# やられた人は次の面（ミスしたときは、やり直しの面）で復帰する。残機も、ミスのときに1つだけ減る。
