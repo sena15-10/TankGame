@@ -15,7 +15,7 @@ extends RefCounted
 ## としか書いていないので、面の流れ（教える → 試す → ひねる）に合わせて、初登場の順にした。
 const STRENGTH_ORDER: Array[String] = [
 	"gray", "brown", "blue", "yellow", "lime", "purple", "red", "black", "white", "orange", "cyan", "graybrown",
-	"pink",
+	"pink", "gold",
 ]
 ## この台数以上の敵がいる面では、人数が多くても +1台までにする。
 const MANY_ENEMIES: int = 6

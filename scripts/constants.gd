@@ -30,6 +30,5 @@ const ENEMY_LABELS: Dictionary[String, String] = {
 	"cyan": "水色",
 	"graybrown": "灰＋茶",
 	"pink": "ピンク",
-	# 金はまだ本物の敵がないので、仮の敵（PlaceholderEnemy）として置かれる（50面）。
 	"gold": "金",
 }

@@ -5,11 +5,8 @@ extends Tank
 ## （仮の敵しかいない面でも、全滅させてクリアできるようにするため）。
 
 ## 種類ごとの四角の色。本物の敵を作ったら、World.ENEMY_SCENES に足してここから外す。
-## いまは金だけが仮の敵（知らない種類の名前は FALLBACK_COLOR の四角になる）。
-## 金の色は、性能書（案）の体の色 #c9a227。色と名前はまだ決まっていないので、決まったら直す。
-const COLORS: Dictionary[String, Color] = {
-	"gold": Color(0.788, 0.635, 0.153),
-}
+## いまは12色すべて本物の敵がいるので空（知らない種類の名前は FALLBACK_COLOR の四角になる）。
+const COLORS: Dictionary[String, Color] = {}
 ## 色が決まっていない種類に使う、目立つ色。
 const FALLBACK_COLOR: Color = Color.MAGENTA
 ## 四角の1辺（px）。戦車の当たり判定（直径30px）より少し小さくする。

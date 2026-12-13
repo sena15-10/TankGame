@@ -8,6 +8,7 @@ assets/textures/ に、次の4枚（どれも 512×512）を作る（仕様書 1
 - floor_tatami.png 11〜20面: 畳
 - floor_cloth.png  21〜30面: 布のテーブルクロス（大きな格子）
 - floor_desk.png   31〜40面: 色の濃い木の机
+- floor_concrete.png 41〜50面: こげ跡のあるコンクリート（演習場）
 どの床も、次の決まりで作る。
 - 模様の区切り（板の継ぎ目・畳のへり・格子）は、マス（32px）の区切りに重ねる（マスの目安が分かりにくくならないように）
 - 上下左右につなぎ目なしで並べられる（ノイズも周期的にしてある）
@@ -96,6 +97,29 @@ CLOTH = {
     "fine_noise": 0.04,
     "blotch": 0.05,
     "output": "floor_cloth.png",
+}
+
+# ---- 41〜50面: こげ跡のあるコンクリート（演習場） ----
+# 強い敵と何度も戦ってきた場所に見せる。こげ跡は「穴」とまちがえないよう、うすく、ふちがぼやけた不ぞろいな形にする。
+# キャタピラの跡の模様は入れない（白の敵は跡だけが見える敵なので、本物の跡と見分けられなくなるため）。
+# 白いペンキの線も入れない（白い弾・白の戦車とまぎれるため）。
+CONCRETE = {
+    "seed": 41,
+    "slab_w_tiles": 4,              # コンクリートの板1枚の横幅（マス）
+    "slab_h_tiles": 2,              # コンクリートの板1枚の高さ（マス）。段ごとに半分ずらして並べる
+    "base_color": (0.52, 0.45, 0.35),   # 砂ぼこりをかぶった、黄みのある灰色。ふつうの灰色にすると灰の戦車とまぎれるので、
+                                        # 色みを黄よりにして分ける。黒い壁・穴・黒の戦車とは明るさで分ける
+    "big_noise": 0.12,              # 大きな明るさのむら
+    "mid_noise": 0.08,              # 中くらいのむら
+    "fine_noise": 0.10,             # 細かいざらつき
+    "pit_chance": 0.01,             # 小さな気泡のあと（暗い点）の割合
+    "pit_darkness": 0.15,
+    "joint_dark": 0.62,             # 目地（板の継ぎ目）の暗さ
+    "joint_light": 1.08,            # 目地のすぐ下の明るさ（光が当たる角）
+    "scorch_count": 6,              # こげ跡の数
+    "scorch_radius": (22.0, 40.0),  # こげ跡の大きさ（px）
+    "scorch_strength": 0.45,        # こげ跡のいちばん濃い所の暗さ
+    "output": "floor_concrete.png",
 }
 
 
@@ -241,6 +265,48 @@ def make_cloth(p: dict) -> np.ndarray:
     return image
 
 
+def make_concrete(p: dict) -> np.ndarray:
+    """コンクリートの板を、段ごとに半分ずらして並べた床。目地はマスの区切りに重ねる。"""
+    rng = np.random.default_rng(p["seed"])
+    big = periodic_noise(rng, 8)
+    mid = periodic_noise(rng, 32)
+    fine = periodic_noise(rng, 256)
+    base = np.array(p["base_color"], np.float32)
+    shade = (1.0 - p["big_noise"] + p["big_noise"] * big
+             + p["mid_noise"] * mid + p["fine_noise"] * fine)
+    image = base * shade[..., None]
+    image[rng.random((SIZE, SIZE)) < p["pit_chance"]] *= 1.0 - p["pit_darkness"]
+    slab_w = p["slab_w_tiles"] * TILE
+    slab_h = p["slab_h_tiles"] * TILE
+    for row, y in enumerate(range(0, SIZE, slab_h)):
+        image[y] *= p["joint_dark"]
+        image[(y + 1) % SIZE] *= p["joint_light"]
+        shift = (row % 2) * (slab_w // 2)
+        for x in range(shift, SIZE + shift, slab_w):
+            image[y:y + slab_h, x % SIZE] *= p["joint_dark"]
+    return image * (1.0 - make_scorch(rng, p))[..., None]
+
+
+def make_scorch(rng: np.random.Generator, p: dict) -> np.ndarray:
+    """こげ跡の濃さ（0〜1）。小さな円をいくつか重ねて形をくずし、画像のはしをまたいでもつながるようにする。"""
+    ys, xs = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32)
+    mask = np.zeros((SIZE, SIZE), np.float32)
+    for _ in range(p["scorch_count"]):
+        cy, cx = rng.uniform(0, SIZE, 2)
+        radius = rng.uniform(*p["scorch_radius"])
+        for _ in range(5):
+            oy, ox = rng.uniform(-radius * 0.6, radius * 0.6, 2)
+            r = radius * rng.uniform(0.4, 0.8)
+            # 上下左右がつながるよう、はしをまたいだ近いほうの距離を使う。
+            dy = np.abs(ys - cy - oy) % SIZE
+            dx = np.abs(xs - cx - ox) % SIZE
+            dy = np.minimum(dy, SIZE - dy)
+            dx = np.minimum(dx, SIZE - dx)
+            mask = np.maximum(mask, np.clip(1.0 - np.sqrt(dy * dy + dx * dx) / r, 0.0, 1.0))
+    # 1.5乗して、まん中だけ濃く、ふちはうすくぼかす。
+    return mask ** 1.5 * p["scorch_strength"]
+
+
 def save(image: np.ndarray, name: str) -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     path = OUTPUT_DIR / name
@@ -253,6 +319,7 @@ def main() -> None:
     save(make_tatami(TATAMI), TATAMI["output"])
     save(make_cloth(CLOTH), CLOTH["output"])
     save(make_planks(DESK), DESK["output"])
+    save(make_concrete(CONCRETE), CONCRETE["output"])
 
 
 if __name__ == "__main__":
