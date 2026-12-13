@@ -1,10 +1,10 @@
 extends Control
 ## ステージメイクの「ファイルに書き出す」と「ファイルを読み込む」（友達に渡す・もらう）の確認用。
 ## 編集画面を出し、メニューとファイルを選ぶ窓の操作をプログラムから送って、次のことを自動で調べて OK / NG を出す:
-## ・書き出せない: 敵がいない・1P がないときは、ファイルを選ぶ窓を出さずに理由を出す
-## ・書き出す: メニューに 2 つの項目がある。「ファイルに書き出す」で窓が出る（はじめの名前は「わたしのステージ.txt」）。
-##   場所を選ぶと、保存と同じ形のファイルができ、「書き出しました」と出る。保存したステージは増えない。
-##   書き出しは保存ではないので、そのあとの Esc では確かめの窓が出る
+## ・書き出せない: 保存していない・保存したあとに変えた・敵がいない・1P がないときは、ファイルを選ぶ窓を出さずに理由を出す
+## ・書き出す: メニューに 2 つの項目がある。保存したステージで「ファイルに書き出す」を選ぶと窓が出る
+##   （はじめの名前は「ステージの名前.txt」）。場所を選ぶと、保存したファイルと同じ中身のファイルができ、
+##   「書き出しました」と出る。保存したステージは増えず、保存したままのあつかい（Esc で確かめずにもどる）
 ## ・ファイルの名前: 名前の案では、ファイル名に使えない文字が _ に変わる（ファイルの中に書く名前は変わらない）。
 ##   .txt のついていない場所には .txt を足す。足した先に別のファイルがあるときは、書かずに理由を出す
 ## ・読み込む: メモ帳で保存した形（BOM と \r つき）で、敵 12 台・まだ使えない色も入ったファイルを選ぶと、
@@ -116,24 +116,42 @@ func _ready() -> void:
 
 func _check_cannot_export() -> bool:
 	await _new_maker()
-	await _choose_item(StageMakerFileMenu.Item.EXPORT)
-	var no_enemy: String = _hint.problem
-	var shown: bool = _dialog.visible
-	# 敵を置いて、1P のスタート位置を消す。
 	await _place_enemy("gray", ENEMY_CELL)
-	await _click(StageEdit.DEFAULT_START, MOUSE_BUTTON_RIGHT)
+	# 一度も保存していないステージ。
 	await _choose_item(StageMakerFileMenu.Item.EXPORT)
-	var no_start: String = _hint.problem
+	var not_saved: String = _hint.problem
+	var shown: bool = _dialog.visible
+	# 保存したあとに、敵を 1 台足す。
+	await _save_as(STAGE_NAME)
+	await _place_enemy("brown", WALL_CELL)
+	await _choose_item(StageMakerFileMenu.Item.EXPORT)
+	var changed: String = _hint.problem
 	shown = shown or _dialog.visible
-	_notes[0] = "敵 0 台 → 「%s」、1P なし → 「%s」、窓 %s、できたファイル %d 個" % [
-			no_enemy, no_start, _shown(shown), _out_count()]
-	return (no_enemy == StageEditProblem.EXPORT_NO_ENEMY and no_start == StageEditProblem.EXPORT_NO_START
-			and not shown and _out_count() == 0)
+	# 保存し直すと、書き出せる。
+	await _press_key(KEY_S, true)
+	await _choose_item(StageMakerFileMenu.Item.EXPORT)
+	var after_save: bool = _dialog.visible
+	_close_dialog()
+	await _wait()
+	# 1P・敵の条件（メモ帳で書きかえたファイルを読み込んだとき）。
+	var empty: StageData = StageEdit.make_new()
+	var no_enemy: String = StageEditProblem.for_export(empty, true, false)
+	StageEdit.erase(empty, StageEdit.DEFAULT_START)
+	StageEdit.place_enemy(empty, "gray", ENEMY_CELL, StageEdit.MAX_ENEMIES)
+	var no_start: String = StageEditProblem.for_export(empty, true, false)
+	_notes[0] = "保存していない → 「%s」、保存したあとに変えた → 「%s」、窓 %s、保存し直す → 窓 %s、敵 0 台 → 「%s」、1P なし → 「%s」、できたファイル %d 個" % [
+			not_saved, changed, _shown(shown), _shown(after_save), no_enemy, no_start, _out_count()]
+	return (not_saved == StageEditProblem.EXPORT_NOT_SAVED and changed == StageEditProblem.EXPORT_CHANGED
+			and not shown and after_save and no_enemy == StageEditProblem.EXPORT_NO_ENEMY
+			and no_start == StageEditProblem.EXPORT_NO_START and _out_count() == 0)
 
 
 func _check_export() -> bool:
+	_clear_folders()
 	await _new_maker()
 	await _place_enemy("blue", ENEMY_CELL)
+	await _save_as(STAGE_NAME)
+	var saved_text: String = _read_text(_menu.current_path)
 	var popup: PopupMenu = _menu.get_popup()
 	var export_index: int = popup.get_item_index(StageMakerFileMenu.Item.EXPORT)
 	var import_index: int = popup.get_item_index(StageMakerFileMenu.Item.IMPORT)
@@ -151,28 +169,29 @@ func _check_export() -> bool:
 	var blocked: bool = _menu.is_dialog_open()
 	var path: String = _out_path("abc.txt")
 	await _pick(path)
-	var same: bool = _read_text(path) == CustomStageFile.to_text(_maker.data, StageMakerFileMenu.DEFAULT_NAME)
+	var same: bool = _read_text(path) == saved_text
 	var closed: bool = not _dialog.visible and not _menu.is_dialog_open()
 	var note: String = _hint.note
 	_back_count = 0
 	await _press_key(KEY_ESCAPE)
 	var back_dialog: ConfirmationDialog = _maker.find_child("BackDialog", true, false) as ConfirmationDialog
-	var still_unsaved: bool = back_dialog.visible and _back_count == 0
-	back_dialog.get_cancel_button().pressed.emit()
-	await _wait()
-	_notes[1] = "メニューの項目 %s、窓 %s（はじめの名前「%s」、出ている間は編集を止める %s）、ファイルの中身は保存と%s、知らせ「%s」、保存したステージ %d 個、Esc → 確かめの窓 %s" % [
+	# 書き出しても、保存したままのあつかいは変わらない（Esc で、確かめずにもどる）。
+	var left: bool = not back_dialog.visible and _back_count == 1
+	_notes[1] = "メニューの項目 %s、窓 %s（はじめの名前「%s」、出ている間は編集を止める %s）、ファイルの中身は保存と%s、知らせ「%s」、保存したステージ %d 個、Esc → 確かめずにもどる %s" % [
 			"あり" if in_menu else "なし", _shown(asked), suggested, _yes(blocked), "同じ" if same else "ちがう",
-			note, _file_count(), _shown(still_unsaved)]
-	return (in_menu and asked and suggested == StageMakerFileMenu.DEFAULT_NAME + CustomStageStore.FILE_EXTENSION
-			and blocked and same and closed and note == "書き出しました: abc.txt" and _file_count() == 0
-			and still_unsaved)
+			note, _file_count(), _yes(left)]
+	return (in_menu and asked and suggested == STAGE_NAME + CustomStageStore.FILE_EXTENSION
+			and blocked and same and closed and note == "書き出しました: abc.txt" and _file_count() == 1
+			and left)
 
 
 func _check_file_name() -> bool:
 	var all_replaced: String = CustomStageStore.suggest_file_name(ALL_FORBIDDEN)
 	var reserved: String = CustomStageStore.suggest_file_name(RESERVED_NAME)
 	var reserved_upper: String = CustomStageStore.suggest_file_name(RESERVED_NAME.to_upper())
-	# 前の確認の続き（同じ編集画面）。使えない文字の入った名前で保存してから、書き出す。
+	# 使えない文字の入った名前で保存してから、書き出す。
+	await _new_maker()
+	await _place_enemy("blue", ENEMY_CELL)
 	await _save_as(HARD_NAME)
 	await _choose_item(StageMakerFileMenu.Item.EXPORT)
 	var suggested: String = _dialog.current_file
@@ -360,6 +379,7 @@ func _check_round_trip() -> bool:
 func _check_native_like() -> bool:
 	await _new_maker()
 	await _place_enemy("blue", ENEMY_CELL)
+	await _save_as(STAGE_NAME)
 	var enemies: int = _maker.data.enemy_cells.size()
 	await _choose_item(StageMakerFileMenu.Item.EXPORT)
 	# OS の窓では、Godot の窓は出ない（visible は false のまま）。それと同じ形にする。

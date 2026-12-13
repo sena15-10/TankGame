@@ -18,6 +18,9 @@ const SAVE_NO_ENEMY: String = "保存するには、敵が 1 台以上必要で�
 ## 書き出しにも同じ条件が要る（もらった人が遊べないファイルを渡さないように）。
 const EXPORT_NO_START: String = "書き出すには、1P のスタート位置が必要です"
 const EXPORT_NO_ENEMY: String = "書き出すには、敵が 1 台以上必要です"
+## 書き出せるのは、保存したステージだけ（仕様書 8-2）。画面とファイルの中身がちがうものを、友達に渡さないように。
+const EXPORT_NOT_SAVED: String = "書き出すには、先に保存してください（Ctrl+S）"
+const EXPORT_CHANGED: String = "保存していない変更があります。保存してから書き出してください"
 ## まだ使えない敵の色を選ぼうとした（例: 「青は、5 面をクリアすると使えます」）。
 const LOCKED_COLOR: String = "%sは、%d 面をクリアすると使えます"
 
@@ -67,8 +70,13 @@ static func for_save(data: StageData) -> String:
 	return NONE
 
 
-## data を書き出せない理由。
-static func for_export(data: StageData) -> String:
+## data を書き出せない理由。saved は一度でも保存したか、changed は保存したあとに変えたか。
+## 1P・敵の条件は保存のときにも調べるので、ふつうは出ない。メモ帳で書きかえたファイルを読み込んだときのための守り。
+static func for_export(data: StageData, saved: bool, changed: bool) -> String:
+	if not saved:
+		return EXPORT_NOT_SAVED
+	if changed:
+		return EXPORT_CHANGED
 	match for_play(data):
 		PLAY_NO_START:
 			return EXPORT_NO_START
