@@ -4,7 +4,7 @@ extends Node2D
 ## ・性能: データが仕様書 6-1・7章の値（自機と同じ速さ・同時3発・高速弾 11.0 マス/秒で1回跳ね返る・撃つ間隔 0.5 秒・
 ##   ねらい撃ち率 95%・回避率 自機の弾 55%・敵の弾 90%・砲台 200 度/秒でいつも自機へ向ける・先読み2割・
 ##   6 マスまで近づく・4 マスより近いと下がる・地雷1個で歩きながらは置かない）。画面の金は地雷を置かない。
-##   車体に黒いふちどりがあり、
+##   車体に黒いふちどりがあり、車体と砲台は光沢のある金色（GoldShine のシェーダー）で、
 ##   車体の色は 3P の自機・黄の敵の色とちがう。味方は撃たない設定
 ## ・跳ね返り: 画面の外で、まっすぐの線と、上の壁で跳ね返る線の両方があるとき、跳ね返る線で撃って的に当てる
 ## ・跳ね返り予測: 画面の外で、左右に往復する的を上の壁で跳ね返して撃つとき、的のいまの場所より少し先（2割）を
@@ -572,6 +572,10 @@ func _finish_checks() -> void:
 	var outline: Sprite2D = _mover.get_node_or_null("Body/" + EnemyTrickster.OUTLINE_NODE_NAME) as Sprite2D
 	var outline_ok: bool = (outline != null and outline.get_index() == 0
 			and outline.modulate.is_equal_approx(EnemyTrickster.OUTLINE_COLOR))
+	var body_sprite: Sprite2D = _mover.get_node("Body/BodySprite") as Sprite2D
+	var turret_sprite: Sprite2D = _mover.get_node("Turret/TurretSprite") as Sprite2D
+	var shine_ok: bool = (body_sprite.material == GoldShine.get_material()
+			and turret_sprite.material == GoldShine.get_material())
 	var color_ok: bool = (not s.body_color.is_equal_approx(Player.PLAYER_COLORS[PLAYER_3_NUMBER])
 			and not s.body_color.is_equal_approx(YELLOW_STATS.body_color))
 	var speed_ratio: float = s.move_speed / PLAYER_STATS.move_speed
@@ -586,11 +590,11 @@ func _finish_checks() -> void:
 			and not _mover_placed_mine
 			and is_equal_approx(s.approach_distance_tiles, EXPECTED_KEEP_TILES)
 			and is_equal_approx(s.near_limit_tiles, EXPECTED_NEAR_TILES)
-			and s.avoid_ally_fire and s.avoid_mines and outline_ok and color_ok and _max_speed <= s.move_speed + 0.5,
-			"自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒（撃った弾 %.2f・跳ね返り %d 回）・間隔 %.1f 秒・ねらい %.0f%%・回避 %.0f%%（敵の弾 %.0f%%）・砲台 %.0f 度/秒・先読み %.0f%%・黒いふちどり %s・3P と黄と色ちがい %s・画面の金が地雷を%s" % [
+			and s.avoid_ally_fire and s.avoid_mines and outline_ok and shine_ok and color_ok and _max_speed <= s.move_speed + 0.5,
+			"自機の %.2f 倍・同時 %d 発・弾 %.2f マス/秒（撃った弾 %.2f・跳ね返り %d 回）・間隔 %.1f 秒・ねらい %.0f%%・回避 %.0f%%（敵の弾 %.0f%%）・砲台 %.0f 度/秒・先読み %.0f%%・黒いふちどり %s・光沢 %s・3P と黄と色ちがい %s・画面の金が地雷を%s" % [
 			speed_ratio, s.max_bullets, s.bullet_speed / float(Constants.TILE_SIZE), _bullet_tiles, _bullet_bounces,
 			s.fire_interval, s.aim_fire_rate * 100.0, s.dodge_rate * 100.0, s.enemy_bullet_dodge_rate * 100.0,
-			s.turret_turn_speed_deg, s.aim_lead_ratio * 100.0, "○" if outline_ok else "×", "○" if color_ok else "×",
+			s.turret_turn_speed_deg, s.aim_lead_ratio * 100.0, "○" if outline_ok else "×", "○" if shine_ok else "×", "○" if color_ok else "×",
 			"置いた" if _mover_placed_mine else "置かない"])
 	_set_check(1, _bank_shots > 0 and _bank_direct_shots == 0 and _bank_target.hits > 0
 			and is_equal_approx(_bullet_tiles, EXPECTED_BULLET_TILES) and _bullet_bounces == EXPECTED_BOUNCES,

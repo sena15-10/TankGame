@@ -49,6 +49,8 @@ func _ready() -> void:
 	if stats == null:
 		return
 	_add_outline()
+	# 光沢のある金色と光の筋（黄の敵と見分けやすく、最後の敵らしく見せるため）。
+	GoldShine.apply(_body_sprite, _turret_sprite)
 
 
 ## いま、自機に寄られて下がっているところか（確認用の表示に使う）。
