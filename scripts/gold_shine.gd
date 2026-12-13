@@ -3,7 +3,7 @@ extends RefCounted
 ## 金（トリックスター（仮））の車体と砲台を、光沢のある金色にぬるシェーダー（仕様書 6-1）。
 ## ほかの色は「白っぽい絵 × 色」でぬるが、金でそうすると平らな黄色になり、黄の敵と見分けにくいうえ、
 ## 暗い所がくすんで汚れのように見えた。そこで、絵の明るさに合わせて、暗い所はこげ茶、ふつうの所は濃い金、
-## いちばん明るい所は淡い金にぬり分け、ときどき光の筋を斜めに走らせる。
+## いちばん明るい所は淡い金にぬり分け、光の筋を斜めに走らせ続ける（筋が出ていくと、すぐ次の筋が入る）。
 ## 光の筋はシェーダーの中の時間（TIME）で動かすので、毎フレームの処理は増えない。
 ## どの金も同じ材料（ShaderMaterial）を使い回す（光の筋は、どの金でも同じときに走る）。
 
@@ -15,8 +15,9 @@ const LIGHT_COLOR: Color = Color(1.0, 0.94, 0.62)
 const MID_AT: float = 0.7
 const LIGHT_FROM: float = 0.86
 ## 光の筋: くり返す間隔（秒）、1回に車体を横切る時間（秒）、筋の太さ（絵の大きさを 1 とした幅）、明るさ（0〜1）。
-const SHINE_PERIOD: float = 2.5
-const SHINE_SWEEP_SECONDS: float = 0.6
+## 間隔と横切る時間を同じにして、いつも光らせる（人が決めたこと）。
+const SHINE_PERIOD: float = 1.2
+const SHINE_SWEEP_SECONDS: float = 1.2
 const SHINE_WIDTH: float = 0.09
 const SHINE_STRENGTH: float = 0.75
 const SHINE_COLOR: Color = Color(1.0, 0.98, 0.85)
