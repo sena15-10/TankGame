@@ -8,13 +8,11 @@ extends EnemyBerserker
 ## ・2〜4 秒ごとのくじで、後退（stats.retreat_chance）のほかに前進（stats.advance_chance）も出る。
 ##   前進のときは、次のくじまで near_limit_tiles マスまで詰めて前に出る
 ## ・まっすぐの線と跳ね返る線の両方で当たるときは、跳ね返る線を選ぶ（まっすぐの線しかないときは、まっすぐ撃つ）
-## ・まっすぐ撃つときだけ、自機が動く先を少し予測する（stats.aim_lead_ratio。計算は灰＋茶と同じ）
+## ・まっすぐ撃つときだけ、自機が動く先を少し予測する（stats.aim_lead_ratio。赤と同じ狙い方で、計算は LeadAim）
 ## ・砲台の上に白い輪を描く（仕様書 6-3 の見分けの印。2P の桃色の自機と見分けるため）
 ## 弱点は地雷（stats.avoid_mines が false）。地雷と爆風をよけず、道を探すときも地雷のまわりを通る。
 ## 地雷に当たって止まる弾（地雷を撃つ弾）には、回避のくじを引かない（BulletDodge.stops_at_mines）。
 
-## 予測で見る時間の上限（秒）。遠くの自機を狙うときに、先を読みすぎないようにする（灰＋茶・黒と同じ値）。
-const LEAD_MAX_SECONDS: float = 2.0
 ## 砲台の上の白い輪の半径と太さ（px。砲台の大きさに合わせる前の値）と、輪を描く点の数。
 const RING_RADIUS: float = 4.5
 const RING_WIDTH: float = 1.5
@@ -26,8 +24,6 @@ const RING_NODE_NAME: String = "Ring"
 var _is_advancing: bool = false
 ## 当たる線さがしで、跳ね返る線だけを数えているところか（まっすぐの線は、あとで別に調べる）。
 var _require_bounce: bool = false
-## いま、予測した場所を狙っているか。false なら、自機のいまの場所（か、跳ね返す線）を狙う。
-var _is_leading: bool = false
 
 
 func _ready() -> void:
@@ -39,11 +35,6 @@ func _ready() -> void:
 ## いま「前進」のくじに当たっているか（確認用の表示に使う）。
 func is_advancing() -> bool:
 	return _is_advancing
-
-
-## いま、予測した場所を狙っているか（確認用の表示に使う）。
-func is_leading() -> bool:
-	return _is_leading and _has_direct_aim
 
 
 ## 赤のリズム撃ちはしない。
@@ -135,61 +126,11 @@ func _trace_ricochet_path(
 
 
 ## まっすぐ撃てても、味方のそばを通らない跳ね返る線があれば、そちらで撃つ。
-## まっすぐ撃つときは、予測した場所まで弾が届けば、そこを狙う（灰＋茶と同じ）。
+## まっすぐ撃つときの予測（stats.aim_lead_ratio）は、赤（EnemyBerserker）の狙い方をそのまま使う。
 func _recalculate_direct_aim() -> void:
 	super()
 	if _has_ricochet_aim and _line_choice.rank == FireLineChoice.Rank.CLEAN:
 		_has_direct_aim = false
-	_is_leading = (_has_direct_aim and stats.aim_lead_ratio > 0.0
-			and not target.velocity.is_zero_approx()
-			and _is_lead_line_clear((get_lead_point() - global_position).angle()))
-
-
-func _get_desired_aim_angle() -> float:
-	if _is_leading and _has_direct_aim:
-		return (get_lead_point() - global_position).angle()
-	return super()
-
-
-## 予測で狙っているときは、自機のいない所を狙っているので、予測した場所まで弾が届くかを確かめる。
-func _confirm_shot() -> bool:
-	if _is_leading and _has_direct_aim:
-		return _is_lead_line_clear(_turret.global_rotation - _aim_error_rad)
-	return super()
-
-
-## 自機がいまの向き・速さのまま動いたとき、弾が届くころにいる場所へ向かう途中の点
-## （灰＋茶の EnemyGrayBrown.get_lead_point と同じ計算）。
-func get_lead_point() -> Vector2:
-	var to_target: Vector2 = target.global_position - global_position
-	var target_velocity: Vector2 = target.velocity
-	var a: float = target_velocity.length_squared() - stats.bullet_speed * stats.bullet_speed
-	if a >= 0.0:
-		return target.global_position
-	var b: float = 2.0 * to_target.dot(target_velocity)
-	var c: float = to_target.length_squared()
-	var seconds: float = clampf((-b - sqrt(b * b - 4.0 * a * c)) / (2.0 * a), 0.0, LEAD_MAX_SECONDS)
-	return target.global_position + target_velocity * seconds * stats.aim_lead_ratio
-
-
-## angle_rad の向きへ撃った弾が、予測した場所まで壁や味方に当たらずに届くか（自機に当たるのはよい）。
-func _is_lead_line_clear(angle_rad: float) -> bool:
-	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
-	var muzzle_distance: float = global_position.distance_to(_muzzle.global_position)
-	var lead_distance: float = global_position.distance_to(get_lead_point())
-	if lead_distance <= muzzle_distance:
-		return false
-	var dir: Vector2 = Vector2.from_angle(angle_rad)
-	var muzzle_position: Vector2 = global_position + dir * muzzle_distance
-	var mask: int = Constants.LAYER_WALL | Constants.LAYER_PLAYER | Constants.LAYER_ENEMY
-	var muzzle_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
-			global_position, muzzle_position, mask, [get_rid()])
-	var muzzle_hit: Dictionary = space.intersect_ray(muzzle_query)
-	if not muzzle_hit.is_empty() and (muzzle_hit["collider"] as Object) != target:
-		return false
-	var hit: Dictionary = _cast_bullet(space, muzzle_position, dir, mask, [get_rid()])
-	return (hit.is_empty() or (hit["collider"] as Object) == target
-			or muzzle_position.distance_to(hit["center"] as Vector2) >= lead_distance - muzzle_distance)
 
 
 ## 砲台の上に白い輪を描く（砲台の子にするので、砲台と一緒に動く）。

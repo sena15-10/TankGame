@@ -35,6 +35,7 @@ hard_stat_overrides = Dictionary[String, Dictionary]({
 "max_bullets": 4
 },
 "red": {
+"aim_lead_ratio": 0.1,
 "move_speed": 115.2
 },
 "yellow": {

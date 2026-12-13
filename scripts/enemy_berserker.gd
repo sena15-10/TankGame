@@ -8,6 +8,8 @@ extends Enemy
 ## 自機には詰め寄らず、stats.approach_distance_tiles マスくらいの距離を保って、そのまわりを
 ## でたらめに巡回しながら撃つ。1周を始めるときに stats.rhythm_stop_chance のくじに当たると、
 ## その1周だけは止まって撃つ。
+## まっすぐ撃つときだけ、自機が動く先を stats.aim_lead_ratio の割合だけ予測して狙う（計算は LeadAim）。
+## ふつうの赤は 0（予測しない）で、むずかしいの赤だけ 1割（仕様書 4-5）。
 
 ## 保つ距離（stats.approach_distance_tiles）の前後このマス数の間は、どの向きへも進んでよい。
 ## それより遠くへ出たら、自機から離れる向きには進まない。それより近ければ、自機へ向かう向きには
@@ -23,6 +25,8 @@ var _shots_left: int = 0
 var _rest_left: float = 0.0
 ## いまの1周を、止まって撃っているか（1周を始めるときのくじで決まり、撃ち切ると false に戻る）。
 var _is_standing: bool = false
+## いま、予測した場所を狙っているか（まっすぐ撃てるときだけ）。false なら、Enemy と同じ狙い方。
+var _is_leading: bool = false
 
 
 func _physics_process(delta: float) -> void:
@@ -38,6 +42,42 @@ func get_shots_left() -> int:
 ## いまの1周を、止まって撃っているか（確認用の表示に使う）。
 func is_standing() -> bool:
 	return _is_standing
+
+
+## いま、予測した場所を狙っているか（確認用の表示に使う）。
+func is_leading() -> bool:
+	return _is_leading and _has_direct_aim
+
+
+## 自機が動く先の、予測した場所（LeadAim）。
+func get_lead_point() -> Vector2:
+	return LeadAim.get_lead_point(self, target)
+
+
+## まっすぐ撃てるときは、予測した場所まで弾が届けば、そこを狙う。
+func _recalculate_direct_aim() -> void:
+	super()
+	_is_leading = (_has_direct_aim and stats.aim_lead_ratio > 0.0
+			and not target.velocity.is_zero_approx()
+			and _is_lead_line_clear((get_lead_point() - global_position).angle()))
+
+
+func _get_desired_aim_angle() -> float:
+	if is_leading():
+		return (get_lead_point() - global_position).angle()
+	return super()
+
+
+## 予測で狙っているときは、自機のいない所を狙っているので、予測した場所まで弾が届くかを確かめる。
+func _confirm_shot() -> bool:
+	if is_leading():
+		return _is_lead_line_clear(_turret.global_rotation - _aim_error_rad)
+	return super()
+
+
+func _is_lead_line_clear(angle_rad: float) -> bool:
+	return LeadAim.is_line_clear(self, target, _tracer,
+			global_position.distance_to(_muzzle.global_position), get_lead_point(), angle_rad)
 
 
 ## リズムの1フレームぶん。撃っている途中でなければ、1周を始めるかのくじを引く。

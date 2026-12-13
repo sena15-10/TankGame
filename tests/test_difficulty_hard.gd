@@ -6,6 +6,8 @@ extends Node2D
 ## ・表にない色: 黄緑・白・水色・灰＋茶・金は、むずかしいでも性能データのまま（ねらい撃ち率×1.5 だけ）
 ## ・ふつう: ふつう・やさしいでは何も上書きせず、性能データ（.tres）をそのまま使う
 ## ・元のデータ: むずかしいの面を作る前とあとで、性能データ（.tres）の値が変わらない
+## ・赤の先読み: 画面の外で、上下に動く的を、むずかしいの赤はまっすぐ撃つときに少し先（1割）を狙い、
+##   ふつうの赤は的のいまの場所を狙う（LEAD_SECONDS 秒動かして調べる。的が向きを変えた直後の弾は数えない）
 ## 上の帯には OK・NG だけを出す。くわしい数字は「出力」に1行で出す。
 ## 調べ終わったら、むずかしいの面をそのまま遊べる（自機1台と全部の色）。
 
@@ -19,7 +21,7 @@ const EXPECTED: Dictionary[String, Dictionary] = {
 	"blue": {"move_speed": 86.4},
 	"yellow": {"mine_interval": 2.25, "max_mines": 5},
 	"purple": {"dodge_rate": 0.6, "max_bullets": 4, "aim_fire_rate": 0.6, "fire_interval": 0.8},
-	"red": {"move_speed": 115.2},
+	"red": {"move_speed": 115.2, "aim_lead_ratio": 0.1},
 	"black": {"aim_lead_ratio": 0.7, "dodge_rate": 0.65},
 	"orange": {"dodge_rate": 0.5},
 	"pink": {"move_speed": 134.4, "aim_fire_rate": 0.7},
@@ -44,7 +46,24 @@ const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
 const FONT_SIZE: int = 13
-const CHECK_NAMES: Array[String] = ["強化", "表にない色", "ふつう", "元のデータ"]
+## 赤の先読み: むずかしいの赤とふつうの赤を画面の外に置き（的は右）、的を上下に往復させる。
+const LEAD_HARD_ORIGIN: Vector2 = Vector2(4000.0, 3000.0)
+const LEAD_NORMAL_ORIGIN: Vector2 = Vector2(4000.0, 6000.0)
+const LEAD_TARGET_OFFSET: Vector2 = Vector2(256.0, 0.0)
+const LEAD_TARGET_SPEED: float = 96.0
+const LEAD_TARGET_RANGE: float = 300.0
+const LEAD_SECONDS: float = 12.0
+## 的が向きを変えてからこの秒数の間に撃った弾は数えない（向きを変えた直後は、予測が合わないため。ピンクの確認と同じ）。
+const LEAD_SETTLE_SECONDS: float = 1.0
+## 遠くへ行った弾を消す距離（px。壁が無いので、消さないと残り続ける）。
+const LEAD_BULLET_LIMIT: float = 320.0
+## 予測した場所への向きと、撃った向きの差がこの角度（度）以内なら「予測した場所を狙った」。
+const LEAD_TOLERANCE_DEG: float = Enemy.FIRE_ANGLE_TOLERANCE_DEG + 1.0
+const LEAD_MIN_RATIO: float = 0.8
+const RED_STATS: TankStats = preload("res://data/enemy_red_stats.tres")
+const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
+const TANK_SCENE: PackedScene = preload("res://scenes/tank.tscn")
+const CHECK_NAMES: Array[String] = ["強化", "表にない色", "ふつう", "元のデータ", "赤の先読み"]
 const CHECK_BBCODE: Array[String] = [
 	"[color=yellow]確認中[/color]", "[color=lime]OK[/color]", "[color=red]NG[/color]",
 ]
@@ -54,6 +73,42 @@ var _world: World = null
 var _label: RichTextLabel = null
 var _checks: Array[Check] = []
 var _notes: Array[String] = []
+var _time: float = 0.0
+var _probe_root: Node2D = null
+## 赤の先読み: [むずかしい, ふつう] の赤と的、撃った弾の数、予測した場所を狙った弾の数、いまの場所を狙った弾の数。
+var _lead_reds: Array[EnemyBerserker] = []
+var _lead_targets: Array[MovingDummy] = []
+var _lead_shots: Array[int] = [0, 0]
+var _lead_on_lead: Array[int] = [0, 0]
+var _lead_on_now: Array[int] = [0, 0]
+
+
+## 弾が当たっても壊れず、上下に往復する的。
+class MovingDummy:
+	extends Tank
+
+	var center_y: float = 0.0
+	var speed: float = 0.0
+	var span: float = 0.0
+	## 最後に向きを変えたときの、物理フレームの番号。
+	var turned_frame: int = 0
+
+	func _ready() -> void:
+		super()
+		collision_layer = Constants.LAYER_PLAYER
+		collision_mask = 0
+		center_y = position.y
+		velocity = Vector2(0.0, speed)
+
+	func _physics_process(delta: float) -> void:
+		var offset: float = position.y - center_y
+		if absf(offset) > span and signf(offset) == signf(velocity.y):
+			velocity = -velocity
+			turned_frame = Engine.get_physics_frames()
+		position += velocity * delta
+
+	func take_hit() -> void:
+		pass
 
 
 func _ready() -> void:
@@ -85,6 +140,20 @@ func _process(_delta: float) -> void:
 			"生存" if is_instance_valid(_world.player) else "撃破", _world.enemies_left, " ・ ".join(parts)]
 
 
+func _physics_process(delta: float) -> void:
+	if _probe_root == null:
+		return
+	_time += delta
+	for holder: Node in _probe_root.get_children():
+		for child: Node in holder.get_children():
+			var bullet: Bullet = child as Bullet
+			if bullet != null and bullet.global_position.distance_to(
+					(holder.get_child(0) as Node2D).global_position) > LEAD_BULLET_LIMIT:
+				bullet.queue_free()
+	if _time >= LEAD_SECONDS:
+		_finish_lead_check()
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key_event: InputEventKey = event as InputEventKey
 	if key_event != null and key_event.pressed and not key_event.echo \
@@ -109,10 +178,7 @@ func _run_checks() -> void:
 	_check_buffed(hard_enemies)
 	_check_unchanged(hard_enemies)
 	_check_base_data(before)
-	var parts: PackedStringArray = PackedStringArray()
-	for index: int in CHECK_NAMES.size():
-		parts.append("%s %s（%s）" % [CHECK_NAMES[index], CHECK_PLAIN[_checks[index]], _notes[index]])
-	print("むずかしいの強化の確認: " + " / ".join(parts))
+	_start_lead_check()
 
 
 ## 表にある色の数値と、ねらい撃ち率を調べる。
@@ -149,6 +215,88 @@ func _check_unchanged(enemies: Dictionary[String, Enemy]) -> void:
 			wrong.append("%s のねらい撃ち率" % type)
 	_set_check(1, wrong.is_empty(), "%d 色を調べた%s" % [UNCHANGED_TYPES.size(),
 			"" if wrong.is_empty() else "・ちがう所: " + "、".join(wrong)])
+
+
+## 画面の外に、むずかしいの赤とふつうの赤を置く。どちらも動かず、必ず撃つ（ねらい撃ち率 100%）。
+func _start_lead_check() -> void:
+	if _probe_root != null:
+		_probe_root.queue_free()
+	_probe_root = Node2D.new()
+	add_child(_probe_root)
+	_time = 0.0
+	_lead_reds.clear()
+	_lead_targets.clear()
+	_lead_shots = [0, 0]
+	_lead_on_lead = [0, 0]
+	_lead_on_now = [0, 0]
+	var origins: Array[Vector2] = [LEAD_HARD_ORIGIN, LEAD_NORMAL_ORIGIN]
+	var levels: Array[Difficulty.Level] = [Difficulty.Level.HARD, Difficulty.Level.NORMAL]
+	for index: int in origins.size():
+		var holder: Node2D = Node2D.new()
+		_probe_root.add_child(holder)
+		var dummy: MovingDummy = _make_moving_dummy()
+		dummy.position = origins[index] + LEAD_TARGET_OFFSET
+		holder.add_child(dummy)
+		var red: EnemyBerserker = World.ENEMY_SCENES["red"].instantiate() as EnemyBerserker
+		Difficulty.apply_stat_overrides(red, DIFFICULTY_DATA.get_stat_overrides(levels[index]).get("red", {}))
+		var stats: TankStats = red.stats.duplicate() as TankStats
+		stats.move_speed = 0.0
+		stats.aim_fire_rate = 1.0
+		red.stats = stats
+		red.position = origins[index]
+		red.target = dummy
+		holder.add_child(red)
+		holder.child_entered_tree.connect(_on_lead_child_entered.bind(index))
+		_lead_reds.append(red)
+		_lead_targets.append(dummy)
+
+
+func _make_moving_dummy() -> MovingDummy:
+	var node: Node = TANK_SCENE.instantiate()
+	node.set_script(MovingDummy)
+	var dummy: MovingDummy = node as MovingDummy
+	dummy.stats = PLAYER_STATS
+	dummy.speed = LEAD_TARGET_SPEED
+	dummy.span = LEAD_TARGET_RANGE
+	return dummy
+
+
+## 赤が撃った。撃った向きが、予測した場所と、的のいまの場所のどちらに合っているかを数える
+## （ふつうの赤は予測しないので、予測した場所はいまの場所と同じになり、いまの場所として数える）。
+func _on_lead_child_entered(node: Node, index: int) -> void:
+	var bullet: Bullet = node as Bullet
+	var settle_frames: float = LEAD_SETTLE_SECONDS * float(Engine.physics_ticks_per_second)
+	if bullet == null or float(Engine.get_physics_frames() - _lead_targets[index].turned_frame) < settle_frames:
+		return
+	var red: EnemyBerserker = _lead_reds[index]
+	var origin: Vector2 = red.global_position
+	var lead_point: Vector2 = LeadAim.get_lead_point(red, _lead_targets[index])
+	var tolerance: float = deg_to_rad(LEAD_TOLERANCE_DEG)
+	var lead_angle: float = (lead_point - origin).angle()
+	var now_angle: float = (_lead_targets[index].global_position - origin).angle()
+	var shot: float = bullet.direction.angle()
+	_lead_shots[index] += 1
+	if absf(angle_difference(shot, lead_angle)) <= tolerance \
+			and absf(angle_difference(shot, lead_angle)) < absf(angle_difference(shot, now_angle)):
+		_lead_on_lead[index] += 1
+	elif absf(angle_difference(shot, now_angle)) <= tolerance:
+		_lead_on_now[index] += 1
+
+
+## むずかしいの赤は、ほとんどの弾で予測した場所を狙い、ふつうの赤は、いまの場所を狙っていれば OK。
+func _finish_lead_check() -> void:
+	var hard_ok: bool = _lead_shots[0] > 0 and float(_lead_on_lead[0]) >= float(_lead_shots[0]) * LEAD_MIN_RATIO
+	var normal_ok: bool = (_lead_shots[1] > 0 and _lead_on_lead[1] == 0
+			and float(_lead_on_now[1]) >= float(_lead_shots[1]) * LEAD_MIN_RATIO)
+	_set_check(4, hard_ok and normal_ok and is_zero_approx(RED_STATS.aim_lead_ratio),
+			"むずかしい: 撃った %d 発・予測した場所 %d 発 / ふつう: 撃った %d 発・いまの場所 %d 発・予測した場所 %d 発" % [
+			_lead_shots[0], _lead_on_lead[0], _lead_shots[1], _lead_on_now[1], _lead_on_lead[1]])
+	_probe_root.queue_free()
+	_probe_root = null
+	var parts: PackedStringArray = PackedStringArray()
+	for index: int in CHECK_NAMES.size():
+		parts.append("%s %s（%s）" % [CHECK_NAMES[index], CHECK_PLAIN[_checks[index]], _notes[index]])
+	print("むずかしいの強化の確認: " + " / ".join(parts))
 
 
 ## 表にある色の、上書きする項目の性能データの値（「色:項目」ごと）。
