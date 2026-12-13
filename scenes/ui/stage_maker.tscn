@@ -161,6 +161,14 @@ theme_override_colors/font_color = Color(0.8, 0.77, 0.7, 1)
 theme_override_font_sizes/font_size = 14
 horizontal_alignment = 2
 
+[node name="HelpButton" type="Button" parent="Bar/BottomBar/BottomRow"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "全部の操作とキーの一覧を開く（F1）"
+theme_override_font_sizes/font_size = 13
+text = "？ 操作一覧（F1）"
+
 [node name="TestPlay" type="Node2D" parent="."]
 script = ExtResource("6")
 

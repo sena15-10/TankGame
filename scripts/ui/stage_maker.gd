@@ -2,6 +2,8 @@ class_name StageMaker
 extends Control
 ## ステージメイクの編集画面（仕様書 8-2）。マス目に部品を置いて、ステージを作る。
 ## 今できること: 木の壁・赤い壁・穴・スタート位置（1P〜4P）・敵（色を選ぶ）を置く・消す（まわりの壁は変えられない）。
+## 「消す」（X キー）を選ぶと、左クリックでも消せる（右クリックのないタッチパッドでも使えるように）。
+## 全部の操作とキーは、下の段の「？ 操作一覧」（F1 キー）で開く表にまとめてある（scripts/ui/stage_maker_help.gd）。
 ## 左の欄の「床」のタブで、床を本編の5種類（木の板・畳・テーブルクロス・濃い木の机・コンクリート）から選べる。
 ## 左クリックで置く、右クリックで消す、押したまま動かすと続けて置く（消す）。数字キー 1〜7 でも部品を選べる。
 ## 敵の色は、「敵」のボタン（E キー）で開く一覧から選ぶ（scripts/ui/stage_maker_enemy_menu.gd）。
@@ -38,6 +40,10 @@ const PART_TIPS: Array[String] = [
 ## 下の段に出す、操作の説明の形。%s には「木の壁」「茶の敵」などが入る。
 ## Tab の大きな一覧は、ボタンがなく知らないと使えないので、いつも書いておく。
 const GUIDE_TEXT: String = "左クリック: %s を置く ・ 右クリック: 消す ・ ドラッグ: 続けて ・ Tab: 敵の色の一覧"
+## 「消す」を選んでいるときの、下の段の説明。
+const ERASER_GUIDE: String = "左クリック・右クリック: 消す ・ ドラッグ: 続けて消す ・ Tab: 敵の色の一覧"
+const ERASER_LABEL: String = "消す"
+const ERASER_TIP: String = "消す（キー X）\n左クリックでも消せるようにする（右クリックがなくても消せる）"
 ## 下の段の右に出す、マスの番号の形。
 const CELL_TEXT: String = "マス (%d, %d)"
 ## 上の段に出すステージの名前の文字の大きさ（ボタンと並ぶので、ボタンの文字と同じくらいにする）。
@@ -62,8 +68,13 @@ var data: StageData = StageEdit.make_new()
 var selected_part: StageEdit.Part = StageEdit.Part.WALL
 ## いま選んでいる敵の種類（"gray" など）。壁などの部品を選んでいる間は StageEdit.NO_ENEMY。
 var selected_enemy: String = StageEdit.NO_ENEMY
+## 「消す」を選んでいるか（左クリックでも消す）。選んでいる間は、selected_part と selected_enemy は使わない。
+var eraser_selected: bool = false
 
 var _part_buttons: Array[Button] = []
+var _eraser_button: Button = null
+## 全部の操作とキーの表（F1）。シーンを変えずにすむよう、ここで作る。
+var _help: StageMakerHelp = null
 ## Tab で開く、敵の色の大きな一覧。シーンを変えずにすむよう、ここで作る。
 var _palette: StageMakerPalette = null
 ## 押したままのボタン（置いている最中・消している最中）と、最後に置いた（消した）マス。
@@ -123,6 +134,10 @@ func _ready() -> void:
 	_test_play_button.pressed.connect(start_test_play)
 	_save_button.pressed.connect(save_stage)
 	_side.add_floor_page()
+	_help = StageMakerHelp.new()
+	_help.name = "Help"
+	add_child(_help)
+	(%HelpButton as Button).pressed.connect(_help.toggle)
 	_side.floor_selected.connect(select_floor)
 	_undo_button.pressed.connect(undo)
 	_redo_button.pressed.connect(redo)
@@ -165,6 +180,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _palette.is_open():
 		_on_palette_key(event as InputEventKey)
 		return
+	# 操作一覧を開いている間は、F1 と Esc で閉じるだけにする（表を見ながら、うっかり置いたりもどったりしないように）。
+	if _help.visible:
+		var help_key: InputEventKey = event as InputEventKey
+		if help_key != null and help_key.pressed and not help_key.echo \
+				and (help_key.physical_keycode == KEY_F1 or help_key.physical_keycode == KEY_ESCAPE):
+			get_viewport().set_input_as_handled()
+			_help.close()
+		return
 	var button_event: InputEventMouseButton = event as InputEventMouseButton
 	if button_event != null:
 		# 敵の一覧が開いている間のクリックは、一覧を閉じるだけにする（閉じるつもりのクリックで、部品を置かないように）。
@@ -201,6 +224,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key_event.physical_keycode == KEY_E:
 		_enemy_menu.pressed.emit()
+		return
+	if key_event.physical_keycode == KEY_X:
+		select_eraser()
+		return
+	if key_event.physical_keycode == KEY_F1:
+		get_viewport().set_input_as_handled()
+		_help.open()
 		return
 	if key_event.physical_keycode == KEY_ENTER or key_event.physical_keycode == KEY_KP_ENTER:
 		get_viewport().set_input_as_handled()
@@ -243,6 +273,7 @@ func _on_palette_key(key_event: InputEventKey) -> void:
 func select_part(part: StageEdit.Part) -> void:
 	selected_part = part
 	selected_enemy = StageEdit.NO_ENEMY
+	eraser_selected = false
 	_enemy_menu.close()
 	_update_buttons()
 
@@ -272,6 +303,15 @@ func select_enemy(type: String) -> void:
 		_on_locked_selected(type)
 		return
 	selected_enemy = type
+	eraser_selected = false
+	_update_buttons()
+
+
+## 「消す」を選ぶ。左クリックでも消せるようになる。
+func select_eraser() -> void:
+	eraser_selected = true
+	selected_enemy = StageEdit.NO_ENEMY
+	_enemy_menu.close()
 	_update_buttons()
 
 
@@ -321,6 +361,7 @@ func _on_test_play_finished(result: StageTestPlay.Result) -> void:
 	_test_play.stop()
 	_view.show()
 	_bar.show()
+	_update_buttons()
 	test_play_finished.emit(result)
 
 
@@ -485,16 +526,17 @@ func _on_mouse_button(event: InputEventMouseButton) -> void:
 	if not event.pressed:
 		if is_left:
 			_placing = false
-		else:
+		if not is_left or eraser_selected:
 			_erasing = false
-			_overlay.erasing = false
-			_update_blocked()
+		_overlay.erasing = _erasing or eraser_selected
+		_update_blocked()
 		return
 	# この操作の前のステージを、元に戻す先の候補として持っておく。
 	_stroke_before = StageEditHistory.copy(data)
 	# 置くと消すを同時にはしない。あとから押したほうだけにする。
-	_placing = is_left
-	_erasing = not is_left
+	# 「消す」を選んでいるときは、左クリックも消す。
+	_erasing = not is_left or eraser_selected
+	_placing = not _erasing
 	_overlay.erasing = _erasing
 	_update_blocked()
 	_last_cell = NO_CELL
@@ -518,7 +560,7 @@ func _update_blocked() -> void:
 	var reason: String = StageEditProblem.NONE
 	if cell == NO_CELL:
 		reason = StageEditProblem.NONE
-	elif _erasing:
+	elif _erasing or eraser_selected:
 		reason = StageEditProblem.for_erase(cell)
 	elif selected_enemy != StageEdit.NO_ENEMY:
 		reason = StageEditProblem.for_enemy(data, cell, max_enemies)
@@ -591,12 +633,18 @@ func _update_count() -> void:
 func _update_buttons() -> void:
 	var enemy_selected: bool = selected_enemy != StageEdit.NO_ENEMY
 	for index: int in _part_buttons.size():
-		_part_buttons[index].set_pressed_no_signal(not enemy_selected and index == int(selected_part))
+		_part_buttons[index].set_pressed_no_signal(not enemy_selected and not eraser_selected
+				and index == int(selected_part))
+	if _eraser_button != null:
+		_eraser_button.set_pressed_no_signal(eraser_selected)
+	# 「消す」を選んでいる間は、マウスの位置にいつも赤い「×」を出す（押す前から、消えることが分かるように）。
+	if not _placing and not _erasing:
+		_overlay.erasing = eraser_selected
 	_enemy_menu.set_selected(selected_enemy)
 	_side.show_enemy_name(_enemy_menu.last_type)
 	var selected_name: String = ("%sの敵" % Constants.ENEMY_LABELS[selected_enemy]) if enemy_selected \
 			else PART_LABELS[int(selected_part)]
-	_hint.set_guide(GUIDE_TEXT % selected_name)
+	_hint.set_guide(ERASER_GUIDE if eraser_selected else GUIDE_TEXT % selected_name)
 	# マウスの位置に、いま置く物の色を下見で出す（敵はその色の四角、スタート位置は丸）。
 	if enemy_selected:
 		_overlay.preview_color = StageMakerOverlay.enemy_color(selected_enemy)
@@ -626,7 +674,22 @@ func _make_buttons() -> void:
 		button.pressed.connect(select_part.bind(part))
 		_side.add_part_button(button, str(index + 1), is_start)
 		_part_buttons.append(button)
+		# 地形の3つのあとに「消す」を入れる（置く物と同じ所で選べるように）。
+		if part == StageEdit.Part.HOLE:
+			_make_eraser_button()
 	_update_buttons()
+
+
+func _make_eraser_button() -> void:
+	_eraser_button = Button.new()
+	_eraser_button.name = "EraserButton"
+	_eraser_button.toggle_mode = true
+	_eraser_button.focus_mode = Control.FOCUS_NONE
+	_eraser_button.text = ERASER_LABEL
+	_eraser_button.tooltip_text = ERASER_TIP
+	_eraser_button.icon = StageMakerStyle.make_eraser_icon()
+	_eraser_button.pressed.connect(select_eraser)
+	_side.add_part_button(_eraser_button, "X", false)
 
 
 ## 「タイトルへもどる」か Esc。保存していない変更があるときは、もどる前に確かめる（もどると消えるため）。

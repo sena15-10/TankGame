@@ -19,6 +19,11 @@ const SWATCH_SIZE: int = 10
 ## スタート位置のボタンは背が低いので小さくする。
 const LARGE_SWATCH_SIZE: int = 18
 const SMALL_SWATCH_SIZE: int = 12
+## 「消す」の絵の地の色・×の色・×の太さ（px）・×を描く範囲のふち（px）。
+const ERASER_BACK_COLOR: Color = Color(0.95, 0.95, 0.93)
+const ERASER_MARK_COLOR: Color = Color(0.85, 0.15, 0.12)
+const ERASER_THICKNESS: int = 2
+const ERASER_INSET: int = 4
 const SWATCH_EDGE_COLOR: Color = Color(0.85, 0.85, 0.85)
 
 ## ボタンの地の色。ふだん・マウスが乗ったとき・選んでいるとき。
@@ -46,6 +51,20 @@ static func make_swatch(part: StageEdit.Part, swatch_size: int = SWATCH_SIZE) ->
 	var image: Image = Image.create(swatch_size, swatch_size, false, Image.FORMAT_RGBA8)
 	image.fill(SWATCH_EDGE_COLOR)
 	image.fill_rect(Rect2i(1, 1, swatch_size - 2, swatch_size - 2), PART_COLORS[int(part)])
+	return ImageTexture.create_from_image(image)
+
+
+## 「消す」のボタンに付ける絵（白い四角に赤い×。マウスの位置に出す「消す」の印と同じ色）。
+static func make_eraser_icon() -> ImageTexture:
+	var image: Image = Image.create(LARGE_SWATCH_SIZE, LARGE_SWATCH_SIZE, false, Image.FORMAT_RGBA8)
+	image.fill(SWATCH_EDGE_COLOR)
+	image.fill_rect(Rect2i(1, 1, LARGE_SWATCH_SIZE - 2, LARGE_SWATCH_SIZE - 2), ERASER_BACK_COLOR)
+	# 斜めの2本の線を、1px ずつ太らせて描く（細いと小さな絵では見えにくいため）。
+	for step: int in range(ERASER_INSET, LARGE_SWATCH_SIZE - ERASER_INSET):
+		for thick: int in ERASER_THICKNESS:
+			var x: int = mini(step + thick, LARGE_SWATCH_SIZE - ERASER_INSET - 1)
+			image.set_pixel(x, step, ERASER_MARK_COLOR)
+			image.set_pixel(LARGE_SWATCH_SIZE - 1 - x, step, ERASER_MARK_COLOR)
 	return ImageTexture.create_from_image(image)
 
 
