@@ -6,6 +6,9 @@ extends Node2D
 ## 終わったら finished を出すだけで、編集画面に戻す（面を片づける）のは、呼んだ側が stop() でする。
 ## 「みんなで遊ぶ（協力）」も、人数を変えてこれで遊ぶ。終わり方は同じで、全員やられたら MISS
 ## （置いたとおりの敵で遊ぶ。本編の協力プレイと違い、人数に合わせて敵は足さない。残機もない）。
+## BGM は本編と同じ BgmLayers で流す（置いた敵の色で層が変わり、残り1台で「残り1台」の層が入る）。
+## 作ったステージが本編でどう聞こえるかを、テストプレイで確かめられるように。
+## 本編と同じく、始まる前の止まっている間は流さず、勝ち負けが決まったら止める。
 
 ## テストプレイが終わった。
 signal finished(result: Result)
@@ -34,6 +37,9 @@ var player_count: int = GameStart.MIN_PLAYERS
 
 var _result: Result = Result.QUIT
 var _ended: bool = false
+## 遊んでいる面（残っている敵の色を調べるのに使う）と、本編と同じ BGM。
+var _data: StageData = null
+var _bgm: BgmLayers = null
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
@@ -44,6 +50,9 @@ var _ended: bool = false
 func _ready() -> void:
 	_timer.timeout.connect(_on_timer_timeout)
 	_hud.hide()
+	_bgm = BgmLayers.new()
+	_bgm.name = "BgmLayers"
+	add_child(_bgm)
 
 
 func is_playing() -> bool:
@@ -55,6 +64,7 @@ func is_playing() -> bool:
 func start(data: StageData, count: int = GameStart.MIN_PLAYERS) -> void:
 	stop()
 	player_count = clampi(count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS)
+	_data = data
 	world = World.new()
 	world.name = "World"
 	add_child(world)
@@ -74,6 +84,7 @@ func start(data: StageData, count: int = GameStart.MIN_PLAYERS) -> void:
 func stop() -> void:
 	_timer.stop()
 	_hud.hide()
+	_bgm.stop()
 	if world == null:
 		return
 	remove_child(world)
@@ -95,6 +106,8 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	_update_status()
 	if enemies_left <= 0:
 		_end(Result.CLEAR, CLEAR_TEXT)
+	elif not _ended:
+		_bgm.update(remaining_enemy_types())
 
 
 ## 勝ち負けが決まった。面を止めて結果を少し見せてから、finished を出す。
@@ -105,6 +118,7 @@ func _end(result: Result, message: String) -> void:
 	_ended = true
 	_result = result
 	world.freeze()
+	_bgm.stop()
 	_message_label.text = message
 	_timer.start(end_seconds)
 
@@ -114,6 +128,24 @@ func _on_timer_timeout() -> void:
 		finished.emit(_result)
 	elif world != null:
 		world.process_mode = Node.PROCESS_MODE_INHERIT
+		# 動き出すのと同時に BGM を頭から流す（本編で、開始の表示が消えたときに流すのと同じ）。
+		_bgm.play(remaining_enemy_types(), _data.enemy_types.size())
+
+
+## BGM（確認用シーンで調べる）。
+func bgm() -> BgmLayers:
+	return _bgm
+
+
+## 残っている敵の色（"gray" など）。置いた敵から、倒れた敵を外したもの（本編の game.gd と同じ数え方）。
+func remaining_enemy_types() -> Array[String]:
+	var types: Array[String] = []
+	if _data == null or world == null:
+		return types
+	for index: int in _data.enemy_types.size():
+		if not world.destroyed_enemy_cells.has(_data.enemy_cells[index]):
+			types.append(_data.enemy_types[index])
+	return types
 
 
 func _update_status() -> void:
