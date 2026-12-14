@@ -8,6 +8,8 @@ extends RefCounted
 ##   start 2 2 12                 ← 2P〜4P のスタート位置（start 番号 x y）。置いていない番号は書かない
 ##   enemy gray 20 7              ← 敵（enemy 色 x y）
 ##   floor tatami                 ← 床（floor 名前）。木の板の床のときは書かない（前に保存したファイルと同じ形のままにするため）
+##   wall dark                    ← 壁（wall 名前。normal か dark）。床と別に壁を選んだときだけ書く
+##                                   （書いていなければ床に合わせる。コンクリートの床なら黒い壁）
 ## 空の行は読みとばす。読めないところがあったら、何行目が・なぜ読めないかを error に入れて、data は null にする
 ## （友達からもらったファイルが壊れていても、ゲームが止まらないように。push_error は使わない）。
 
@@ -24,7 +26,8 @@ const NAME_PREFIX: String = "name="
 const START_WORD: String = "start"
 const ENEMY_WORD: String = "enemy"
 const FLOOR_WORD: String = "floor"
-## floor は「floor 名前」で、2 つに区切られる。
+const WALL_WORD: String = "wall"
+## floor は「floor 名前」、wall は「wall 名前」で、どちらも 2 つに区切られる。
 const FLOOR_LINE_PARTS: int = 2
 ## 名前の長さの上限（文字）。一覧の1行に収まる長さ。
 const MAX_NAME_LENGTH: int = 20
@@ -52,6 +55,9 @@ static func to_text(data: StageData, stage_name: String) -> String:
 	# 木の板（はじめの床）は書かない。書かなければ、床を選べる前のゲームでも、このファイルを読める。
 	if data.floor_area > 0 and data.floor_area < FloorPainter.FLOOR_KEYS.size():
 		lines.append("%s %s" % [FLOOR_WORD, FloorPainter.FLOOR_KEYS[data.floor_area]])
+	# 壁は、床と別に選んだときだけ書く（選んでいないファイルは、前と同じ形のまま）。
+	if data.wall_style >= 0 and data.wall_style < WallDarkStyle.WALL_STYLE_KEYS.size():
+		lines.append("%s %s" % [WALL_WORD, WallDarkStyle.WALL_STYLE_KEYS[data.wall_style]])
 	return "\n".join(lines) + "\n"
 
 
@@ -133,6 +139,13 @@ static func _read_items(lines: PackedStringArray, first: int, data: StageData) -
 				return "%d 行目: 床「%s」はありません（%s のどれかにしてください）" % [
 						line_number, parts[1], "・".join(FloorPainter.FLOOR_KEYS)]
 			data.floor_area = floor_area
+			continue
+		if parts.size() == FLOOR_LINE_PARTS and parts[0] == WALL_WORD:
+			var wall_style: int = WallDarkStyle.WALL_STYLE_KEYS.find(parts[1])
+			if wall_style < 0:
+				return "%d 行目: 壁「%s」はありません（%s のどれかにしてください）" % [
+						line_number, parts[1], "・".join(WallDarkStyle.WALL_STYLE_KEYS)]
+			data.wall_style = wall_style
 			continue
 		if parts.size() != LINE_PARTS or not parts[2].is_valid_int() or not parts[3].is_valid_int():
 			return "%d 行目が読めません（「%s 番号 x y」か「%s 色 x y」にしてください）" % [

@@ -4,7 +4,7 @@ extends PanelContainer
 ## 下の1列にボタンを全部並べていたときは、11個のボタンが同じ大きさでぎゅうぎゅうになり、
 ## どれが何の仲間か・どれが大事かが分かりにくかったため、仲間ごとに見出しを付けて分ける。
 ## ボタンの右上には数字キーを小さく出す（キーを覚えていなくても、見ればすぐ使えるように）。
-## 上に「タブ」を並べて、ページを切りかえられる（「部品」と「床」）。ページが1つのときは、タブは出さない。
+## 上に「タブ」を並べて、ページを切りかえられる（「部品」「床」「壁」）。ページが1つのときは、タブは出さない。
 ## 部品のボタンそのものは StageMaker が作って、add_part_button で入れる（押したときの動きは StageMaker が持つ）。
 
 ## 欄の中のすきまと、見出しの文字の大きさ・色。
@@ -35,6 +35,8 @@ const TAB_FONT_SIZE: int = 13
 signal page_changed(index: int)
 ## 「床」のページで床が選ばれた（area は FloorPainter.FLOOR_TEXTURES の番号）。
 signal floor_selected(area: int)
+## 「壁」のページで壁の見た目が選ばれた（style は WallDarkStyle.WALL_NORMAL か WALL_DARK）。
+signal wall_selected(style: int)
 
 var _box: VBoxContainer = null
 var _tab_row: HBoxContainer = null
@@ -45,6 +47,7 @@ var _terrain_box: VBoxContainer = null
 var _start_grid: GridContainer = null
 var _enemy_name: Label = null
 var _floor_page: StageMakerFloorPage = null
+var _wall_page: StageMakerWallPage = null
 
 
 func _ready() -> void:
@@ -105,6 +108,14 @@ func show_enemy_name(type: String) -> void:
 	_enemy_name.text = "色: %s" % Constants.ENEMY_LABELS.get(type, "")
 
 
+## 「全部消す」のボタンを、「部品」のページのいちばん下に、見出し「まとめて」を付けて入れる。
+func add_clear_button(button: Button) -> void:
+	button.custom_minimum_size = START_BUTTON_SIZE
+	button.add_theme_font_size_override(&"font_size", PART_FONT_SIZE)
+	_parts_page.add_child(_make_header("まとめて"))
+	_parts_page.add_child(button)
+
+
 ## 「床」のページ（scripts/ui/stage_maker_floor_page.gd）を作って、タブを出す。
 func add_floor_page() -> void:
 	_floor_page = StageMakerFloorPage.new()
@@ -117,6 +128,20 @@ func add_floor_page() -> void:
 func show_floor(area: int) -> void:
 	if _floor_page != null:
 		_floor_page.show_floor(area)
+
+
+## 「壁」のページ（scripts/ui/stage_maker_wall_page.gd）を作って、タブを出す。
+func add_wall_page() -> void:
+	_wall_page = StageMakerWallPage.new()
+	_wall_page.name = "WallPage"
+	_wall_page.wall_selected.connect(func(style: int) -> void: wall_selected.emit(style))
+	add_page("壁", _wall_page)
+
+
+## 選んでいる壁のボタンを、押したままの見た目にする（style は WallDarkStyle.WALL_NORMAL か WALL_DARK）。
+func show_wall(style: int) -> void:
+	if _wall_page != null:
+		_wall_page.show_wall(style)
 
 
 ## ページを足す。2つ目を足したときから、上にタブを出す。

@@ -126,6 +126,39 @@ static func erase(data: StageData, cell: Vector2i) -> bool:
 	return _clear_terrain(data, cell)
 
 
+## rect の中のマス（外周はのぞく）にあるものを、全部消す。何か消したら true。
+## 「消す」を選んで四角くドラッグしたときに使う（例: 左上の 5×5 マスを、一度に床にもどす）。
+static func erase_rect(data: StageData, rect: Rect2i) -> bool:
+	var changed: bool = false
+	for y: int in range(rect.position.y, rect.end.y):
+		for x: int in range(rect.position.x, rect.end.x):
+			# erase は、消せたときだけ true を返す。「or」の右に置くと、左が true のとき呼ばれないので、先に呼ぶ。
+			var done: bool = erase(data, Vector2i(x, y))
+			changed = done or changed
+	return changed
+
+
+## 置いた壁・赤い壁・穴・敵・2P〜4P のスタート位置を全部消して、まっさらにする（「全部消す」のボタン）。
+## 残すもの: まわりの木の壁（変えられないため）、1P のスタート位置（遊ぶにも保存するにも要るため）、
+## 床と壁の見た目（置いた物ではなく、ステージの設定なので）。何か消したら true。
+static func clear_all(data: StageData) -> bool:
+	var changed: bool = not data.breakable_cells.is_empty() or not data.hole_cells.is_empty() \
+			or not data.enemy_cells.is_empty()
+	data.breakable_cells.clear()
+	data.hole_cells.clear()
+	data.enemy_types.clear()
+	data.enemy_cells.clear()
+	for index: int in range(data.wall_cells.size() - 1, -1, -1):
+		if not is_border(data.wall_cells[index]):
+			data.wall_cells.remove_at(index)
+			changed = true
+	for index: int in range(1, data.player_starts.size()):
+		if data.player_starts[index] != NO_CELL:
+			_set_start(data, index, NO_CELL)
+			changed = true
+	return changed
+
+
 ## 遊ぶ用の写しを作る（テストプレイで赤い壁が壊れても、編集中のステージは変わらないように）。
 ## 本編の World は「置いていないスタート位置」を知らないので、置いてあるものだけを、番号の順に入れる。
 static func make_play_data(data: StageData) -> StageData:
@@ -137,6 +170,7 @@ static func make_play_data(data: StageData) -> StageData:
 	copy.enemy_cells = data.enemy_cells.duplicate()
 	copy.player_cell = data.player_cell
 	copy.floor_area = data.floor_area
+	copy.wall_style = data.wall_style
 	for cell: Vector2i in data.player_starts:
 		if cell != NO_CELL:
 			copy.player_starts.append(cell)

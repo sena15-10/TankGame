@@ -4,6 +4,8 @@ extends RefCounted
 
 ## floor_area で「床を選んでいない（面の番号から決める）」を表す値。
 const NO_FLOOR: int = -1
+## wall_style で「壁を選んでいない（床か面の番号から決める）」を表す値。
+const NO_WALL_STYLE: int = -1
 
 ## ステージファイルの "stage"（面の番号）。地形だけを読んだときは 0。
 var stage_number: int = 0
@@ -12,6 +14,10 @@ var terrain_name: String = ""
 ## 床の種類（FloorPainter.FLOOR_TEXTURES の番号）。NO_FLOOR（-1）なら、面の番号から決める（本編の面）。
 ## ステージメイクで床を選んだときだけ 0 以上にする。
 var floor_area: int = NO_FLOOR
+## 木の壁（#）の見た目（WallDarkStyle.WALL_STYLE_KEYS の番号。0 ふつうの壁、1 黒い壁）。
+## NO_WALL_STYLE（-1）なら、床（選んでいなければ面の番号）に合わせる（本編の面と、壁を選ぶ前に保存したステージ）。
+## ステージメイクで「床は畳、壁は黒」のように、床と別に選んだときだけ 0 以上にする。
+var wall_style: int = NO_WALL_STYLE
 ## 木の壁（#）のマス。
 var wall_cells: Array[Vector2i] = []
 ## 赤い壁（~）のマス。地雷の爆風で壊れる。

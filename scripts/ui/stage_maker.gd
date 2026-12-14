@@ -5,6 +5,9 @@ extends Control
 ## 「消す」（X キー）を選ぶと、左クリックでも消せる（右クリックのないタッチパッドでも使えるように）。
 ## 全部の操作とキーは、下の段の「？ 操作一覧」（F1 キー）で開く表にまとめてある（scripts/ui/stage_maker_help.gd）。
 ## 左の欄の「床」のタブで、床を本編の5種類（木の板・畳・テーブルクロス・濃い木の机・コンクリート）から選べる。
+## 「壁」のタブで、木の壁の見た目（ふつうの壁・黒い壁）を床とは別に選べる（例: 床は畳、壁は黒）。
+## 「消す」を選んで左ドラッグすると、四角の中をまとめて消す。「部品」のタブの「全部消す」で、置いた物を全部消す（確かめてから）。
+## 「メニュー」の「元のステージを借りる」で、本編の面の写しを開いて直せる（scripts/stage_borrow.gd。元の面は変わらない）。
 ## 左クリックで置く、右クリックで消す、押したまま動かすと続けて置く（消す）。数字キー 1〜7 でも部品を選べる。
 ## 敵の色は、「敵」のボタン（E キー）で開く一覧から選ぶ（scripts/ui/stage_maker_enemy_menu.gd）。
 ## Tab キーでは、画面の真ん中に 12 色を大きく並べた一覧が開く（scripts/ui/stage_maker_palette.gd）。
@@ -41,7 +44,15 @@ const PART_TIPS: Array[String] = [
 ## Tab の大きな一覧は、ボタンがなく知らないと使えないので、いつも書いておく。
 const GUIDE_TEXT: String = "左クリック: %s を置く ・ 右クリック: 消す ・ ドラッグ: 続けて ・ Tab: 敵の色の一覧"
 ## 「消す」を選んでいるときの、下の段の説明。
-const ERASER_GUIDE: String = "左クリック・右クリック: 消す ・ ドラッグ: 続けて消す ・ Tab: 敵の色の一覧"
+const ERASER_GUIDE: String = "左クリック: 消す ・ 左ドラッグ: 四角の中をまとめて消す ・ 右ドラッグ: なぞって消す"
+## 四角く消したとき・全部消したとき・消すものがなかったときに、下の行に出す文。
+const AREA_ERASED: String = "%d×%d マスの中を消しました（Ctrl+Z で戻せます）"
+const CLEARED_ALL: String = "全部消しました（Ctrl+Z で戻せます）"
+const NOTHING_TO_ERASE: String = "消すものがありません"
+const CLEAR_LABEL: String = "全部消す"
+const CLEAR_TIP: String = "置いた壁・赤い壁・穴・敵・2P〜4P を全部消す\n（まわりの壁・1P・床・壁の見た目はのこる。Ctrl+Z で戻せる）"
+const CLEAR_DIALOG_TEXT: String = "置いた壁・赤い壁・穴・敵・2P〜4P のスタート位置を\n全部消しますか？（Ctrl+Z で戻せます）"
+const CLEAR_DIALOG_SIZE: Vector2i = Vector2i(440, 120)
 const ERASER_LABEL: String = "消す"
 const ERASER_TIP: String = "消す（キー X）\n左クリックでも消せるようにする（右クリックがなくても消せる）"
 ## 下の段の右に出す、マスの番号の形。
@@ -73,6 +84,8 @@ var eraser_selected: bool = false
 
 var _part_buttons: Array[Button] = []
 var _eraser_button: Button = null
+## 「全部消す」の確かめの窓。
+var _clear_dialog: ConfirmationDialog = null
 ## 全部の操作とキーの表（F1）。シーンを変えずにすむよう、ここで作る。
 var _help: StageMakerHelp = null
 ## Tab で開く、敵の色の大きな一覧。シーンを変えずにすむよう、ここで作る。
@@ -81,6 +94,8 @@ var _palette: StageMakerPalette = null
 var _placing: bool = false
 var _erasing: bool = false
 var _last_cell: Vector2i = NO_CELL
+## 「消す」を選んで左ボタンを押したマス（四角くドラッグして消している最中）。押していなければ NO_CELL。
+var _rect_from: Vector2i = NO_CELL
 ## 保存していない変更があるか（開いたとき・保存したとき・読み込んだときから、1回でも変えたか）。
 ## 変えていなければ、確かめずにもどる・読み込む。
 var _changed: bool = false:
@@ -130,19 +145,23 @@ func _ready() -> void:
 	_file_menu.loaded.connect(_on_loaded)
 	_file_menu.exported.connect(_on_exported)
 	_file_menu.imported.connect(_on_imported)
+	_file_menu.borrowed.connect(_on_borrowed)
 	_file_menu.failed.connect(_hint.show_problem)
 	_test_play_button.pressed.connect(start_test_play)
 	_save_button.pressed.connect(save_stage)
 	_side.add_floor_page()
+	_side.add_wall_page()
 	_help = StageMakerHelp.new()
 	_help.name = "Help"
 	add_child(_help)
 	(%HelpButton as Button).pressed.connect(_help.toggle)
 	_side.floor_selected.connect(select_floor)
+	_side.wall_selected.connect(select_wall)
 	_undo_button.pressed.connect(undo)
 	_redo_button.pressed.connect(redo)
 	_test_play.finished.connect(_on_test_play_finished)
 	_back_dialog.confirmed.connect(_go_back)
+	_make_clear_button()
 	apply_unlocks(StageMakerUnlocks.from_save(save_path))
 	# 欄のボタン（敵の一覧の色のボタンも）を、選んでいるものが黄色の枠で分かる見た目にする。
 	StageMakerStyle.apply_to_buttons(_bar)
@@ -175,7 +194,7 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# テストプレイの間は、編集の操作（置く・消す・部品を選ぶ・もどる）をしない。
-	if _test_play.is_playing() or _file_menu.is_dialog_open():
+	if _test_play.is_playing() or _file_menu.is_dialog_open() or _clear_dialog.visible:
 		return
 	if _palette.is_open():
 		_on_palette_key(event as InputEventKey)
@@ -288,6 +307,19 @@ func select_floor(area: int) -> void:
 	_changed = true
 	_refresh()
 	_hint.show_note("床を「%s」にしました" % FloorPainter.FLOOR_NAMES[area])
+
+
+## 木の壁の見た目を style（WallDarkStyle.WALL_NORMAL か WALL_DARK）にする。床とは別に選べる
+## （選んだあとは、床を変えても壁は変わらない）。Ctrl+Z で戻せるよう、1回の操作として記録する。
+func select_wall(style: int) -> void:
+	if style == data.wall_style:
+		_side.show_wall(style)
+		return
+	_history.record(StageEditHistory.copy(data))
+	data.wall_style = style
+	_changed = true
+	_refresh()
+	_hint.show_note("壁を「%s」にしました" % WallDarkStyle.WALL_STYLE_NAMES[style])
 
 
 ## いまの床（FloorPainter.FLOOR_TEXTURES の番号）。選んでいないステージは、はじめの床（木の板）。
@@ -442,6 +474,12 @@ func import_stage() -> void:
 	_file_menu.ask_import(_changed)
 
 
+## 本編の面の一覧を出す（着いたことのある面まで。保存していない変更があれば、先に確かめる）。
+func borrow_stage() -> void:
+	_enemy_menu.close()
+	_file_menu.ask_borrow(_changed, _unlocks.last_borrowable_stage())
+
+
 func _on_ctrl_key(event: InputEventKey) -> void:
 	match event.physical_keycode:
 		KEY_S:
@@ -473,6 +511,8 @@ func _on_file_item_chosen(item: StageMakerFileMenu.Item) -> void:
 			export_stage()
 		StageMakerFileMenu.Item.IMPORT:
 			import_stage()
+		StageMakerFileMenu.Item.BORROW:
+			borrow_stage()
 		StageMakerFileMenu.Item.BACK:
 			_ask_back()
 
@@ -494,6 +534,13 @@ func _on_exported(file_name: String) -> void:
 
 func _on_imported(loaded_data: StageData, stage_name: String) -> void:
 	_open_stage(loaded_data, "ファイルを読み込みました: %s（保存したステージに入れました）" % stage_name)
+
+
+## 借りた本編の面の写しを、編集画面に出す。まだどこにも保存していないので「保存していない変更あり」にする
+## （そのままもどろうとしたら確かめる。保存すると名前を聞いて、新しいファイルにする）。
+func _on_borrowed(borrowed_data: StageData, stage_name: String) -> void:
+	_open_stage(borrowed_data, "「%s」を開きました。保存すると、自分のステージになります（元の面は変わりません）" % stage_name)
+	_changed = true
 
 
 ## 読みこんだステージを編集画面に出す（ファイルにあるものと同じなので、変更なしにもどす）。
@@ -523,6 +570,10 @@ func _on_mouse_button(event: InputEventMouseButton) -> void:
 	if event.button_index != MOUSE_BUTTON_LEFT and event.button_index != MOUSE_BUTTON_RIGHT:
 		return
 	var is_left: bool = event.button_index == MOUSE_BUTTON_LEFT
+	# 「消す」を選んでいるときの左ドラッグは、四角い範囲をまとめて消す（右ドラッグは、なぞったマスだけ消す）。
+	if is_left and (eraser_selected or _rect_from != NO_CELL):
+		_on_rect_button(event)
+		return
 	if not event.pressed:
 		if is_left:
 			_placing = false
@@ -543,11 +594,75 @@ func _on_mouse_button(event: InputEventMouseButton) -> void:
 	_apply_to(_screen_to_cell(event.position))
 
 
+## 「消す」を選んでいるときの左ボタン。押したマスから、離したマスまでの四角の中を、離したときにまとめて消す。
+## 押している間は、消す範囲を赤い四角で出す（離す前に、どこまで消えるか分かるように）。
+func _on_rect_button(event: InputEventMouseButton) -> void:
+	var cell: Vector2i = _screen_to_cell(event.position)
+	if event.pressed:
+		if cell == NO_CELL:
+			return
+		_rect_from = cell
+		_overlay.erase_rect = Rect2i(cell, Vector2i.ONE)
+		return
+	if _rect_from == NO_CELL:
+		return
+	var rect: Rect2i = _overlay.erase_rect
+	_rect_from = NO_CELL
+	_overlay.erase_rect = Rect2i()
+	erase_area(rect)
+
+
+## rect の中のマスを全部消す（まわりの壁はのこる）。Ctrl+Z 1回で、まとめて元にもどせる。消せたら true。
+func erase_area(rect: Rect2i) -> bool:
+	var before: StageData = StageEditHistory.copy(data)
+	if not StageEdit.erase_rect(data, rect):
+		# 1マスだけで消せなかったときは、そのわけ（まわりの壁など）を出す。
+		var problem: String = StageEditProblem.for_erase(rect.position) if rect.size == Vector2i.ONE else ""
+		_hint.show_problem(problem if not problem.is_empty() else NOTHING_TO_ERASE)
+		_update_blocked()
+		return false
+	_history.record(before)
+	_changed = true
+	_refresh()
+	if rect.size == Vector2i.ONE:
+		_hint.clear_problem()
+	else:
+		_hint.show_note(AREA_ERASED % [rect.size.x, rect.size.y])
+	return true
+
+
+## 「全部消す」のボタン。押しまちがえても消えないよう、先に確かめる（消したあとも Ctrl+Z で戻せる）。
+func ask_clear_all() -> void:
+	_enemy_menu.close()
+	if not _clear_dialog.visible:
+		_clear_dialog.popup_centered()
+		# Enter をうっかり押しても消えないよう、はじめは「やめる」を選んでおく。
+		_clear_dialog.get_cancel_button().grab_focus()
+
+
+## 置いた壁・赤い壁・穴・敵・2P〜4P を全部消す（まわりの壁・1P・床と壁の見た目はのこす）。消せたら true。
+func clear_all() -> bool:
+	var before: StageData = StageEditHistory.copy(data)
+	if not StageEdit.clear_all(data):
+		_hint.show_problem(NOTHING_TO_ERASE)
+		return false
+	_history.record(before)
+	_changed = true
+	_last_cell = NO_CELL
+	_refresh()
+	_hint.show_note(CLEARED_ALL)
+	return true
+
+
 func _on_mouse_motion(event: InputEventMouseMotion) -> void:
 	var cell: Vector2i = _screen_to_cell(event.position)
 	_overlay.hover_cell = cell
 	# マスの番号を出す（仕様書やメモの「(12, 5)」と照らし合わせて置けるように）。
 	_cell_label.text = CELL_TEXT % [cell.x, cell.y] if cell != NO_CELL else ""
+	if _rect_from != NO_CELL and cell != NO_CELL:
+		var top_left: Vector2i = Vector2i(mini(_rect_from.x, cell.x), mini(_rect_from.y, cell.y))
+		var bottom_right: Vector2i = Vector2i(maxi(_rect_from.x, cell.x), maxi(_rect_from.y, cell.y))
+		_overlay.erase_rect = Rect2i(top_left, bottom_right - top_left + Vector2i.ONE)
 	if _placing or _erasing:
 		_apply_to(cell)
 	_update_blocked()
@@ -622,6 +737,7 @@ func _refresh() -> void:
 	_overlay.show_data(data)
 	# 戻す・読み込むで床が変わることがあるので、床のボタンの見た目も合わせる。
 	_side.show_floor(floor_area())
+	_side.show_wall(WallDarkStyle.style_of(data))
 	_update_count()
 	_update_blocked()
 
@@ -690,6 +806,27 @@ func _make_eraser_button() -> void:
 	_eraser_button.icon = StageMakerStyle.make_eraser_icon()
 	_eraser_button.pressed.connect(select_eraser)
 	_side.add_part_button(_eraser_button, "X", false)
+
+
+## 「全部消す」のボタンと、確かめの窓を作る。ボタンは左の欄の「部品」のページのいちばん下に置く
+## （よく使う部品のボタンから離して、うっかり押さないように）。
+func _make_clear_button() -> void:
+	var button: Button = Button.new()
+	button.name = "ClearAllButton"
+	button.focus_mode = Control.FOCUS_NONE
+	button.text = CLEAR_LABEL
+	button.tooltip_text = CLEAR_TIP
+	button.pressed.connect(ask_clear_all)
+	_side.add_clear_button(button)
+	_clear_dialog = ConfirmationDialog.new()
+	_clear_dialog.name = "ClearDialog"
+	_clear_dialog.title = CLEAR_LABEL
+	_clear_dialog.dialog_text = CLEAR_DIALOG_TEXT
+	_clear_dialog.ok_button_text = CLEAR_LABEL
+	_clear_dialog.cancel_button_text = "やめる"
+	_clear_dialog.size = CLEAR_DIALOG_SIZE
+	add_child(_clear_dialog)
+	_clear_dialog.confirmed.connect(clear_all)
 
 
 ## 「タイトルへもどる」か Esc。保存していない変更があるときは、もどる前に確かめる（もどると消えるため）。
