@@ -31,6 +31,8 @@ const INVINCIBLE_STATUS_TEXT: String = "    無敵（F2）"
 
 ## セーブのファイル。確認用シーンでは、本物の記録を書きかえないよう別のファイルにする。
 var save_path: String = SaveData.DEFAULT_PATH
+## 通しの記録（称号）のファイル。確認用シーンでは、本物の記録を書きかえないよう別のファイルにする。
+var record_path: String = RunRecord.DEFAULT_PATH
 
 var _phase: Phase = Phase.INTRO
 var _stage_number: int = 1
@@ -53,6 +55,9 @@ var _stats: GameStats = GameStats.new()
 var _defeated_cells: Array[Vector2i] = []
 ## 確認用の無敵（F2 キーで入れる・切る）。面を作り直すと自機も作り直されるので、ここで覚えておいて引きつぐ。
 var _invincible: bool = false
+## このゲームを通しの記録（称号）に入れるか。「はじめから」で最初の面から始めたときだけ入れ、
+## 確認用の面の切り替え（PageUp / PageDown）で面を飛ばしたら、入れない。
+var _counts_as_run: bool = false
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
@@ -110,7 +115,9 @@ func _start_new_game() -> void:
 	_lives.reset()
 	_stats.reset()
 	_difficulty = _game_difficulty()
-	_start_stage(_first_stage())
+	var first_stage: int = _first_stage()
+	_counts_as_run = GameStart.mode == GameStart.Mode.NEW_GAME and first_stage == GameStart.FIRST_STAGE
+	_start_stage(first_stage)
 
 
 ## このゲームの難易度。ふだんは、タイトルの難易度をえらぶ画面で選んだ難易度。「つづきから」は、
@@ -164,6 +171,7 @@ func _debug_change_stage(step: int) -> void:
 	# GAME OVER の後でも続けて確かめられるよう、残機が無ければ最初の数に戻す。
 	if _lives.is_empty():
 		_lives.reset()
+	_counts_as_run = false
 	_start_stage(wrapi(_stage_number + step, 1, _stage_count + 1))
 
 
@@ -331,7 +339,25 @@ func _show_result() -> void:
 	# ボタンをクリックしたときに、後ろの自機が弾を撃ったり動いたりしないよう、面を止める。
 	if _world != null:
 		_world.process_mode = Node.PROCESS_MODE_DISABLED
-	_result_screen.show_result(_stats)
+	_result_screen.show_result(_stats, _record_run())
+
+
+## このゲームを通しの記録に入れて、リザルト画面に出す称号とお知らせを返す。
+## 記録に入れないゲームでも、「つづきから」のときは、記録に入らないことを知らせる。
+func _record_run() -> ResultScreen.RunInfo:
+	var info: ResultScreen.RunInfo = ResultScreen.RunInfo.new()
+	if not _counts_as_run:
+		info.not_counted = GameStart.mode == GameStart.Mode.CONTINUE
+		return info
+	var record: RunRecord = RunRecord.new(RunRecord.Course.MAIN, record_path)
+	record.read()
+	info.counted = true
+	info.title_name = RunTitles.name_for(
+			RunRecord.cleared_count(_stats.reached_stage, _stats.cleared_all), _stats.cleared_all)
+	info.new_record = record.record_run(_difficulty, _stats.reached_stage, _stats.cleared_all)
+	# 「やり直す」で同じゲームをもう一度記録しないよう、一度記録したら外す（やり直すと、また入れる）。
+	_counts_as_run = false
+	return info
 
 
 ## 一時停止（仕様書 4-1）。面もタイマーも音もまとめて止まり、記録の時間も進まない

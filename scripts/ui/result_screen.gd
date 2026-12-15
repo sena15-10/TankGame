@@ -10,6 +10,23 @@ signal title_selected
 
 const HEADING_GAME_OVER: String = "GAME OVER"
 const HEADING_ALL_CLEAR: String = "ALL CLEAR"
+## 通しの記録を更新したときのお知らせ。
+const NEW_RECORD_TEXT: String = "記録更新！"
+## 「つづきから」で遊んだゲームのお知らせ（通しの記録は、「はじめから」のゲームだけ）。
+const NOT_COUNTED_TEXT: String = "「つづきから」の回は、通しの記録に入りません"
+
+
+## 通しの記録（称号）について、リザルト画面に出すこと。game.gd が作って渡す。
+class RunInfo:
+	extends RefCounted
+	## 通しの記録に入れたゲームか（「はじめから」で最初の面から遊んだか）。
+	var counted: bool = false
+	## このゲームの称号（counted のときだけ）。
+	var title_name: String = ""
+	## 今までの記録を超えたか（counted のときだけ）。
+	var new_record: bool = false
+	## 「つづきから」のゲームで、記録に入らないことを知らせるか。
+	var not_counted: bool = false
 
 @onready var _heading_label: Label = %HeadingLabel
 @onready var _stage_value: Label = %StageValue
@@ -17,6 +34,9 @@ const HEADING_ALL_CLEAR: String = "ALL CLEAR"
 @onready var _misses_value: Label = %MissesValue
 @onready var _play_time_value: Label = %PlayTimeValue
 @onready var _total_time_value: Label = %TotalTimeValue
+@onready var _rank_name: Label = %RankName
+@onready var _rank_value: Label = %RankValue
+@onready var _run_note_label: Label = %RunNoteLabel
 @onready var _retry_button: Button = %RetryButton
 @onready var _title_button: Button = %TitleButton
 
@@ -26,14 +46,29 @@ func _ready() -> void:
 	_title_button.pressed.connect(title_selected.emit)
 
 
-## stats の記録を表示して、画面を出す。
-func show_result(stats: GameStats) -> void:
+## stats の記録を表示して、画面を出す。run_info が無い（確認用シーンなど）ときは、称号の行を出さない。
+func show_result(stats: GameStats, run_info: RunInfo = null) -> void:
 	_heading_label.text = HEADING_ALL_CLEAR if stats.cleared_all else HEADING_GAME_OVER
 	_stage_value.text = "STAGE %d" % stats.reached_stage
 	_kills_value.text = "%d 台" % stats.enemies_destroyed
 	_misses_value.text = "%d 回" % stats.misses
 	_play_time_value.text = GameStats.format_time(stats.play_seconds)
 	_total_time_value.text = GameStats.format_time(stats.total_seconds)
+	_show_run_info(run_info)
 	show()
 	# マウスを使わなくても Enter ですぐ選べるよう、「やり直す」を選んでおく。
 	_retry_button.grab_focus()
+
+
+func _show_run_info(run_info: RunInfo) -> void:
+	var counted: bool = run_info != null and run_info.counted
+	_rank_name.visible = counted
+	_rank_value.visible = counted
+	_rank_value.text = run_info.title_name if counted else ""
+	var note: String = ""
+	if counted and run_info.new_record:
+		note = NEW_RECORD_TEXT
+	elif run_info != null and run_info.not_counted:
+		note = NOT_COUNTED_TEXT
+	_run_note_label.text = note
+	_run_note_label.visible = not note.is_empty()

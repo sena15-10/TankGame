@@ -10,6 +10,7 @@ extends Control
 ## 「はじめから」と「面をえらぶ（テスト用）」は、人数とモードをえらぶ画面（PlayerSelect）→ 難易度をえらぶ画面
 ## （DifficultySelect）の順に選んでから始める（仕様書 4-3 の 1）。難易度の画面の「もどる」は、人数の画面へ戻る。
 ## 「つづきから」は、セーブに人数を書いていないので、1人で始める。
+## タイトルの下に、通しの記録（「はじめから」で、つづきからを使わずに進めた面）の称号を出す。
 ## どう始めるか（何面から・どのボタンで・何人で・どの難易度で）は、ゲームの画面へ移る前に GameStart に入れて渡す。
 
 ## 「はじめから」のあと、難易度が選ばれた（GameStart に始め方を入れたあと）。
@@ -25,6 +26,10 @@ signal stage_selected(stage_number: int)
 
 ## セーブがあるときの「つづきから」の文字。%d に始める面、%s に難易度の名前（つづきから遊ぶ難易度）が入る。
 const CONTINUE_TEXT_FORMAT: String = "つづきから（STAGE %d・%s）"
+## 通しの記録の称号の文字。%s に称号、難易度の名前、どこまで行ったか（例: 23面まで）が入る。
+const RECORD_TEXT_FORMAT: String = "称号：%s（%s・%s）"
+## 通しの記録がまだ無いときの文字。
+const NO_RECORD_TEXT: String = "称号：なし（「はじめから」で通して遊ぶと記録されます）"
 ## タイトル画面で静かに流し続ける BGM。
 const TITLE_BGM: AudioStream = preload("res://assets/bgm/title_bgm.wav")
 ## 面を選ぶボタンの大きさ（px）と文字の大きさ。30面なら 10 個ずつ 3 段に並ぶ。
@@ -42,6 +47,8 @@ const STAGE_BUTTON_FONT_SIZE: int = 18
 var settings_path: String = GameSettings.DEFAULT_PATH
 ## セーブのファイル。確認用シーンでは、本物の記録を使わないよう別のファイルにする。
 var save_path: String = SaveData.DEFAULT_PATH
+## 通しの記録のファイル。確認用シーンでは、本物の記録を使わないよう別のファイルにする。
+var record_path: String = RunRecord.DEFAULT_PATH
 
 ## 難易度をえらぶ画面で難易度を選んだあとの始め方と、始める面（開いたボタンで決まる）と、人数の画面で選んだ人数。
 var _pending_mode: GameStart.Mode = GameStart.Mode.NEW_GAME
@@ -52,6 +59,7 @@ var _bgm_player: AudioStreamPlayer = null
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
 @onready var _continue_button: Button = %ContinueButton
+@onready var _record_label: Label = %RecordLabel
 @onready var _how_to_play_button: Button = %HowToPlayButton
 @onready var _stage_make_button: Button = %StageMakeButton
 @onready var _settings_button: Button = %SettingsButton
@@ -73,6 +81,7 @@ func _ready() -> void:
 	_stage_make_button.pressed.connect(_on_stage_make_button_pressed)
 	_settings_button.pressed.connect(_on_settings_button_pressed)
 	_update_continue_button()
+	_update_record_label()
 	# 設定画面を閉じたら、選択を「設定」に戻す（Enter で続けて開け閉めできるように）。
 	_settings_screen.closed.connect(_settings_button.grab_focus)
 	_load_settings().apply()
@@ -189,6 +198,18 @@ func _update_continue_button() -> void:
 	if can_continue:
 		_continue_button.text = CONTINUE_TEXT_FORMAT % [
 				save.continue_stage(StageLoader.count_stages()), Difficulty.LABELS[save.difficulty]]
+
+
+## 本編の通しの記録のうち、いちばん先まで行った難易度の称号を出す（例: 「称号：伍長（ふつう・23面まで）」）。
+func _update_record_label() -> void:
+	var record: RunRecord = RunRecord.new(RunRecord.Course.MAIN, record_path)
+	record.read()
+	if not record.has_any_record():
+		_record_label.text = NO_RECORD_TEXT
+		return
+	var level: Difficulty.Level = record.best_level()
+	_record_label.text = RECORD_TEXT_FORMAT % [record.title_name(level), Difficulty.LABELS[level],
+			RunRecord.reach_text(record.reached_stages[level], record.all_clears[level])]
 
 
 func _on_how_to_play_button_pressed() -> void:
