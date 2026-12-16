@@ -31,6 +31,7 @@ const ENEMY_SCENES: Dictionary[String, PackedScene] = {
 	"graybrown": preload("res://scenes/enemy_graybrown.tscn"),
 	"pink": preload("res://scenes/enemy_pink.tscn"),
 	"gold": preload("res://scenes/enemy_gold.tscn"),
+	"darkred": preload("res://scenes/enemy_darkred.tscn"),
 }
 
 ## 敵がねらう自機を、いちばん近い生きている自機へ付け替える間隔（秒）。毎フレーム付け替えると、
