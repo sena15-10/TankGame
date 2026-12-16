@@ -9,6 +9,7 @@ extends RefCounted
 ## 画像は上下左右につなぎ目なしで並べられるので、面ごとにずらす位置を変えて、面ごとに違う床に見せる。
 ## 床の素材は10面ごとに変える（仕様書 11-4。同じ床が40面続くと単調で、先へ進んだことも分かりにくいため）。
 ## 41〜50面は、強い敵と戦う場所に見せるため、こげ跡のあるコンクリートにする。
+## エクストラステージの床（こわれた道路）は、この一覧には入れず、ExtraRoadStyle に置く。
 
 ## 床の画像（どれも 512×512、つなぎ目なし）。作り方は tools/make_floor_texture.py。
 ## 並びは 1〜10面・11〜20面・21〜30面・31〜40面・41〜50面の順（木の板・畳・テーブルクロス・濃い木の机・コンクリート）。
@@ -79,11 +80,14 @@ var _texture_offset: Vector2 = Vector2.ZERO
 
 
 ## stage_number が同じなら、いつも同じ模様になる。床の素材も stage_number で決める。
-## chosen_area が 0 以上なら、その床にする（ステージメイクで床を選んだとき）。
+## chosen_area が 0 以上なら、その床にする（ステージメイクで床を選んだときと、エクストラステージ）。
 func _init(stage_number: int = 0, chosen_area: int = StageData.NO_FLOOR) -> void:
 	var area: int = clampi(chosen_area, 0, FLOOR_TEXTURES.size() - 1) if chosen_area >= 0 else area_of(stage_number)
 	_texture = FLOOR_TEXTURES[area]
 	_base_color = AREA_COLORS[area]
+	if chosen_area == ExtraRoadStyle.FLOOR_AREA:
+		_texture = ExtraRoadStyle.FLOOR_TEXTURE
+		_base_color = ExtraRoadStyle.FLOOR_COLOR
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	var seed_value: int = stage_number
 	rng.seed = hash(seed_value)

@@ -8,8 +8,9 @@ extends RefCounted
 ## 木の壁は色をぬった積み木、赤い壁はひびの入ったレンガ、外周の壁は太い木の枠に見せる（仕様書 11-4）。
 ## 外周の壁は、中の壁と同じ「木の壁（#）」だが、ここが場の端だと分かるよう、濃い色の枠として描く。
 ## 41〜50面は、木の壁と外周の枠を黒い壁にする（色と画像は WallDarkStyle。光る縁は Stage があとで重ねる）。
+## エクストラステージは、赤い壁を道路工事のバリケードにする（色と画像は ExtraRoadStyle）。
 
-enum Style { WOOD, BRICK }
+enum Style { WOOD, BRICK, BARRICADE }
 
 ## 上の面の表面の画像（256×256、つなぎ目なし）。マスの位置で切り出すので、つながった壁は模様もつながる。
 const WOOD_TEXTURE: Texture2D = preload("res://assets/textures/wall_wood.png")
@@ -77,6 +78,12 @@ static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vec
 	var side_color: Color = WOOD_SIDE_COLOR if is_wood else BRICK_SIDE_COLOR
 	var edge_color: Color = WOOD_EDGE_COLOR if is_wood else BRICK_EDGE_COLOR
 	var highlight_color: Color = WOOD_HIGHLIGHT_COLOR if is_wood else BRICK_HIGHLIGHT_COLOR
+	var is_barricade: bool = style == Style.BARRICADE
+	if is_barricade:
+		top_color = ExtraRoadStyle.BARRICADE_TOP_COLOR
+		side_color = ExtraRoadStyle.BARRICADE_SIDE_COLOR
+		edge_color = ExtraRoadStyle.BARRICADE_EDGE_COLOR
+		highlight_color = ExtraRoadStyle.BARRICADE_HIGHLIGHT_COLOR
 	if is_frame:
 		top_color = FRAME_TOP_COLOR
 		side_color = FRAME_SIDE_COLOR
@@ -93,6 +100,8 @@ static func draw_block(canvas: CanvasItem, cell: Vector2i, solid: Dictionary[Vec
 	var texture: Texture2D = null
 	if VisualStyle.use_images:
 		texture = WOOD_TEXTURE if is_wood else BRICK_TEXTURE
+		if is_barricade:
+			texture = ExtraRoadStyle.BARRICADE_TEXTURE
 		if is_frame:
 			# 左右の列（角をのぞく）は木目を縦に、上下の列と四すみは横にする。
 			var on_side: bool = cell.y > 0 and cell.y < Constants.STAGE_ROWS - 1

@@ -12,7 +12,7 @@ var stage_number: int = 0
 ## 使っている地形ファイルの名前（例: "T8_b"）。地形だけを読んだときは空。
 var terrain_name: String = ""
 ## 床の種類（FloorPainter.FLOOR_TEXTURES の番号）。NO_FLOOR（-1）なら、面の番号から決める（本編の面）。
-## ステージメイクで床を選んだときだけ 0 以上にする。
+## ステージメイクで床を選んだときと、エクストラステージ（ExtraRoadStyle.FLOOR_AREA）だけ 0 以上にする。
 var floor_area: int = NO_FLOOR
 ## 木の壁（#）の見た目（WallDarkStyle.WALL_STYLE_KEYS の番号。0 ふつうの壁、1 黒い壁）。
 ## NO_WALL_STYLE（-1）なら、床（選んでいなければ面の番号）に合わせる（本編の面と、壁を選ぶ前に保存したステージ）。

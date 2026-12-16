@@ -2,7 +2,7 @@ extends Control
 ## エクストラステージ（EX-1〜EX-10）と、ステージメイクでのダークレッドの解放の確認用。
 ## 次のことを自動で調べて OK / NG を出す:
 ## ・読みこみ: EX-1〜EX-10 の 10 面が、3 つの難易度とも読める。敵は 10 台まで。EX-10 にダークレッドがいる
-## ・呼び方: 面は「EX-3」、記録は「EX-7まで」「全面クリア」と出る。床はコンクリート（壁は黒い壁）
+## ・呼び方: 面は「EX-3」、記録は「EX-7まで」「全面クリア」と出る。床はこわれた道路で、壁は黒い壁
 ## ・タイトル: 本編の最後の面をクリアするまで「エクストラ」ボタンは出ない。クリアすると出る
 ## ・セーブしない: エクストラで遊んでも、本編の「つづきから」のセーブは変わらない
 ## ・通しの記録: エクストラを EX-1 から EX-10 までクリアすると、記録のエクストラの欄に「全面クリア」が入る。本編の欄は変わらない
@@ -102,14 +102,14 @@ func _check_load() -> bool:
 func _check_labels() -> bool:
 	var data: StageData = StageLoader.load_stage(CourseStages.stage_path(EXTRA, 3))
 	CourseStages.apply_look(EXTRA, data)
-	var floor_key: String = FloorPainter.FLOOR_KEYS[data.floor_area]
+	var road: bool = ExtraRoadStyle.applies_to(data) and WallDarkStyle.uses_dark(data)
 	var label: String = CourseStages.label(EXTRA, 3)
 	var reach: String = CourseStages.reach_text(EXTRA, 7, false)
 	var all_clear: String = CourseStages.reach_text(EXTRA, EXTRA_STAGES, true)
 	var main_label: String = CourseStages.label(RunRecord.Course.MAIN, 23)
-	_notes[1] = "%s・%s・%s・本編 %s・床 %s" % [label, reach, all_clear, main_label, floor_key]
+	_notes[1] = "%s・%s・%s・本編 %s・道路の床と黒い壁 %s" % [label, reach, all_clear, main_label, _yes(road)]
 	return (label == "EX-3" and reach == "EX-7まで" and all_clear == "全面クリア"
-			and main_label == "STAGE 23" and floor_key == CourseStages.EXTRA_FLOOR_KEY)
+			and main_label == "STAGE 23" and road)
 
 
 ## 本編をクリアしていないセーブと、クリアしたセーブで、タイトルを開いてボタンを見る。

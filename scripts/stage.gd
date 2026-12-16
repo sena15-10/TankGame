@@ -27,6 +27,8 @@ var _solid_cells: Dictionary[Vector2i, bool] = {}
 var _floor: FloorPainter = FloorPainter.new()
 ## 41〜50面は、木の壁を黒い壁にして、まわりに光る縁を回す（WallDarkStyle）。
 var _dark_walls: bool = false
+## 赤い壁の見た目。エクストラステージだけ、道路工事のバリケードにする（ExtraRoadStyle）。
+var _breakable_style: WallPainter.Style = WallPainter.Style.BRICK
 
 
 func _enter_tree() -> void:
@@ -50,6 +52,8 @@ func build(data: StageData) -> void:
 	_floor = FloorPainter.new(data.stage_number, data.floor_area)
 	# ステージメイクで壁を選んだときはその壁、床だけを選んだときは、その床を使う面と同じ壁にする（41〜50面の床なら黒い壁）。
 	_dark_walls = WallDarkStyle.uses_dark(data)
+	_breakable_style = (WallPainter.Style.BARRICADE if ExtraRoadStyle.applies_to(data)
+			else WallPainter.Style.BRICK)
 	_update_solid_cells()
 	_rebuild_body($Walls as StaticBody2D, Constants.LAYER_WALL, _wall_cells)
 	# 弾のマスクには穴のレイヤーを入れていないので、弾は穴の上を通り抜ける。
@@ -130,7 +134,7 @@ func _draw() -> void:
 	for cell: Vector2i in _wall_cells:
 		WallPainter.draw_block(self, cell, _solid_cells, WallPainter.Style.WOOD, _dark_walls)
 	for cell: Vector2i in _breakable_cells:
-		WallPainter.draw_block(self, cell, _solid_cells, WallPainter.Style.BRICK)
+		WallPainter.draw_block(self, cell, _solid_cells, _breakable_style)
 	if _dark_walls:
 		WallDarkStyle.draw_glow_edges(self, _wall_cells, _solid_cells)
 

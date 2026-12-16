@@ -5,16 +5,13 @@ extends RefCounted
 ## 「つづきから」は無く、毎回 EX-1 から通しで遊ぶ。どこまで行ったかは、通しの記録（RunRecord）の
 ## エクストラの欄に、本編とは別に残す。
 ## 例: エクストラの 3 面目は stages/extra/ex_03.json を読み、開始表示に「EX-3」と出す。
-##     床は 41〜50 面と同じコンクリート（壁は床に合わせて黒い壁になる）。
+##     床はエクストラだけの「こわれた道路」、赤い壁は道路工事のバリケード（ExtraRoadStyle。壁は黒い壁）。
 
 ## 本編の面の呼び方。%d に面の番号が入る。
 const MAIN_LABEL_FORMAT: String = "STAGE %d"
 ## エクストラのステージファイルと、面の呼び方。%d に面の番号（1〜）が入る。
 const EXTRA_STAGE_PATH_FORMAT: String = "res://stages/extra/ex_%02d.json"
 const EXTRA_LABEL_FORMAT: String = "EX-%d"
-## エクストラの床（FloorPainter.FLOOR_KEYS の名前）。仕様書では【要決定】のため、決まるまでは
-## 41〜50 面と同じにする（壁は床に合わせて黒い壁になる。WallDarkStyle）。
-const EXTRA_FLOOR_KEY: String = "concrete"
 ## 通しの記録の「どこまで行ったか」の文字。%s に面の呼び方が入る（例: 「EX-7まで」）。
 const REACH_TEXT_FORMAT: String = "%sまで"
 const ALL_CLEAR_TEXT: String = "全面クリア"
@@ -50,10 +47,10 @@ static func reach_text(course: RunRecord.Course, reached_stage: int, all_clear: 
 
 
 ## 読みこんだ面の見た目を、コースに合わせる。本編は面の番号で床が決まるので何もしない。
-## エクストラは、どの面も EXTRA_FLOOR_KEY の床にする（面の番号は 1〜10 なので、そのままだと木の板になる）。
+## エクストラは、どの面もエクストラだけの床にする（面の番号は 1〜10 なので、そのままだと木の板になる）。
 static func apply_look(course: RunRecord.Course, data: StageData) -> void:
 	if course == RunRecord.Course.EXTRA:
-		data.floor_area = FloorPainter.FLOOR_KEYS.find(EXTRA_FLOOR_KEY)
+		data.floor_area = ExtraRoadStyle.FLOOR_AREA
 
 
 ## エクストラを遊べるか（本編の最後の面をクリアしたか。セーブ save_path の印を見る）。

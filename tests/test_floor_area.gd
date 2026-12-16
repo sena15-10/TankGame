@@ -5,9 +5,11 @@ extends Node2D
 ## ・画像: 5枚とも 512×512 で、マス（32px）の倍数になっている（ずらしてもマスの区切りがそろうように）
 ## ・見分け: どの床でも、敵の12色・自機・木の壁・赤い壁・外周の枠・穴が、床とはっきり違う色になっている
 ##   （床の中でいちばん近い1割の所との色の差 ΔE が MIN_DELTA_E 以上。今までの木の床でいちばん近い灰が約25）
+## ・エクストラ: EX の面は、こわれた道路の床・バリケードの赤い壁・黒い壁になる（ExtraRoadStyle）。
+##   本編の面はレンガのまま。道路の床でも、敵の色・自機・バリケード・黒い壁・外周の枠・穴・白い弾が見分けられる
 ## 調べ終わったら本物の面を出す。自分で見比べられる。
 ## 41〜50面のステージファイルはまだないので、その面は最後の面（40面）の地形と敵を借りて、床だけ41面として出す。
-## [1]〜[5] その床の最初の面  [N] 次の面  [B] 前の面  [I] 画像/図形
+## [1]〜[5] その床の最初の面  [6] EX-5（エクストラの床と赤い壁）  [N] 次の面  [B] 前の面  [I] 画像/図形
 
 const AREA_NAMES: Array[String] = ["木の板", "畳", "テーブルクロス", "濃い木の机", "コンクリート"]
 ## 面と、その面の床の番号（FloorPainter.FLOOR_TEXTURES の番号）。
@@ -22,11 +24,16 @@ const MIN_DELTA_E: float = 20.0
 ## 床の中の「いちばん近い1割」を数えるときの割合と、間引いて調べる間隔（px）。
 const NEAREST_RATIO: float = 0.1
 const SAMPLE_STEP: int = 7
+## エクストラの床を見るのに使う面（赤い壁・黒い壁・穴がそろっている EX-5）。
+const EXTRA_PREVIEW_STAGE: int = 5
+const BULLET_COLOR: Color = Color.WHITE
 
 var _world: World = null
 var _stage_number: int = 1
 var _label: Label = null
 var _result: String = ""
+## いま出しているのが、エクストラの面か。
+var _showing_extra: bool = false
 
 
 func _ready() -> void:
@@ -40,15 +47,22 @@ func _ready() -> void:
 	var images_ok: bool = _check_images()
 	var closest: Array = _closest_contrast()
 	var contrast_ok: bool = float(closest[0]) >= MIN_DELTA_E
+	var extra_ok: bool = _check_extra_look()
+	var road: Array = _closest_on(ExtraRoadStyle.FLOOR_TEXTURE, _road_target_colors())
+	var road_ok: bool = float(road[0]) >= MIN_DELTA_E
 	_result = "面と床 %s   画像 %s   見分け %s（いちばん近いのは %s の床の %s で ΔE %.0f）" % [
 			_ok(areas_ok), _ok(images_ok), _ok(contrast_ok), closest[1], closest[2], closest[0]]
+	_result += "\nエクストラの床と壁 %s   見分け %s（いちばん近いのは %s で ΔE %.0f）" % [
+			_ok(extra_ok), _ok(road_ok), road[1], road[0]]
 	print("10面ごとの床の確認: " + _result)
 	_start_stage(1)
 
 
 func _process(_delta: float) -> void:
-	_label.text = "床の確認 STAGE %d（%s・%s）  [1]〜[5] 床  [N]/[B] 面  [I] 画像/図形\n%s" % [
-			_stage_number, AREA_NAMES[FloorPainter.area_of(_stage_number)],
+	var floor_name: String = "こわれた道路" if _showing_extra else AREA_NAMES[FloorPainter.area_of(_stage_number)]
+	var course: RunRecord.Course = RunRecord.Course.EXTRA if _showing_extra else RunRecord.Course.MAIN
+	_label.text = "床の確認 %s（%s・%s）  [1]〜[5] 床  [6] エクストラ  [N]/[B] 面  [I] 画像/図形\n%s" % [
+			CourseStages.label(course, _stage_number), floor_name,
 			"画像" if VisualStyle.use_images else "図形", _result]
 
 
@@ -61,13 +75,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			var area: int = key_event.physical_keycode - KEY_1
 			_start_stage(mini(area * FloorPainter.STAGES_PER_AREA + GameStart.FIRST_STAGE, stage_count))
+		KEY_6:
+			_start_extra()
 		KEY_N:
 			_start_stage(_stage_number % stage_count + 1)
 		KEY_B:
 			_start_stage((_stage_number + stage_count - 2) % stage_count + 1)
 		KEY_I:
 			VisualStyle.use_images = not VisualStyle.use_images
-			_start_stage(_stage_number)
+			if _showing_extra:
+				_start_extra()
+			else:
+				_start_stage(_stage_number)
 
 
 func _check_areas() -> bool:
@@ -81,7 +100,9 @@ func _check_areas() -> bool:
 
 
 func _check_images() -> bool:
-	for texture: Texture2D in FloorPainter.FLOOR_TEXTURES:
+	var textures: Array[Texture2D] = FloorPainter.FLOOR_TEXTURES.duplicate()
+	textures.append(ExtraRoadStyle.FLOOR_TEXTURE)
+	for texture: Texture2D in textures:
 		if texture == null or texture.get_width() != TEXTURE_SIZE or texture.get_height() != TEXTURE_SIZE:
 			return false
 		if TEXTURE_SIZE % Constants.TILE_SIZE != 0:
@@ -89,17 +110,53 @@ func _check_images() -> bool:
 	return true
 
 
+## EX の面だけが、エクストラの床と赤い壁になるか。本編と、ステージメイクの床の一覧には出てこないか。
+func _check_extra_look() -> bool:
+	if FloorPainter.FLOOR_TEXTURES.has(ExtraRoadStyle.FLOOR_TEXTURE):
+		return false
+	var extra: World = _make_world(_load_extra())
+	var extra_stage: Node = extra.find_child("Stage", true, false)
+	var extra_floor: FloorPainter = extra_stage.get("_floor")
+	var ok: bool = (extra_floor._texture == ExtraRoadStyle.FLOOR_TEXTURE and extra_stage.get("_dark_walls")
+			and extra_stage.get("_breakable_style") == WallPainter.Style.BARRICADE)
+	_remove_world(extra)
+	var main: World = _make_world(StageLoader.load_stage(StageLoader.stage_path(LAST_PREVIEW_STAGE)))
+	var main_stage: Node = main.find_child("Stage", true, false)
+	ok = ok and main_stage.get("_breakable_style") == WallPainter.Style.BRICK
+	_remove_world(main)
+	return ok
+
+
 ## [いちばん小さい色の差, 床の名前, 見分けたいものの名前] を返す。
 func _closest_contrast() -> Array:
 	var targets: Dictionary[String, Color] = _target_colors()
 	var worst: Array = [INF, "", ""]
 	for area: int in FloorPainter.FLOOR_TEXTURES.size():
-		var floor_labs: Array[Vector3] = _sample_labs(FloorPainter.FLOOR_TEXTURES[area].get_image())
-		for target_name: String in targets:
-			var delta: float = _nearest_delta(floor_labs, _to_lab(targets[target_name]))
-			if delta < float(worst[0]):
-				worst = [delta, AREA_NAMES[area], target_name]
+		var closest: Array = _closest_on(FloorPainter.FLOOR_TEXTURES[area], targets)
+		if float(closest[0]) < float(worst[0]):
+			worst = [closest[0], AREA_NAMES[area], closest[1]]
 	return worst
+
+
+## texture の床の上で、targets のうちいちばん床に近いもの。[色の差, 見分けたいものの名前] を返す。
+func _closest_on(texture: Texture2D, targets: Dictionary[String, Color]) -> Array:
+	var floor_labs: Array[Vector3] = _sample_labs(texture.get_image())
+	var worst: Array = [INF, ""]
+	for target_name: String in targets:
+		var delta: float = _nearest_delta(floor_labs, _to_lab(targets[target_name]))
+		if delta < float(worst[0]):
+			worst = [delta, target_name]
+	return worst
+
+
+## エクストラの床の上で見分けたいもの。木の壁はいつも黒い壁、赤い壁はバリケードなので、本編の壁の色と入れかえる。
+func _road_target_colors() -> Dictionary[String, Color]:
+	var colors: Dictionary[String, Color] = _target_colors()
+	colors["木の壁"] = WallDarkStyle.TOP_COLOR
+	colors["外周の枠"] = WallDarkStyle.FRAME_TOP_COLOR
+	colors["赤い壁"] = ExtraRoadStyle.BARRICADE_TOP_COLOR
+	colors["白い弾"] = BULLET_COLOR
+	return colors
 
 
 func _target_colors() -> Dictionary[String, Color]:
@@ -165,10 +222,35 @@ func _start_stage(stage_number: int) -> void:
 	if data == null:
 		return
 	data.stage_number = stage_number
+	_show(data, stage_number, false)
+
+
+func _start_extra() -> void:
+	_show(_load_extra(), EXTRA_PREVIEW_STAGE, true)
+
+
+func _load_extra() -> StageData:
+	var course: RunRecord.Course = RunRecord.Course.EXTRA
+	var data: StageData = StageLoader.load_stage(CourseStages.stage_path(course, EXTRA_PREVIEW_STAGE))
+	CourseStages.apply_look(course, data)
+	return data
+
+
+func _show(data: StageData, stage_number: int, is_extra: bool) -> void:
 	if _world != null:
-		remove_child(_world)
-		_world.queue_free()
+		_remove_world(_world)
 	_stage_number = stage_number
-	_world = World.new()
-	add_child(_world)
-	_world.build(data)
+	_showing_extra = is_extra
+	_world = _make_world(data)
+
+
+func _make_world(data: StageData) -> World:
+	var world: World = World.new()
+	add_child(world)
+	world.build(data)
+	return world
+
+
+func _remove_world(world: World) -> void:
+	remove_child(world)
+	world.queue_free()
