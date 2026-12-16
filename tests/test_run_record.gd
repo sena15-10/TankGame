@@ -1,11 +1,13 @@
 extends Node
-## 通しの記録と称号の確認用。始まるとすぐ、次のことを自動で調べて OK / NG を出す（本編を早送りで動かすので 15 秒ほど）:
+## 通しの記録と称号の確認用。始まるとすぐ、次のことを自動で調べて OK / NG を出す（本編を早送りで動かすので 20 秒ほど）:
 ## ・データ: 記録より多くの面をクリアしたときだけ書きかえる。難易度ごとに別に持つ。全面クリアを覚える。
 ##   本編とエクストラは別の欄で、片方を書いてももう片方は消えない。無い・壊れたファイルは記録なし
 ## ・称号: 5 面クリアごとに上がり、最後の面までクリアすると「英雄」
 ## ・タイトル: 記録が無いと「称号：なし…」。あると、いちばん先まで行った難易度（同じなら難しいほう）の称号が出る
 ## ・本編: 「はじめから」で GAME OVER になると記録され、リザルトに称号と「記録更新！」が出る。「やり直す」で
 ##   同じ面で終わっても記録更新にならない。「つづきから」では記録せず、記録に入らないことを知らせる
+## ・途中でやめる: 「CLEAR」の表示中に一時停止から「タイトルへ」でやめると、その面もクリアした数に入れて記録する。
+##   遊んでいる途中で窓を閉じても記録する。前の記録より手前でやめても記録は減らない。「つづきから」では記録しない
 ## 本物の記録（user://records.cfg）とセーブ（user://save.cfg）は使わない。確認用のファイルは、終わったら消す。
 
 enum Check { WAITING, OK, NG }
@@ -32,7 +34,7 @@ const AUTO_TIME_SCALE: float = 4.0
 const WAIT_TIMEOUT: float = 8.0
 const PANEL_LAYER: int = 2
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
-const PANEL_HEIGHT: float = 44.0
+const PANEL_HEIGHT: float = 80.0
 const TEXT_MARGIN: float = 8.0
 const FONT_SIZE: int = 13
 const CHECK_BBCODE: Array[String] = [
@@ -42,9 +44,12 @@ const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 
 var _label: RichTextLabel = null
 var _main: Node2D = null
-## 上から順に: データ、称号、タイトル、本編。
-var _checks: Array[Check] = [Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING]
+## 上から順に: データ、称号、タイトル、本編、途中でやめる。
+var _checks: Array[Check] = [
+	Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING,
+]
 var _game_note: String = "-"
+var _quit_note: String = "-"
 
 
 func _ready() -> void:
@@ -54,6 +59,7 @@ func _ready() -> void:
 	_checks[2] = _result(_check_title_screen())
 	Engine.time_scale = AUTO_TIME_SCALE
 	_checks[3] = _result(await _check_game())
+	_checks[4] = _result(await _check_quit())
 	Engine.time_scale = 1.0
 	_remove_files()
 	GameStart.mode = GameStart.Mode.TRIAL
@@ -69,8 +75,9 @@ func _process(_delta: float) -> void:
 
 
 func _summary(words: Array[String]) -> String:
-	return "データ %s   称号 %s   タイトル %s   本編 %s（%s）" % [
-			words[_checks[0]], words[_checks[1]], words[_checks[2]], words[_checks[3]], _game_note]
+	return "データ %s   称号 %s   タイトル %s   本編 %s（%s）   途中でやめる %s（%s）" % [
+			words[_checks[0]], words[_checks[1]], words[_checks[2]], words[_checks[3]], _game_note,
+			words[_checks[4]], _quit_note]
 
 
 func _result(ok: bool) -> Check:
@@ -198,6 +205,56 @@ func _check_game() -> bool:
 			and not saved.has_record(Difficulty.Level.NORMAL))
 	_game_note = "はじめから %s → やり直す %s → つづきから %s" % [first, retry, continued]
 	return ok
+
+
+func _check_quit() -> bool:
+	_remove_files()
+	# 1 面をクリアして「CLEAR」が出ている間にやめる → 2 面まで（1 面クリア）。
+	_start_main(GameStart.Mode.NEW_GAME, Difficulty.Level.NORMAL)
+	if not await _wait_for(_is_playing):
+		_quit_note = "面が始まらない"
+		return false
+	for enemy: Enemy in (_main.get_node("World") as World).get_enemies():
+		enemy.take_hit()
+	var cleared: bool = await _wait_for(func() -> bool: return _message() == "CLEAR")
+	await _quit_to_title()
+	var after_clear: int = _read(RunRecord.Course.MAIN).reached_stages[Difficulty.Level.NORMAL]
+	# もう一度はじめから遊び、1 面の途中でやめる → 前の記録（2 面まで）のまま。
+	_start_main(GameStart.Mode.NEW_GAME, Difficulty.Level.NORMAL)
+	await _wait_for(_is_playing)
+	await _quit_to_title()
+	var after_worse: int = _read(RunRecord.Course.MAIN).reached_stages[Difficulty.Level.NORMAL]
+	# 遊んでいる途中で窓を閉じる（閉じるときに Godot が送る知らせだけを送り、本当には閉じない）。
+	_start_main(GameStart.Mode.NEW_GAME, Difficulty.Level.HARD)
+	await _wait_for(_is_playing)
+	_main.propagate_notification(NOTIFICATION_WM_CLOSE_REQUEST)
+	var after_close: int = _read(RunRecord.Course.MAIN).reached_stages[Difficulty.Level.HARD]
+	# 「つづきから」の途中でやめる → 記録しない。
+	var save: SaveData = SaveData.new(TEST_SAVE_PATH)
+	save.reached_stage = CONTINUE_STAGE
+	save.difficulty = Difficulty.Level.EASY
+	save.write()
+	_start_main(GameStart.Mode.CONTINUE, Difficulty.Level.EASY)
+	await _wait_for(_is_playing)
+	await _quit_to_title()
+	var after_continue: int = _read(RunRecord.Course.MAIN).reached_stages[Difficulty.Level.EASY]
+	_quit_note = "CLEAR 中 %d面・手前でやめる %d面・窓を閉じる %d面・つづきから %d面" % [
+			after_clear, after_worse, after_close, after_continue]
+	return (cleared and after_clear == 2 and after_worse == 2 and after_close == 1
+			and after_continue == RunRecord.NO_RECORD)
+
+
+## 本編を一時停止して「タイトルへ」を押す。画面の切り替えで、この確認用シーンまで消されないよう、
+## 切り替える間だけ「いまのシーン」から外しておき、出てきたタイトル画面を片づける。
+func _quit_to_title() -> void:
+	var tree: SceneTree = get_tree()
+	_main.call("_pause")
+	tree.current_scene = null
+	(_main.get_node("Hud/PauseMenu/%TitleButton") as Button).pressed.emit()
+	await _wait_for(func() -> bool: return tree.current_scene != null)
+	if tree.current_scene != null:
+		tree.current_scene.queue_free()
+	tree.current_scene = self
 
 
 ## リザルトの「称号/お知らせ」（称号の行が出ていなければ -）。

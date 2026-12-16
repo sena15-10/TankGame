@@ -103,6 +103,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pause()
 
 
+## 遊んでいる途中で窓を閉じたときも、そこまでの通しの記録を残す。
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_record_run()
+
+
 func _process(delta: float) -> void:
 	if _is_game_running():
 		_stats.add_time(delta, _phase == Phase.PLAYING)
@@ -343,18 +349,21 @@ func _show_result() -> void:
 
 
 ## このゲームを通しの記録に入れて、リザルト画面に出す称号とお知らせを返す。
+## 途中でやめるとき（一時停止から「タイトルへ」・窓を閉じる）も、そこまでの記録を残すために呼ぶ。
 ## 記録に入れないゲームでも、「つづきから」のときは、記録に入らないことを知らせる。
 func _record_run() -> ResultScreen.RunInfo:
 	var info: ResultScreen.RunInfo = ResultScreen.RunInfo.new()
 	if not _counts_as_run:
 		info.not_counted = GameStart.mode == GameStart.Mode.CONTINUE
 		return info
+	# 「CLEAR」の表示中にやめたときは、その面もクリアした数に入るよう、次の面に着いたことにする（セーブと同じ）。
+	var reached_stage: int = _stats.reached_stage + (1 if _phase == Phase.CLEARED else 0)
 	var record: RunRecord = RunRecord.new(RunRecord.Course.MAIN, record_path)
 	record.read()
 	info.counted = true
 	info.title_name = RunTitles.name_for(
-			RunRecord.cleared_count(_stats.reached_stage, _stats.cleared_all), _stats.cleared_all)
-	info.new_record = record.record_run(_difficulty, _stats.reached_stage, _stats.cleared_all)
+			RunRecord.cleared_count(reached_stage, _stats.cleared_all), _stats.cleared_all)
+	info.new_record = record.record_run(_difficulty, reached_stage, _stats.cleared_all)
 	# 「やり直す」で同じゲームをもう一度記録しないよう、一度記録したら外す（やり直すと、また入れる）。
 	_counts_as_run = false
 	return info
@@ -377,6 +386,8 @@ func _resume() -> void:
 
 
 func _on_title_selected() -> void:
+	# 途中でやめても、そこまでの記録を残す（リザルトから来たときは、もう記録してあるので何もしない）。
+	_record_run()
 	# 一時停止の画面から来たときは、止めたままだとタイトル画面のボタンも効かないので、先に動かす。
 	get_tree().paused = false
 	get_tree().change_scene_to_file(TITLE_SCENE_PATH)
