@@ -11,6 +11,8 @@ extends Control
 ## （DifficultySelect）の順に選んでから始める（仕様書 4-3 の 1）。難易度の画面の「もどる」は、人数の画面へ戻る。
 ## 「つづきから」は、セーブに人数を書いていないので、1人で始める。
 ## タイトルの下に、通しの記録（「はじめから」で、つづきからを使わずに進めた面）の称号を出す。
+## 右下には、集めたメダル（Medals）を並べる。上の段は本編のメダル、下の段はエクストラの勲章。
+## 持っていないメダルは灰色の「？」になる。
 ## どう始めるか（何面から・どのボタンで・何人で・どの難易度で）は、ゲームの画面へ移る前に GameStart に入れて渡す。
 
 ## 「はじめから」のあと、難易度が選ばれた（GameStart に始め方を入れたあと）。
@@ -60,6 +62,8 @@ var _bgm_player: AudioStreamPlayer = null
 @onready var _start_button: Button = %StartButton
 @onready var _continue_button: Button = %ContinueButton
 @onready var _record_label: Label = %RecordLabel
+@onready var _medal_row: MedalRow = %MedalRow
+@onready var _extra_medal_row: MedalRow = %ExtraMedalRow
 @onready var _how_to_play_button: Button = %HowToPlayButton
 @onready var _stage_make_button: Button = %StageMakeButton
 @onready var _settings_button: Button = %SettingsButton
@@ -82,6 +86,7 @@ func _ready() -> void:
 	_settings_button.pressed.connect(_on_settings_button_pressed)
 	_update_continue_button()
 	_update_record_label()
+	_update_medal_row()
 	# 設定画面を閉じたら、選択を「設定」に戻す（Enter で続けて開け閉めできるように）。
 	_settings_screen.closed.connect(_settings_button.grab_focus)
 	_load_settings().apply()
@@ -210,6 +215,14 @@ func _update_record_label() -> void:
 	var level: Difficulty.Level = record.best_level()
 	_record_label.text = RECORD_TEXT_FORMAT % [record.title_name(level), Difficulty.LABELS[level],
 			RunRecord.reach_text(record.reached_stages[level], record.all_clears[level])]
+
+
+## 通しの記録と同じファイルから、集めたメダルを読んで並べる。
+func _update_medal_row() -> void:
+	var medals: Medals = Medals.new(record_path)
+	medals.read()
+	_medal_row.set_medals(medals)
+	_extra_medal_row.set_medals(medals)
 
 
 func _on_how_to_play_button_pressed() -> void:

@@ -361,12 +361,24 @@ func _record_run() -> ResultScreen.RunInfo:
 	var record: RunRecord = RunRecord.new(RunRecord.Course.MAIN, record_path)
 	record.read()
 	info.counted = true
-	info.title_name = RunTitles.name_for(
-			RunRecord.cleared_count(reached_stage, _stats.cleared_all), _stats.cleared_all)
+	var cleared_stages: int = RunRecord.cleared_count(reached_stage, _stats.cleared_all)
+	info.title_name = RunTitles.name_for(cleared_stages, _stats.cleared_all)
 	info.new_record = record.record_run(_difficulty, reached_stage, _stats.cleared_all)
+	info.medal_news = _award_medals(cleared_stages)
 	# 「やり直す」で同じゲームをもう一度記録しないよう、一度記録したら外す（やり直すと、また入れる）。
 	_counts_as_run = false
 	return info
+
+
+## この通し（cleared_stages 面クリア）で条件に合ったメダルを記録して、新しくもらったか星が増えたメダルのお知らせを返す
+## （例: むずかしいで全クリア、ミス2回 → 「銅・銀・金・プラチナ・虹メダル★★★ 獲得！」）。
+func _award_medals(cleared_stages: int) -> Array[String]:
+	var medals: Medals = Medals.new(record_path)
+	medals.read()
+	var before: Dictionary[Medals.Kind, Difficulty.Level] = medals.levels.duplicate()
+	var changed: Array[Medals.Kind] = medals.award(
+			Medals.earned_in_main(cleared_stages, _stats.cleared_all, _stats.misses), _difficulty)
+	return Medals.news_lines(changed, _difficulty, before)
 
 
 ## 一時停止（仕様書 4-1）。面もタイマーも音もまとめて止まり、記録の時間も進まない

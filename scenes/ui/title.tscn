@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/title.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_screen.tscn" id="2"]
@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://scripts/ui/title_cursor.gd" id="12"]
 [ext_resource type="Resource" path="res://data/enemy_yellow_stats.tres" id="13"]
 [ext_resource type="Resource" path="res://data/enemy_lime_stats.tres" id="14"]
+[ext_resource type="Script" path="res://scripts/ui/medal_row.gd" id="15"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
 bg_color = Color(0.16, 0.1, 0.06, 0.85)
@@ -28,6 +29,22 @@ corner_radius_bottom_right = 14
 corner_radius_bottom_left = 14
 shadow_color = Color(0, 0, 0, 0.35)
 shadow_offset = Vector2(0, 6)
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_medals"]
+content_margin_left = 6.0
+content_margin_top = 4.0
+content_margin_right = 6.0
+content_margin_bottom = 4.0
+bg_color = Color(0.16, 0.1, 0.06, 0.85)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.85, 0.68, 0.42, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 
 [node name="Title" type="Control"]
 layout_mode = 3
@@ -245,6 +262,42 @@ theme_override_font_sizes/font_size = 16
 text = "クリック または Enter で選ぶ"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="MedalPanel" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -213.0
+offset_top = -124.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_medals")
+
+[node name="Rows" type="VBoxContainer" parent="MedalPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="MedalRow" type="Control" parent="MedalPanel/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("15")
+medal_radius = 13.0
+medal_spacing = 37.0
+star_radius = 5.0
+
+[node name="ExtraMedalRow" type="Control" parent="MedalPanel/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("15")
+show_extra = true
+medal_radius = 13.0
+medal_spacing = 37.0
+star_radius = 5.0
 
 [node name="PlayerSelect" parent="." instance=ExtResource("4")]
 
