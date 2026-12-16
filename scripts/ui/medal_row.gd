@@ -166,6 +166,8 @@ func _badge_points(center: Vector2) -> PackedVector2Array:
 
 func _draw_wedge(center: Vector2, radius: float, start: float, sweep: float, color: Color) -> void:
 	var points: PackedVector2Array = [center]
+	# 割り切れない分は捨ててよい（円をなめらかに見せるための、だいたいの分け方なので）。
+	@warning_ignore("integer_division")
 	var steps: int = maxi(2, CIRCLE_SEGMENTS / RAINBOW_COLORS.size())
 	for step_index: int in steps + 1:
 		var angle: float = start + sweep * float(step_index) / float(steps)
