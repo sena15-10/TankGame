@@ -6,6 +6,7 @@ extends Node
 ## ・色の層は、残っている敵のうち、いちばん新しく登場する色の層を1つだけ鳴らす。鳴っている間は、
 ##   土台とベースをその色の COLOR_GAIN_DB だけ下げる（「ベース曲×下げた量＋色の層」が、元の色の曲と同じ音になる）
 ## ・敵が減って残り1台になったら、ほかの層を LAST_ONE_DUCK_DB 下げて「残り1台」の層を入れる
+## ・専用の曲がある色（ダークレッド）が残っている間は、上の層を全部止めて、その曲だけを鳴らす。倒すと元の層に戻る
 ## 層の音は assets/bgm/layers/ にある（どれも同じ長さ・同じテンポ。依頼 B-11 で作ったもの）。
 ## assets/bgm/stage_bgm.wav（ベース曲）はゲームでは鳴らさないが、層を作り足すときの元の曲として残してある。
 
@@ -21,6 +22,7 @@ const LAST_ONE_DUCK_DB: float = -4.5
 const TYPE_ORDER: Array[String] = [
 	"gray", "brown", "blue", "yellow", "lime", "purple",
 	"red", "black", "white", "orange", "cyan", "graybrown", "pink", "gold",
+	"darkred",
 ]
 ## ベース曲の3つの層。3つを足すと、ベース曲（stage_bgm.wav）と同じ音になる。
 const DRUMS: AudioStream = preload("res://assets/bgm/layers/bgm_layer_base_drums.wav")
@@ -48,6 +50,13 @@ const COLOR_GAIN_DB: Dictionary[String, float] = {
 	"yellow": -1.9, "lime": -0.501, "purple": -2.8, "red": -1.306, "black": -1.307,
 	"white": -0.3, "orange": -1.8, "cyan": -3.481, "graybrown": -5.0, "pink": -4.5, "gold": -5.0,
 }
+## 専用の曲（それだけで1曲になっているもの）。ベース曲とは調も和音もちがい、重ねると音がにごるので、
+## 層のように足さず、ほかの層を全部止めて鳴らす。長さはほかの層と同じ。
+const SOLO_STREAMS: Dictionary[String, AudioStream] = {
+	"darkred": preload("res://assets/bgm/bgm_redblack.wav"),
+}
+## 専用の曲を鳴らす大きさ（dB）。曲がベース曲より約 2.2dB 大きく作られている（−17.4 と −19.6 LUFS）ので、そろえる。
+const SOLO_GAIN_DB: Dictionary[String, float] = {"darkred": -2.2}
 ## 層の名前。AudioStreamSynchronized の中の並び順でもある。
 const BASE_NAMES: Array[String] = ["drums", "bass", "rest"]
 const LAST_ONE_NAME: String = "last_one"
@@ -65,9 +74,11 @@ func _ready() -> void:
 	_sync = AudioStreamSynchronized.new()
 	var streams: Array[AudioStream] = [DRUMS, BASS, REST]
 	streams.append_array(COLOR_STREAMS.values())
+	streams.append_array(SOLO_STREAMS.values())
 	streams.append(LAST_ONE)
 	var names: Array[String] = BASE_NAMES.duplicate()
 	names.append_array(COLOR_STREAMS.keys())
+	names.append_array(SOLO_STREAMS.keys())
 	names.append(LAST_ONE_NAME)
 	_sync.stream_count = streams.size()
 	for i: int in streams.size():
@@ -151,7 +162,21 @@ static func target_volumes(remaining_types: Array[String], stage_enemy_count: in
 	}
 	for layer_color: String in COLOR_STREAMS:
 		volumes[layer_color] = duck_db if layer_color == color else SILENT_DB
+	for solo: String in SOLO_STREAMS:
+		volumes[solo] = SILENT_DB
+	var solo_color: String = playing_solo_color(remaining_types)
+	if not solo_color.is_empty():
+		for layer_name: String in volumes:
+			volumes[layer_name] = SOLO_GAIN_DB[solo_color] if layer_name == solo_color else SILENT_DB
 	return volumes
+
+
+## 残っている敵のうち、専用の曲がある色。いなければ ""。
+static func playing_solo_color(remaining_types: Array[String]) -> String:
+	for solo: String in SOLO_STREAMS:
+		if remaining_types.has(solo):
+			return solo
+	return ""
 
 
 ## 残っている敵のうち、いちばん新しく登場する色。その色に色の層がなければ ""（ベース曲だけ）。
