@@ -132,6 +132,10 @@ func _draw_flame(base_x: float, length: float, width: float, color: Color) -> vo
 
 
 func _physics_process(delta: float) -> void:
+	# ほかの弾や爆風で消えることが決まっても、queue_free() はコマの終わりまで消さないので、同じコマの中で
+	# 動く番が来ることがある。そのまま進むと、相殺したはずの弾が戦車を倒してしまうので、ここで止める。
+	if is_queued_for_deletion():
+		return
 	# 高速弾でも move_and_collide() が進む道のりを全部調べるので、薄い壁をすり抜けない。
 	var motion: Vector2 = direction * _speed * delta
 	for i: int in MAX_COLLISIONS_PER_FRAME:
