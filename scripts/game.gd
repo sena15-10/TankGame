@@ -23,7 +23,7 @@ const TITLE_SCENE_PATH: String = "res://scenes/ui/title.tscn"
 ## ミス表示（仕様書 4-3）。自機が撃破されてから、やり直し（または GAME OVER）までの間に出す。
 const MISS_TEXT: String = "MISS"
 ## 5 面クリアして残機が増えたときに、「CLEAR」の下に出す。
-const BONUS_LIFE_TEXT: String = "残機 +1"
+const BONUS_LIFE_TEXT: String = "残機 +%d"
 ## 難易度ごとの、ねらい撃ち率の倍率（仕様書 4-5）。
 const DIFFICULTY_DATA: Difficulty = preload("res://data/difficulty.tres")
 ## 確認用の無敵が入っているときに、画面上部の表示の後ろに足す。ふつうに遊んでいると思いこまないように出す。
@@ -116,9 +116,9 @@ func _process(delta: float) -> void:
 	_update_status()
 
 
-## 新しくゲームを始める（リザルトの「やり直す」も、ここから同じ始め方で始め直す）。残機は 3 から。
+## 新しくゲームを始める（リザルトの「やり直す」も、ここから同じ始め方で始め直す）。残機は本編 3、エクストラ 5 から（Lives）。
 func _start_new_game() -> void:
-	_lives.reset()
+	_lives.reset(GameStart.course)
 	_stats.reset()
 	_difficulty = _game_difficulty()
 	var first_stage: int = _first_stage()
@@ -176,7 +176,7 @@ func _debug_change_stage(step: int) -> void:
 	_phase_timer.stop()
 	# GAME OVER の後でも続けて確かめられるよう、残機が無ければ最初の数に戻す。
 	if _lives.is_empty():
-		_lives.reset()
+		_lives.reset(GameStart.course)
 	_counts_as_run = false
 	_start_stage(wrapi(_stage_number + step, 1, _stage_count + 1))
 
@@ -299,12 +299,12 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 		_save_all_clear()
 		_finish_game(Phase.ALL_CLEAR, ResultScreen.HEADING_ALL_CLEAR)
 	else:
-		# 5 面クリアするごとに残機が 1 増える（仕様書 4-2）。増えたことは「CLEAR」の下に出して知らせる。
-		var got_bonus_life: bool = _lives.add_clear()
+		# 5 面クリアするごとに残機が増える（本編は 1、エクストラは 3。仕様書 4-2）。増えた数は「CLEAR」の下に出して知らせる。
+		var bonus_lives: int = _lives.add_clear()
 		# 次の面から「つづきから」で始められるよう、クリアしたその場でセーブする（仕様書 F-18）。
 		_save_progress(_stage_number + 1)
 		_phase = Phase.CLEARED
-		_show_message("CLEAR", BONUS_LIFE_TEXT if got_bonus_life else "")
+		_show_message("CLEAR", BONUS_LIFE_TEXT % bonus_lives if bonus_lives > 0 else "")
 		_phase_timer.start(CLEAR_SECONDS)
 	_update_status()
 

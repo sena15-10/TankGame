@@ -6,6 +6,7 @@ extends Control
 ## ・タイトル: 本編の最後の面をクリアするまで「エクストラ」ボタンは出ない。クリアすると出る
 ## ・セーブしない: エクストラで遊んでも、本編の「つづきから」のセーブは変わらない
 ## ・通しの記録: エクストラを EX-1 から EX-10 までクリアすると、記録のエクストラの欄に「全面クリア」が入る。本編の欄は変わらない
+## ・残機: エクストラは 5 から始まり、EX-5 をクリアすると「残機 +3」が出て 8 になる。最大は 9。本編は 3 から +1 のまま
 ## ・解放: ダークレッドは、本編を全部クリアしても置けず、エクストラをクリアすると置ける。鍵の文字は「EX-10クリア」
 ## 本物のセーブと記録はよごさないよう、確認用のファイルを使い、終わったら消す。
 
@@ -29,7 +30,12 @@ const PANEL_LAYER: int = 2
 const FONT_SIZE: int = 13
 const TEXT_MARGIN: float = 8.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.75)
-const CHECK_NAMES: Array[String] = ["読みこみ", "呼び方", "タイトル", "セーブしない", "通しの記録", "解放"]
+const CHECK_NAMES: Array[String] = ["読みこみ", "呼び方", "タイトル", "セーブしない", "通しの記録", "解放", "残機"]
+## 残機が増える面と、遊んでいる間に見えるはずの残機（増える前と後）・増えたときの文字。
+const BONUS_STAGE: int = 5
+const LIVES_BEFORE: int = 5
+const LIVES_AFTER: int = 8
+const BONUS_TEXT: String = "残機 +3"
 const CHECK_TEXT: Array[String] = ["確認中", "OK", "NG"]
 
 var _main: Node2D = null
@@ -38,6 +44,9 @@ var _checks: Array[Check] = []
 var _notes: Array[String] = []
 ## 通しで遊んだときに、開始表示に出た面の呼び方（EX-1〜EX-10 の順に出たかを見る）。
 var _seen_labels: PackedStringArray = PackedStringArray()
+## 通しで遊んだときの、各面の残機と、クリアしたときに「CLEAR」の下に出た文字。
+var _seen_lives: PackedInt32Array = PackedInt32Array()
+var _seen_hints: PackedStringArray = PackedStringArray()
 
 
 func _ready() -> void:
@@ -53,6 +62,7 @@ func _ready() -> void:
 	_set_check(3, played and _check_save_kept())
 	_set_check(4, played and _check_record())
 	_set_check(5, await _check_unlock())
+	_set_check(6, played and _check_lives())
 	_clean_up()
 	GameStart.course = RunRecord.Course.MAIN
 	var parts: PackedStringArray = PackedStringArray()
@@ -142,8 +152,15 @@ func _play_through() -> bool:
 		if not await _wait_for(_is_playing):
 			ok = false
 			break
+		_seen_lives.append((_main.get("_lives") as Lives).count)
 		for enemy: Enemy in (_main.get_node("World") as World).get_enemies():
 			enemy.take_hit()
+		if stage < EXTRA_STAGES:
+			# 最後の面はすぐリザルトへ進むので、「CLEAR」の下の文字は見ない。
+			if not await _wait_for(_shows_clear):
+				ok = false
+				break
+			_seen_hints.append((_main.get_node("Hud/HintLabel") as Label).text)
 	ok = ok and await _wait_for(_extra_recorded)
 	Engine.time_scale = 1.0
 	remove_child(_main)
@@ -205,6 +222,36 @@ func _check_unlock() -> bool:
 			and palette_text.contains("EX-10クリア"))
 
 
+## 通しで見た残機と、最大で止まること、本編の数え方が変わっていないことを確かめる。
+func _check_lives() -> bool:
+	var ok: bool = _seen_lives.size() == EXTRA_STAGES and _seen_hints.size() == EXTRA_STAGES - 1
+	for index: int in _seen_lives.size():
+		ok = ok and _seen_lives[index] == (LIVES_BEFORE if index < BONUS_STAGE else LIVES_AFTER)
+	for index: int in _seen_hints.size():
+		ok = ok and _seen_hints[index] == (BONUS_TEXT if index == BONUS_STAGE - 1 else "")
+	# 残機が多いときは、最大の 9 で止まり、増えた分だけを返す。
+	var lives: Lives = Lives.new()
+	lives.reset(EXTRA)
+	lives.count = Lives.MAX_COUNT - 1
+	var gained: int = _clear_until_bonus(lives)
+	ok = ok and gained == 1 and lives.count == Lives.MAX_COUNT
+	# エクストラのあとに本編を始めると、3 から +1 に戻る。
+	lives.reset(RunRecord.Course.MAIN)
+	ok = ok and lives.count == Lives.START_COUNT and _clear_until_bonus(lives) == Lives.BONUS_COUNT
+	_notes[6] = "各面 %s・EX-%d のクリア「%s」・残機 8 からは +%d・本編は %d から" % [
+			",".join(Array(_seen_lives).map(str)), BONUS_STAGE,
+			_seen_hints[BONUS_STAGE - 1] if _seen_hints.size() >= BONUS_STAGE else "", gained, Lives.START_COUNT]
+	return ok
+
+
+## 残機が増える面までクリアして、増えた数の合計を返す。
+func _clear_until_bonus(lives: Lives) -> int:
+	var gained: int = 0
+	for index: int in Lives.CLEARS_PER_BONUS:
+		gained += lives.add_clear()
+	return gained
+
+
 func _write_save(stage: int, cleared: bool) -> void:
 	var save: SaveData = SaveData.new(TEST_SAVE_PATH)
 	save.read()
@@ -222,6 +269,10 @@ func _is_playing() -> bool:
 ## 開始表示に、面の呼び方（EX-）が出ているか（クリアの「CLEAR」と見分けるため）。
 func _shows_stage_name() -> bool:
 	return (_main.get_node("Hud/MessageLabel") as Label).text.begins_with("EX-")
+
+
+func _shows_clear() -> bool:
+	return (_main.get_node("Hud/MessageLabel") as Label).text == "CLEAR"
 
 
 func _extra_recorded() -> bool:
