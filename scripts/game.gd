@@ -362,7 +362,7 @@ func _record_run() -> ResultScreen.RunInfo:
 
 
 ## この通しで条件に合ったメダルを記録して、新しくもらったか星が増えたメダルのお知らせを返す
-## （例: むずかしいで全クリア、ミス2回 → 「銅・銀・金メダル★★★ 獲得！」）。
+## （例: むずかしいで全クリア、ミス2回 → 「銅・銀・金・プラチナ・虹メダル★★★ 獲得！」）。
 func _award_medals() -> Array[String]:
 	var medals: Medals = Medals.new(record_path)
 	medals.read()
