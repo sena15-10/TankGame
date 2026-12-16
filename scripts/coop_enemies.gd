@@ -13,10 +13,7 @@ extends RefCounted
 
 ## 弱い色から強い色の順（初登場の面が早い色ほど弱い）。仕様書には「灰がいちばん弱く、黒がいちばん強い」
 ## としか書いていないので、面の流れ（教える → 試す → ひねる）に合わせて、初登場の順にした。
-const STRENGTH_ORDER: Array[String] = [
-	"gray", "brown", "blue", "yellow", "lime", "purple", "red", "black", "white", "orange", "cyan", "graybrown",
-	"pink", "gold", "darkred",
-]
+const STRENGTH_ORDER: Array[String] = Constants.ENEMY_ORDER
 ## この台数以上の敵がいる面では、人数が多くても +1台までにする。
 const MANY_ENEMIES: int = 6
 ## 足したあとの敵の上限（仕様書 8-0・8-1）。
