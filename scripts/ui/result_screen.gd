@@ -27,6 +27,8 @@ class RunInfo:
 	var new_record: bool = false
 	## 「つづきから」のゲームで、記録に入らないことを知らせるか。
 	var not_counted: bool = false
+	## 新しくもらったメダル・星が増えたメダルのお知らせ（例: 「銀メダル★★ 獲得！」）。1 つ 1 行で出す。
+	var medal_news: Array[String] = []
 
 @onready var _heading_label: Label = %HeadingLabel
 @onready var _stage_value: Label = %StageValue
@@ -65,10 +67,13 @@ func _show_run_info(run_info: RunInfo) -> void:
 	_rank_name.visible = counted
 	_rank_value.visible = counted
 	_rank_value.text = run_info.title_name if counted else ""
-	var note: String = ""
+	var lines: PackedStringArray = []
 	if counted and run_info.new_record:
-		note = NEW_RECORD_TEXT
+		lines.append(NEW_RECORD_TEXT)
 	elif run_info != null and run_info.not_counted:
-		note = NOT_COUNTED_TEXT
+		lines.append(NOT_COUNTED_TEXT)
+	if counted:
+		lines.append_array(run_info.medal_news)
+	var note: String = "\n".join(lines)
 	_run_note_label.text = note
 	_run_note_label.visible = not note.is_empty()
