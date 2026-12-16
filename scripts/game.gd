@@ -77,7 +77,7 @@ func _ready() -> void:
 	_bgm = BgmLayers.new()
 	_bgm.name = "BgmLayers"
 	add_child(_bgm)
-	_stage_count = StageLoader.count_stages()
+	_stage_count = CourseStages.count_stages(GameStart.course)
 	_start_new_game()
 
 
@@ -217,12 +217,14 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 		_world.queue_free()
 		_world = null
 
-	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(stage_number), _difficulty)
+	var data: StageData = StageLoader.load_stage(
+			CourseStages.stage_path(GameStart.course, stage_number), _difficulty)
 	if data == null:
 		_stage_intro.hide()
-		_finish_game(Phase.GAME_OVER, "STAGE %d ERROR" % stage_number)
+		_finish_game(Phase.GAME_OVER, "%s ERROR" % CourseStages.label(GameStart.course, stage_number))
 		_update_status()
 		return
+	CourseStages.apply_look(GameStart.course, data)
 	# 協力プレイでは、人数に合わせて敵を足す（仕様書 8-1）。
 	# 倒れた敵を外すより先に足すのは、足した敵もミスの前に倒れたら、やり直しで出てこないようにするため
 	# （足す位置は毎回同じなので、開始マスで見分けられる）。
@@ -248,9 +250,10 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_world.process_mode = Node.PROCESS_MODE_DISABLED
 
 	_phase = Phase.INTRO
-	_show_message("STAGE %d" % stage_number, "")
-	# その面で初めて役に立つ知識があれば、開始表示に出す（仕様書 4-2。例: 4面の同士討ち）。
-	_stage_intro.show_enemies(data, StageHints.get_hint(stage_number))
+	_show_message(CourseStages.label(GameStart.course, stage_number), "")
+	# その面で初めて役に立つ知識があれば、開始表示に出す（仕様書 4-2。例: 4面の同士討ち）。ヒントは本編の面だけ。
+	var hint: String = StageHints.get_hint(stage_number) if GameStart.course == RunRecord.Course.MAIN else ""
+	_stage_intro.show_enemies(data, hint)
 	_update_status()
 	Sfx.play(self, Sfx.STAGE_START, -3.0, 0.0)
 	_phase_timer.start(INTRO_SECONDS)
@@ -345,7 +348,8 @@ func _show_result() -> void:
 	# ボタンをクリックしたときに、後ろの自機が弾を撃ったり動いたりしないよう、面を止める。
 	if _world != null:
 		_world.process_mode = Node.PROCESS_MODE_DISABLED
-	_result_screen.show_result(_stats, _record_run())
+	_result_screen.show_result(_stats, _record_run(),
+			CourseStages.label(GameStart.course, _stats.reached_stage))
 
 
 ## このゲームを通しの記録に入れて、リザルト画面に出す称号とお知らせを返す。
@@ -358,7 +362,7 @@ func _record_run() -> ResultScreen.RunInfo:
 		return info
 	# 「CLEAR」の表示中にやめたときは、その面もクリアした数に入るよう、次の面に着いたことにする（セーブと同じ）。
 	var reached_stage: int = _stats.reached_stage + (1 if _phase == Phase.CLEARED else 0)
-	var record: RunRecord = RunRecord.new(RunRecord.Course.MAIN, record_path)
+	var record: RunRecord = RunRecord.new(GameStart.course, record_path)
 	record.read()
 	info.counted = true
 	var cleared_stages: int = RunRecord.cleared_count(reached_stage, _stats.cleared_all)
@@ -376,8 +380,13 @@ func _award_medals(cleared_stages: int) -> Array[String]:
 	var medals: Medals = Medals.new(record_path)
 	medals.read()
 	var before: Dictionary[Medals.Kind, Difficulty.Level] = medals.levels.duplicate()
-	var changed: Array[Medals.Kind] = medals.award(
-			Medals.earned_in_main(cleared_stages, _stats.cleared_all, _stats.misses), _difficulty)
+	# エクストラの全クリアで、本編のメダルまでもらえてしまわないよう、コースで条件を分ける。
+	var earned: Array[Medals.Kind] = []
+	if GameStart.course == RunRecord.Course.EXTRA:
+		earned = Medals.earned_in_extra(_stats.cleared_all, _stats.misses)
+	else:
+		earned = Medals.earned_in_main(cleared_stages, _stats.cleared_all, _stats.misses)
+	var changed: Array[Medals.Kind] = medals.award(earned, _difficulty)
 	return Medals.news_lines(changed, _difficulty, before)
 
 
@@ -437,7 +446,7 @@ func _update_status() -> void:
 	if _world != null and is_instance_valid(_world.player):
 		mines_available = _world.player.get_mines_available()
 	# 地雷の数は 1P のもの。協力プレイで全員ぶん並べると、上部の表示が長くなりすぎるため。
-	_status_label.text = "STAGE %d    残機 %d    敵 %d    地雷 %d" % [
-			_stage_number, _lives.count, enemies_left, mines_available]
+	_status_label.text = "%s    残機 %d    敵 %d    地雷 %d" % [
+			CourseStages.label(GameStart.course, _stage_number), _lives.count, enemies_left, mines_available]
 	if _invincible:
 		_status_label.text += INVINCIBLE_STATUS_TEXT

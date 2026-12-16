@@ -28,7 +28,7 @@ const COOP_NO_START: String = "みんなで遊ぶには、1P のスタート位�
 const COOP_NO_ENEMY: String = "みんなで遊ぶには、敵が 1 台以上必要です"
 const COOP_ONE_START: String = "みんなで遊ぶには、スタート位置を %d つ以上置いてください（2P〜4P）" % COOP_MIN_STARTS
 ## まだ使えない敵の色を選ぼうとした（例: 「青は、5 面をクリアすると使えます」）。
-const LOCKED_COLOR: String = "%sは、%d 面をクリアすると使えます"
+const LOCKED_COLOR: String = "%sは、%sをクリアすると使えます"
 
 
 ## cell に part を置けない理由。

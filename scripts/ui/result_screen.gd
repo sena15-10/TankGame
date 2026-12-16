@@ -49,9 +49,10 @@ func _ready() -> void:
 
 
 ## stats の記録を表示して、画面を出す。run_info が無い（確認用シーンなど）ときは、称号の行を出さない。
-func show_result(stats: GameStats, run_info: RunInfo = null) -> void:
+## stage_label は、たどり着いた面の呼び方（エクストラなら「EX-3」。空なら「STAGE 23」のように出す）。
+func show_result(stats: GameStats, run_info: RunInfo = null, stage_label: String = "") -> void:
 	_heading_label.text = HEADING_ALL_CLEAR if stats.cleared_all else HEADING_GAME_OVER
-	_stage_value.text = "STAGE %d" % stats.reached_stage
+	_stage_value.text = stage_label if not stage_label.is_empty() else "STAGE %d" % stats.reached_stage
 	_kills_value.text = "%d 台" % stats.enemies_destroyed
 	_misses_value.text = "%d 回" % stats.misses
 	_play_time_value.text = GameStats.format_time(stats.play_seconds)

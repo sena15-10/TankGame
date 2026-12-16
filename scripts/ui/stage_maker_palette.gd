@@ -30,7 +30,7 @@ const TITLE_TEXT: String = "敵の色をえらぶ（Tab・Esc で閉じる）"
 const TITLE_FONT_SIZE: int = 16
 ## 下の欄（説明の行）の高さ。一覧を開いている間も、置けない理由などの知らせが読めるよう、欄には幕をかけない。
 const BAR_HEIGHT: float = 66.0
-const LOCKED_TEXT: String = "%d 面クリア"
+const LOCKED_TEXT: String = "%sクリア"
 const LOCKED_TEXT_COLOR: Color = Color(0.6, 0.6, 0.6)
 const SUB_TEXT_COLOR: Color = Color(0.75, 0.75, 0.75)
 
@@ -86,7 +86,7 @@ func set_locked(locked: Dictionary[String, int]) -> void:
 		var lock: Control = item.get_node(^"Lock") as Control
 		item.move_child(lock, -1)
 		lock.visible = locked_now
-		_subs[type].text = LOCKED_TEXT % _locked[type] if locked_now else ""
+		_subs[type].text = LOCKED_TEXT % StageMakerUnlocks.unlock_text(_locked[type]) if locked_now else ""
 		for color_name: StringName in [&"font_color", &"font_hover_color"]:
 			if locked_now:
 				item.add_theme_color_override(color_name, LOCKED_TEXT_COLOR)

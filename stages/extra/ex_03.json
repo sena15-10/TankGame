@@ -1,0 +1,61 @@
+{
+ "stage": 3,
+ "terrain": "T10",
+ "player_starts": [
+  [
+   2,
+   8
+  ],
+  [
+   2,
+   5
+  ],
+  [
+   2,
+   11
+  ],
+  [
+   3,
+   13
+  ]
+ ],
+ "enemies": {
+  "normal": [
+   {
+    "type": "lime",
+    "x": 6,
+    "y": 11
+   },
+   {
+    "type": "black",
+    "x": 6,
+    "y": 6
+   },
+   {
+    "type": "black",
+    "x": 20,
+    "y": 11
+   },
+   {
+    "type": "lime",
+    "x": 20,
+    "y": 5
+   },
+   {
+    "type": "white",
+    "x": 14,
+    "y": 12
+   },
+   {
+    "type": "white",
+    "x": 14,
+    "y": 4
+   },
+   {
+    "type": "graybrown",
+    "x": 14,
+    "y": 8
+   }
+  ]
+ }
+}

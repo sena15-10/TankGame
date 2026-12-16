@@ -25,11 +25,15 @@ static var mode: Mode = Mode.TRIAL
 ## 難易度をえらぶ画面で選んだ難易度。タイトルを通らずに動かしたときは、ふつう。
 ## 次に難易度をえらぶ画面を開くときも、この難易度を選んだ状態で開く。
 static var difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
+## どのコースを遊ぶか（本編か、エクストラステージか）。タイトルを通らずに動かしたときは本編。
+## エクストラは「はじめから」と同じく 1 面目（EX-1）から始め、つづきからのセーブはしない（CourseStages）。
+static var course: RunRecord.Course = RunRecord.Course.MAIN
 ## 遊ぶ人数。2人以上なら協力プレイ（全員撃破されたらミス、残機は全員で共有）。タイトルを通らずに動かしたときは 1人。
 static var player_count: int = MIN_PLAYERS
 
 
-## この始め方で遊んだとき、どこまで進んだかをセーブするか。「はじめから」と「つづきから」だけセーブする
+## この始め方で遊んだとき、どこまで進んだかをセーブするか。本編の「はじめから」と「つづきから」だけセーブする
 ## （確認用シーンや面えらび（テスト用）で確かめるたびに、本物の記録が進んでしまわないように）。
+## エクストラは「つづきから」が無いのでセーブしない（本編のセーブを、エクストラの面の番号で書きかえないように）。
 static func saves_progress() -> bool:
-	return mode == Mode.NEW_GAME or mode == Mode.CONTINUE
+	return course == RunRecord.Course.MAIN and (mode == Mode.NEW_GAME or mode == Mode.CONTINUE)
