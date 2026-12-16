@@ -31,4 +31,5 @@ const ENEMY_LABELS: Dictionary[String, String] = {
 	"graybrown": "灰＋茶",
 	"pink": "ピンク",
 	"gold": "金",
+	"darkred": "ダークレッド",
 }
