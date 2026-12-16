@@ -91,7 +91,8 @@ func _check_buttons() -> void:
 	var buttons: Array[Button] = []
 	for child: Node in menu.get_children():
 		var button: Button = child as Button
-		if button != null:
+		# 隠れているボタン（本編をクリアするまで出ない「エクストラ」）は数えない。
+		if button != null and button.visible:
 			buttons.append(button)
 	_order_check = Check.OK if buttons.size() == EXPECTED_BUTTONS.size() else Check.NG
 	_enabled_check = _order_check

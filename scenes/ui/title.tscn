@@ -151,6 +151,14 @@ theme_override_font_sizes/font_size = 18
 disabled = true
 text = "つづきから"
 
+[node name="ExtraButton" type="Button" parent="Menu"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "エクストラ"
+
 [node name="HowToPlayButton" type="Button" parent="Menu"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)

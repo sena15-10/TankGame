@@ -1,0 +1,66 @@
+{
+ "stage": 4,
+ "terrain": "EX4",
+ "player_starts": [
+  [
+   2,
+   8
+  ],
+  [
+   2,
+   5
+  ],
+  [
+   2,
+   11
+  ],
+  [
+   2,
+   2
+  ]
+ ],
+ "enemies": {
+  "normal": [
+   {
+    "type": "gold",
+    "x": 16,
+    "y": 2
+   },
+   {
+    "type": "gold",
+    "x": 16,
+    "y": 15
+   },
+   {
+    "type": "lime",
+    "x": 23,
+    "y": 12
+   },
+   {
+    "type": "lime",
+    "x": 23,
+    "y": 5
+   },
+   {
+    "type": "brown",
+    "x": 23,
+    "y": 9
+   },
+   {
+    "type": "purple",
+    "x": 23,
+    "y": 2
+   },
+   {
+    "type": "purple",
+    "x": 23,
+    "y": 15
+   },
+   {
+    "type": "yellow",
+    "x": 17,
+    "y": 9
+   }
+  ]
+ }
+}

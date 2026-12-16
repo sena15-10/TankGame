@@ -417,7 +417,7 @@ func toggle_unlock_all() -> void:
 
 
 func _on_locked_selected(type: String) -> void:
-	_hint.show_problem(StageEditProblem.LOCKED_COLOR % [Constants.ENEMY_LABELS[type], _enemy_menu.unlock_stage(type)])
+	_hint.show_problem(StageEditProblem.LOCKED_COLOR % [Constants.ENEMY_LABELS[type], StageMakerUnlocks.unlock_text(_enemy_menu.unlock_stage(type))])
 
 
 ## 1回前の操作を取り消す。戻せないときは、下の行にそう出す。
