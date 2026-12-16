@@ -33,3 +33,10 @@ const ENEMY_LABELS: Dictionary[String, String] = {
 	"gold": "金",
 	"darkred": "ダークレッド",
 }
+## 敵の種類の名前を、初登場の順（仕様書 6-1）に並べたもの。後ろほど新しくて強い。
+## 協力プレイで足す弱い色（CoopEnemies）と、BGM で鳴らすいちばん新しい色（BgmLayers）が、ここを見る。
+## 新しい色を作ったら、ENEMY_LABELS と一緒にここへも足す。
+const ENEMY_ORDER: Array[String] = [
+	"gray", "brown", "blue", "yellow", "lime", "purple", "red", "black", "white", "orange", "cyan", "graybrown",
+	"pink", "gold", "darkred",
+]

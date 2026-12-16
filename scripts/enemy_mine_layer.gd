@@ -279,3 +279,11 @@ func _is_bullet_coming(point: Vector2) -> bool:
 		if closest.distance_to(point) < MINE_AVOID_DISTANCE:
 			return true
 	return false
+
+
+## よける地雷（自機が置いたもの以外）。自機がもういないときは、すべての地雷をよける
+## （自機が撃破されたあとも、巡回しながら地雷は置くので、いなくなった自機を見ないようにする）。
+## 黄は使わない（よけない）。黒・白・金が使う。
+func _get_avoid_mines() -> Array[Mine]:
+	var player_id: int = target.get_instance_id() if is_instance_valid(target) else 0
+	return MineAvoid.get_mines(self, player_id)

@@ -2,11 +2,10 @@ class_name LeadAim
 extends RefCounted
 ## 自機が動く先を予測して狙う計算。予測の割合は stats.aim_lead_ratio
 ## （0.1 なら、弾が届くころに自機がいる場所へ向かう途中の1割の所を狙う）。
-## ・まっすぐ撃つとき: get_lead_point・is_line_clear（赤 EnemyBerserker と、それを継ぐピンク。
-##   計算は灰＋茶の EnemyGrayBrown.get_lead_point と同じ）
-## ・跳ね返りで撃つとき: find_ricochet_angle・is_ricochet_line_clear（ピンク・金。仕様書 6-2）
+## ・まっすぐ撃つとき: get_lead_point（黒・灰＋茶・赤・ピンク）と is_line_clear（灰＋茶・赤・ピンク）
+## ・跳ね返りで撃つとき: find_ricochet_angle・is_ricochet_line_clear（ピンク・金が RicochetLead から使う。仕様書 6-2）
 
-## 予測で見る時間の上限（秒）。遠くの自機を狙うときに、先を読みすぎないようにする（灰＋茶・黒と同じ値）。
+## 予測で見る時間の上限（秒）。遠くの自機を狙うときに、先を読みすぎないようにする。
 const MAX_SECONDS: float = 2.0
 ## 跳ね返った弾が、予測した場所からこの距離（px）以内を通れば「届く」とみなす（弾の半径に少し足した値）。
 const RICOCHET_REACH: float = Bullet.RADIUS + 4.0

@@ -19,11 +19,7 @@ const BASS_MIN_ENEMIES: int = 3
 ## 「残り1台」の層を入れたときに、ほかの層を下げる量（dB）。依頼 B-11 の提案どおり。
 const LAST_ONE_DUCK_DB: float = -4.5
 ## 敵の色を、仕様書 6-1 の初登場の順に並べたもの。後ろほど新しい。
-const TYPE_ORDER: Array[String] = [
-	"gray", "brown", "blue", "yellow", "lime", "purple",
-	"red", "black", "white", "orange", "cyan", "graybrown", "pink", "gold",
-	"darkred",
-]
+const TYPE_ORDER: Array[String] = Constants.ENEMY_ORDER
 ## ベース曲の3つの層。3つを足すと、ベース曲（stage_bgm.wav）と同じ音になる。
 const DRUMS: AudioStream = preload("res://assets/bgm/layers/bgm_layer_base_drums.wav")
 const BASS: AudioStream = preload("res://assets/bgm/layers/bgm_layer_base_bass.wav")
@@ -179,14 +175,14 @@ static func playing_solo_color(remaining_types: Array[String]) -> String:
 	return ""
 
 
-## 残っている敵のうち、いちばん新しく登場する色。その色に色の層がなければ ""（ベース曲だけ）。
+## 残っている敵のうち、色の層があって、いちばん新しく登場する色。層のある色がいなければ ""（ベース曲だけ）。
+## 層のない色（灰・茶・青と、専用の曲を鳴らすダークレッド）は数えない。
 static func newest_layer_color(remaining_types: Array[String]) -> String:
 	var newest: int = -1
 	for type: String in remaining_types:
-		newest = maxi(newest, TYPE_ORDER.find(type))
-	if newest < 0 or not COLOR_STREAMS.has(TYPE_ORDER[newest]):
-		return ""
-	return TYPE_ORDER[newest]
+		if COLOR_STREAMS.has(type):
+			newest = maxi(newest, TYPE_ORDER.find(type))
+	return TYPE_ORDER[newest] if newest >= 0 else ""
 
 
 ## 音量を、dB ではなく音の大きさ（倍率）でまぜる。dB のまま −80 から 0 へ動かすと、
