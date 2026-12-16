@@ -271,17 +271,30 @@ anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = -213.0
-offset_top = -71.0
+offset_top = -124.0
 offset_right = -16.0
 offset_bottom = -16.0
 grow_horizontal = 0
 grow_vertical = 0
 theme_override_styles/panel = SubResource("StyleBoxFlat_medals")
 
-[node name="MedalRow" type="Control" parent="MedalPanel"]
+[node name="Rows" type="VBoxContainer" parent="MedalPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="MedalRow" type="Control" parent="MedalPanel/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
 script = ExtResource("15")
+medal_radius = 13.0
+medal_spacing = 37.0
+star_radius = 5.0
+
+[node name="ExtraMedalRow" type="Control" parent="MedalPanel/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("15")
+show_extra = true
 medal_radius = 13.0
 medal_spacing = 37.0
 star_radius = 5.0

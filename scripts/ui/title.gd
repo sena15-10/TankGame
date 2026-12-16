@@ -11,7 +11,8 @@ extends Control
 ## （DifficultySelect）の順に選んでから始める（仕様書 4-3 の 1）。難易度の画面の「もどる」は、人数の画面へ戻る。
 ## 「つづきから」は、セーブに人数を書いていないので、1人で始める。
 ## タイトルの下に、通しの記録（「はじめから」で、つづきからを使わずに進めた面）の称号を出す。
-## 右下には、集めたメダル（Medals）を並べる。持っていないメダルは灰色の「？」になる。
+## 右下には、集めたメダル（Medals）を並べる。上の段は本編のメダル、下の段はエクストラの勲章。
+## 持っていないメダルは灰色の「？」になる。
 ## どう始めるか（何面から・どのボタンで・何人で・どの難易度で）は、ゲームの画面へ移る前に GameStart に入れて渡す。
 
 ## 「はじめから」のあと、難易度が選ばれた（GameStart に始め方を入れたあと）。
@@ -62,6 +63,7 @@ var _bgm_player: AudioStreamPlayer = null
 @onready var _continue_button: Button = %ContinueButton
 @onready var _record_label: Label = %RecordLabel
 @onready var _medal_row: MedalRow = %MedalRow
+@onready var _extra_medal_row: MedalRow = %ExtraMedalRow
 @onready var _how_to_play_button: Button = %HowToPlayButton
 @onready var _stage_make_button: Button = %StageMakeButton
 @onready var _settings_button: Button = %SettingsButton
@@ -220,6 +222,7 @@ func _update_medal_row() -> void:
 	var medals: Medals = Medals.new(record_path)
 	medals.read()
 	_medal_row.set_medals(medals)
+	_extra_medal_row.set_medals(medals)
 
 
 func _on_how_to_play_button_pressed() -> void:

@@ -1,12 +1,13 @@
 extends Node
 ## メダル（Medals・MedalRow）の確認用。始まるとすぐ、次のことを自動で調べて OK / NG を出す:
-## ・条件: 本編 24 面クリアは無し、25 面クリアで銅、全クリアで銅・銀、ミス 5 回以内の全クリアで金も。
-##   エクストラの全クリアでプラチナ、ノーミスなら虹も
+## ・条件: 本編 19 面クリアは無し、20 面で銅、30 面で銀、40 面で金、全クリアでプラチナ、ミス 5 回以内の全クリアで虹も。
+##   エクストラの全クリアでプラチナ勲章、ノーミスなら虹勲章も
 ## ・記録: 新しくもらう・前より難しい難易度で星が増える（昇格）ときだけ返して書く。星は減らない。
 ##   通しの記録（[main]）の欄を消さない。無い・壊れた・知らない難易度の値は「持っていない」
 ## ・リザルト: 「銅メダル ★★★に昇格！」「銀・金メダル★★★ 獲得！」のように、昇格と獲得を 1 行ずつにまとめて、
 ##   記録更新の下に出す
-## 画面には、リザルトの見本と、メダルの並び（上: 何も持っていない、下: いろいろ持っている）を出す。
+## 画面には、リザルトの見本と、メダルの並び（左: 何も持っていない、右: いろいろ持っている。
+## それぞれ上の段が本編の丸いメダル、下の段がエクストラの星形の勲章）を出す。
 ## 下の並びのメダルにマウスを重ねると、名前ともらい方が出る。
 ## 本物の記録（user://records.cfg）は使わない。確認用のファイルは、終わったら消す。
 
@@ -22,8 +23,10 @@ const BROKEN_FILES: Dictionary[String, bool] = {
 	"[medals]\nbronze=\"\"\n": false,
 	"こわれた": false,
 }
-const ROW_POSITIONS: Array[Vector2] = [Vector2(16.0, 16.0), Vector2(16.0, 80.0)]
-const ROW_SIZE: Vector2 = Vector2(240.0, 56.0)
+## 見本の並びを置く位置（何も持っていない並び、いろいろ持っている並び）と、本編の段とエクストラの段の間。
+const ROW_POSITIONS: Array[Vector2] = [Vector2(16.0, 16.0), Vector2(616.0, 16.0)]
+const ROW_SIZE: Vector2 = Vector2(200.0, 56.0)
+const EXTRA_ROW_OFFSET: Vector2 = Vector2(0.0, 60.0)
 const PANEL_LAYER: int = 2
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
@@ -64,10 +67,13 @@ func _result(ok: bool) -> Check:
 func _check_conditions() -> bool:
 	var cases: Array[Array] = [
 		# [クリアした面, 全クリアか, ミス, 期待するメダル]
-		[24, false, 0, []],
-		[25, false, 9, [Medals.Kind.BRONZE]],
-		[50, true, 6, [Medals.Kind.BRONZE, Medals.Kind.SILVER]],
-		[50, true, 5, [Medals.Kind.BRONZE, Medals.Kind.SILVER, Medals.Kind.GOLD]],
+		[19, false, 0, []],
+		[20, false, 9, [Medals.Kind.BRONZE]],
+		[34, false, 0, [Medals.Kind.BRONZE, Medals.Kind.SILVER]],
+		[49, false, 0, [Medals.Kind.BRONZE, Medals.Kind.SILVER, Medals.Kind.GOLD]],
+		[50, true, 6, [Medals.Kind.BRONZE, Medals.Kind.SILVER, Medals.Kind.GOLD, Medals.Kind.PLATINUM]],
+		[50, true, 5, [Medals.Kind.BRONZE, Medals.Kind.SILVER, Medals.Kind.GOLD, Medals.Kind.PLATINUM,
+				Medals.Kind.RAINBOW]],
 	]
 	var ok: bool = true
 	for case: Array in cases:
@@ -76,10 +82,14 @@ func _check_conditions() -> bool:
 			push_error("本編 %s のメダルが %s になった" % [str(case), str(got)])
 			ok = false
 	ok = ok and Medals.earned_in_extra(false, 0).is_empty()
-	ok = ok and Medals.earned_in_extra(true, 1) == _kinds([Medals.Kind.PLATINUM])
-	ok = ok and Medals.earned_in_extra(true, 0) == _kinds([Medals.Kind.PLATINUM, Medals.Kind.RAINBOW])
+	ok = ok and Medals.earned_in_extra(true, 1) == _kinds([Medals.Kind.EXTRA_PLATINUM])
+	ok = ok and Medals.earned_in_extra(true, 0) == _kinds([Medals.Kind.EXTRA_PLATINUM, Medals.Kind.EXTRA_RAINBOW])
+	ok = ok and Medals.display_name(Medals.Kind.SILVER) == "銀メダル" and Medals.display_name(Medals.Kind.EXTRA_RAINBOW) == "虹勲章"
+	var extra_news: Array[String] = Medals.news_lines(
+			_kinds([Medals.Kind.EXTRA_PLATINUM, Medals.Kind.EXTRA_RAINBOW]), Difficulty.Level.NORMAL, {})
+	ok = ok and extra_news == _strings(["プラチナ・虹勲章★★ 獲得！"])
 	ok = ok and Medals.stars_text(Difficulty.Level.EASY) == "★" and Medals.stars_text(Difficulty.Level.HARD) == "★★★"
-	ok = ok and Medals.how_to_get(Medals.Kind.BRONZE) == "本編を25面クリア"
+	ok = ok and Medals.how_to_get(Medals.Kind.BRONZE) == "本編を20面クリア"
 	return ok
 
 
@@ -146,13 +156,16 @@ func _make_rows() -> void:
 		Medals.Kind.SILVER: Difficulty.Level.NORMAL,
 		Medals.Kind.GOLD: Difficulty.Level.EASY,
 		Medals.Kind.RAINBOW: Difficulty.Level.HARD,
+		Medals.Kind.EXTRA_RAINBOW: Difficulty.Level.NORMAL,
 	}
 	for index: int in samples.size():
-		var row: MedalRow = MedalRow.new()
-		row.position = ROW_POSITIONS[index]
-		row.size = ROW_SIZE
-		hud.add_child(row)
-		row.set_medals(samples[index])
+		for show_extra: bool in [false, true]:
+			var row: MedalRow = MedalRow.new()
+			row.show_extra = show_extra
+			row.position = ROW_POSITIONS[index] + (EXTRA_ROW_OFFSET if show_extra else Vector2.ZERO)
+			row.size = ROW_SIZE
+			hud.add_child(row)
+			row.set_medals(samples[index])
 
 
 ## ふつうの配列を、メダルの種類の配列にする（award に渡したり、結果とくらべたりするため）。
@@ -160,6 +173,12 @@ func _kinds(list: Array) -> Array[Medals.Kind]:
 	var kinds: Array[Medals.Kind] = []
 	kinds.assign(list)
 	return kinds
+
+
+func _strings(list: Array) -> Array[String]:
+	var strings: Array[String] = []
+	strings.assign(list)
+	return strings
 
 
 func _read() -> Medals:
