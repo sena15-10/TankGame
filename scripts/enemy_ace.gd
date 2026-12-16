@@ -17,8 +17,6 @@ const ORBIT_PROBE_TILES: float = 0.5
 ## 回っている間、自機との距離が approach_distance_tiles からこのマス数ずれたら、
 ## いっぱいまで内か外へ寄せる（ずれが小さい間は、ずれに合わせて少しだけ寄せる）。
 const ORBIT_CORRECT_TILES: float = 1.0
-## 先読みで見る時間の上限（秒）。遠くの自機を狙うときに、先を読みすぎないようにする。
-const LEAD_MAX_SECONDS: float = 2.0
 ## 逆回りにしてからこの秒数がたつまでは、もう一度逆回りにはしない（せまい所で、毎フレーム向きを
 ## 変えてその場でふるえるのを防ぐ）。
 const ORBIT_FLIP_MIN_SECONDS: float = 0.5
@@ -46,21 +44,9 @@ func is_leading() -> bool:
 	return _is_leading and _has_direct_aim
 
 
-## 自機がいまの向き・速さのまま動いたとき、弾が届くころにいる場所へ向かう途中の点。
-## 自機が止まっていれば、いまの場所になる。
+## 自機がいまの向き・速さのまま動いたとき、弾が届くころにいる場所へ向かう途中の点（計算は LeadAim）。
 func get_lead_point() -> Vector2:
-	var to_target: Vector2 = target.global_position - global_position
-	var target_velocity: Vector2 = target.velocity
-	# 「自機が t 秒後にいる場所までの距離」=「弾が t 秒で進む距離」になる t を解く（2次方程式）。
-	var a: float = target_velocity.length_squared() - stats.bullet_speed * stats.bullet_speed
-	if a >= 0.0:
-		# 自機のほうが弾より速い。追いつけないので、先読みしない。
-		return target.global_position
-	var b: float = 2.0 * to_target.dot(target_velocity)
-	var c: float = to_target.length_squared()
-	var seconds: float = (-b - sqrt(b * b - 4.0 * a * c)) / (2.0 * a)
-	seconds = clampf(seconds, 0.0, LEAD_MAX_SECONDS)
-	return target.global_position + target_velocity * seconds * stats.aim_lead_ratio
+	return LeadAim.get_lead_point(self, target)
 
 
 ## まっすぐ撃てるかを調べ直す。先読みした場所まで弾が届くなら、そこを狙う。
@@ -246,13 +232,6 @@ func _get_orbit_step_direction() -> Vector2:
 	if _is_orbit_blocked(direction):
 		return Vector2.ZERO
 	return direction
-
-
-## よける地雷（自機が置いたもの以外）。自機がもういないときは、すべての地雷をよける
-## （自機が撃破されたあとも、巡回しながら地雷は置くので、いなくなった自機を見ないようにする）。
-func _get_avoid_mines() -> Array[Mine]:
-	var player_id: int = target.get_instance_id() if is_instance_valid(target) else 0
-	return MineAvoid.get_mines(self, player_id)
 
 
 ## direction へ進めないか。壁・穴・ほかの戦車があるとき、進む先の道の上に地雷があるとき、

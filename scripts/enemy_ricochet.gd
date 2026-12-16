@@ -25,8 +25,8 @@ const RING_NODE_NAME: String = "Ring"
 var _is_advancing: bool = false
 ## 当たる線さがしで、跳ね返る線だけを数えているところか（まっすぐの線は、あとで別に調べる）。
 var _require_bounce: bool = false
-## 跳ね返りで撃つときの、先読みした向き（ラジアン）。先読みしないときは NAN。
-var _ricochet_lead_angle: float = NAN
+## 跳ね返りで撃つときの、先読みした向き。
+var _ricochet_lead: RicochetLead = RicochetLead.new()
 
 
 func _ready() -> void:
@@ -120,21 +120,18 @@ func _recalculate_ricochet_aim() -> void:
 
 ## 跳ね返りで撃つときに、先読みした向きで狙っているか（確認用の表示にも使う）。
 func is_ricochet_leading() -> bool:
-	return not is_nan(_ricochet_lead_angle) and _has_ricochet_aim and not _has_direct_aim
+	return _ricochet_lead.is_found() and _has_ricochet_aim and not _has_direct_aim
 
 
-## 跳ね返る線が見つかったら、自機が動く先へ当たる向きも求めておく（LeadAim.find_ricochet_angle）。
-## 自機が止まっているときと、予測した場所まで届く線がないときは、ふつうに自機を狙う。
+## 跳ね返る線が見つかったら、自機が動く先へ当たる向きも求めておく（RicochetLead）。
 func _update_ricochet_lead() -> void:
-	_ricochet_lead_angle = NAN
-	if _has_ricochet_aim and stats.aim_lead_ratio > 0.0 and not target.velocity.is_zero_approx():
-		_ricochet_lead_angle = LeadAim.find_ricochet_angle(self, target, _tracer,
-				global_position.distance_to(_muzzle.global_position), _ricochet_aim_angle)
+	_ricochet_lead.update(self, target, _tracer, global_position.distance_to(_muzzle.global_position),
+			_has_ricochet_aim, _ricochet_aim_angle)
 
 
 func _get_desired_aim_angle() -> float:
 	if is_ricochet_leading():
-		return _ricochet_lead_angle
+		return _ricochet_lead.angle
 	return super()
 
 

@@ -1,5 +1,5 @@
 class_name EnemyTrickster
-extends EnemyMineLayer
+extends EnemyMineEvader
 ## 金の敵（トリックスター（仮））。必ず跳ね返りで撃つ引き撃ち（仕様書 6-2。数値は data/enemy_gold_stats.tres）。
 ## ・自機へ stats.approach_distance_tiles（6）マスまで近づく。2〜4 秒ごとのくじで、後退
 ##   （stats.retreat_chance）のときは味方のところへ下がる（茶と同じ。EnemyPath）
@@ -14,7 +14,7 @@ extends EnemyMineLayer
 ##   黄（EnemyMineLayer）の使い方のうち、赤い壁を壊す（壁の手前で止まって置く）と、自機が爆風の届く所に
 ##   いる地雷を撃って爆発させる、の2つだけをする
 ## ・敵の地雷（自分のも、ほかの敵のも）の爆風が届きそうな所には入らず、入っていたら先に離れる
-##   （離れる向きの選び方は MineAvoid。黒・白と同じ）。撃つと自分か味方が爆発に巻きこまれる地雷が
+##   （EnemyMineEvader。白と同じ）。撃つと自分か味方が爆発に巻きこまれる地雷が
 ##   弾の通り道にある線も選ばない（白と同じ）
 ## 弱点は同士討ち（敵の弾をよける率 stats.enemy_bullet_dodge_rate が 90%）。
 
@@ -38,10 +38,8 @@ const OUTLINE_COLOR: Color = Color(0.0, 0.0, 0.0, 1.0)
 var _is_backing: bool = false
 ## 下がっている向き。まだ選んでいなければ ZERO。
 var _back_direction: Vector2 = Vector2.ZERO
-## 地雷の爆風が届きそうな所から離れる向きを決める。
-var _mine_avoid: MineAvoid = MineAvoid.new()
-## 跳ね返りで撃つときの、先読みした向き（ラジアン）。先読みしないときは NAN。
-var _ricochet_lead_angle: float = NAN
+## 跳ね返りで撃つときの、先読みした向き。
+var _ricochet_lead: RicochetLead = RicochetLead.new()
 
 
 func _ready() -> void:
@@ -70,21 +68,18 @@ func _recalculate_ricochet_aim() -> void:
 
 ## 跳ね返りで撃つときに、先読みした向きで狙っているか（確認用の表示にも使う）。
 func is_ricochet_leading() -> bool:
-	return not is_nan(_ricochet_lead_angle) and _has_ricochet_aim and not _has_direct_aim
+	return _ricochet_lead.is_found() and _has_ricochet_aim and not _has_direct_aim
 
 
-## 跳ね返る線が見つかったら、自機が動く先へ当たる向きも求めておく（LeadAim.find_ricochet_angle）。
-## 自機が止まっているときと、予測した場所まで届く線がないときは、ふつうに自機を狙う。
+## 跳ね返る線が見つかったら、自機が動く先へ当たる向きも求めておく（RicochetLead）。
 func _update_ricochet_lead() -> void:
-	_ricochet_lead_angle = NAN
-	if _has_ricochet_aim and stats.aim_lead_ratio > 0.0 and not target.velocity.is_zero_approx():
-		_ricochet_lead_angle = LeadAim.find_ricochet_angle(self, target, _tracer,
-				global_position.distance_to(_muzzle.global_position), _ricochet_aim_angle)
+	_ricochet_lead.update(self, target, _tracer, global_position.distance_to(_muzzle.global_position),
+			_has_ricochet_aim, _ricochet_aim_angle)
 
 
 func _get_desired_aim_angle() -> float:
 	if is_ricochet_leading():
-		return _ricochet_lead_angle
+		return _ricochet_lead.angle
 	return super()
 
 
@@ -138,52 +133,6 @@ func _track_target(delta: float) -> void:
 	if _is_turret_busy():
 		return
 	super(delta)
-
-
-## 敵の地雷の爆風が届きそうな所にいる間は、道をたどるのも巡回も下がるのもやめて、先に地雷から離れる
-## （白の EnemyGhost と同じ）。赤い壁を壊す地雷を置いたところは、黄と同じ動きで、爆風の外まで下がる。
-func _patrol_step(delta: float) -> void:
-	var mines: Array[Mine] = _get_avoid_mines()
-	if (stats.move_speed <= 0.0 or is_instance_valid(_breach_mine)
-			or not MineAvoid.is_in_zone(mines, global_position)):
-		_mine_avoid.stop()
-		super(delta)
-		return
-	# 後退のくじの時間は、離れている間も進める。
-	_update_move_decision(delta)
-	var target_position: Vector2 = global_position
-	if is_instance_valid(target):
-		target_position = target.global_position
-	var direction: Vector2 = _mine_avoid.update(self, mines, _patrol_direction, target_position,
-			stats.approach_distance_tiles * float(Constants.TILE_SIZE), delta)
-	# マスの中心から外れて動くので、あとで巡回に戻るときは、まず中心へ戻らせる。
-	_off_grid = true
-	if not direction.is_zero_approx():
-		_patrol_direction = direction
-	# 逃げ場が無いとき（向きが ZERO）は、動くと地雷へ近づくだけなので、その場で待つ。
-	move_tank(direction, delta)
-	_invalidate_path()
-
-
-## 道探しでは、敵の地雷のまわりを、ふつうより広く（白と同じ EnemyGhost.MINE_PATH_DISTANCE）通らないことにする。
-func _get_blocked_cells() -> Array[Vector2i]:
-	var blocked: Array[Vector2i] = super()
-	var reach: int = ceili(EnemyGhost.MINE_PATH_DISTANCE / float(Constants.TILE_SIZE))
-	for mine: Mine in _get_avoid_mines():
-		var mine_cell: Vector2i = NavGrid.position_to_cell(mine.global_position)
-		for dx: int in range(-reach, reach + 1):
-			for dy: int in range(-reach, reach + 1):
-				var cell: Vector2i = mine_cell + Vector2i(dx, dy)
-				var distance: float = StageData.cell_to_position(cell).distance_to(mine.global_position)
-				if distance <= EnemyGhost.MINE_PATH_DISTANCE and not blocked.has(cell):
-					blocked.append(cell)
-	return blocked
-
-
-## よける地雷（自機が置いたもの以外）。自機がもういないときは、すべての地雷をよける。
-func _get_avoid_mines() -> Array[Mine]:
-	var player_id: int = target.get_instance_id() if is_instance_valid(target) else 0
-	return MineAvoid.get_mines(self, player_id)
 
 
 ## 自機の近くまで来ている間の1フレームぶん。自機に寄られていれば下がる（動かしたら true）。
