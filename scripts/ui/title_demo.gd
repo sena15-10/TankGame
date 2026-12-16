@@ -34,10 +34,10 @@ const SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.3)
 const HIT_RADIUS: float = 15.0
 ## 砲身の先（tank.tscn の Muzzle と同じ位置を、絵の大きさに合わせる）。
 const MUZZLE_DISTANCE: float = 20.0 * TANK_SCALE
-## 弾と、当たったときの光の見た目。
-const BULLET_RADIUS: float = 4.0
-const BULLET_COLOR: Color = Color(1.0, 0.97, 0.88)
-const BULLET_EDGE_COLOR: Color = Color(0.2, 0.15, 0.1)
+## 弾の絵と大きさ（ゲームの弾 bullet.tscn の Sprite2D と同じ。画像は +x が前向き）。
+const BULLET_TEXTURE: Texture2D = preload("res://assets/bullet_missile.png")
+const BULLET_SCALE: Vector2 = Vector2(0.13, 0.18)
+## 当たったときの光の見た目。
 const FLASH_TIME: float = 0.25
 const FLASH_RADIUS: float = 12.0
 const FLASH_COLOR: Color = Color(1.0, 0.8, 0.35)
@@ -231,9 +231,12 @@ func _floor_cells() -> Array[Vector2i]:
 
 
 func _draw_effects() -> void:
+	var bullet_size: Vector2 = BULLET_TEXTURE.get_size() * BULLET_SCALE
 	for bullet: Array in _bullets:
-		_effects.draw_circle(bullet[0], BULLET_RADIUS + 1.0, BULLET_EDGE_COLOR)
-		_effects.draw_circle(bullet[0], BULLET_RADIUS, BULLET_COLOR)
+		# 弾の進む向きへ画像を回して描く（はね返ったら、向きも変わる）。
+		_effects.draw_set_transform(bullet[0], (bullet[1] as Vector2).angle())
+		_effects.draw_texture_rect(BULLET_TEXTURE, Rect2(-bullet_size * 0.5, bullet_size), false)
+	_effects.draw_set_transform(Vector2.ZERO)
 	for flash: Array in _flashes:
 		var ratio: float = flash[1] / FLASH_TIME
 		var color: Color = FLASH_COLOR
