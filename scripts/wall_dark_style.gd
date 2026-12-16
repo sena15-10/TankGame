@@ -39,6 +39,31 @@ const DIAGONALS: Array[Vector2i] = [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(
 
 
 ## この面の木の壁（#）を、黒い壁として描くか。ステージメイクの面（番号なし）は40面までと同じ壁にする。
+## 壁の見た目の番号（StageData.wall_style）。ステージメイクの「壁」の一覧も、この順に並べる。
+const WALL_NORMAL: int = 0
+const WALL_DARK: int = 1
+## 壁の見た目の名前と、どの面で使うか（ステージメイクの「壁」の一覧に出す）。
+const WALL_STYLE_NAMES: Array[String] = ["ふつうの壁", "黒い壁"]
+const WALL_STYLE_STAGES: Array[String] = ["1〜40面", "41〜50面"]
+## 自作ステージのファイルに書く、壁の名前（英語の小文字。床の名前と同じ書き方）。
+const WALL_STYLE_KEYS: Array[String] = ["normal", "dark"]
+
+
+## data の木の壁を、黒い壁で描くか。壁を選んだステージはその壁、選んでいなければ床に合わせ、
+## 床も選んでいなければ面の番号で決める（41〜50面なら黒）。
+static func uses_dark(data: StageData) -> bool:
+	if data.wall_style >= 0:
+		return data.wall_style == WALL_DARK
+	if data.floor_area >= 0:
+		return data.floor_area >= FIRST_AREA
+	return applies_to(data.stage_number)
+
+
+## data の壁の見た目の番号（WALL_NORMAL か WALL_DARK）。選んでいないときは、床や面の番号から決まるほう。
+static func style_of(data: StageData) -> int:
+	return WALL_DARK if uses_dark(data) else WALL_NORMAL
+
+
 static func applies_to(stage_number: int) -> bool:
 	return stage_number >= GameStart.FIRST_STAGE and FloorPainter.area_of(stage_number) >= FIRST_AREA
 

@@ -59,6 +59,12 @@ func is_unlocked(type: String) -> bool:
 	return firsts.has(type) and reached_stage > firsts[type]
 
 
+## 「元のステージを借りる」で借りられる、いちばん先の面。着いたことのある面まで（最後の面をクリアしたら全部）。
+## まだ見ていない面の地形や敵を、ステージメイクで先に見てしまわないように。
+func last_borrowable_stage() -> int:
+	return StageLoader.count_stages() if cleared_all else reached_stage
+
+
 ## 置ける敵の台数の上限。
 func max_enemies() -> int:
 	return StageEdit.MAX_ENEMIES_FULL if cleared_all else StageEdit.MAX_ENEMIES

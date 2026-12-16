@@ -70,6 +70,13 @@ var erasing: bool = false:
 			erasing = value
 			queue_redraw()
 
+## 「消す」で四角くドラッグしている間の、消す範囲（マス）。大きさが 0 なら出さない。
+var erase_rect: Rect2i = Rect2i():
+	set(value):
+		if value != erase_rect:
+			erase_rect = value
+			queue_redraw()
+
 ## マウスが乗っているマスに、いまの部品を置けない（消している間は消せない）か。
 var blocked: bool = false:
 	set(value):
@@ -155,8 +162,19 @@ func _draw() -> void:
 		draw_string_outline(font, text_position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 				START_FONT_SIZE, START_FONT_OUTLINE, START_OUTLINE_COLOR)
 		draw_string(font, text_position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, START_FONT_SIZE)
-	if hover_cell != StageEdit.NO_CELL:
+	if erase_rect.has_area():
+		_draw_erase_rect()
+	elif hover_cell != StageEdit.NO_CELL:
 		_draw_cursor()
+
+
+## 四角くドラッグして消す範囲を、赤くうすくぬって、赤い枠で囲む（離すと、この中が全部消えることが分かるように）。
+func _draw_erase_rect() -> void:
+	var tile: float = float(Constants.TILE_SIZE)
+	var rect: Rect2 = Rect2(Vector2(erase_rect.position) * tile, Vector2(erase_rect.size) * tile)
+	draw_rect(rect, Color(ERASE_COLOR, ERASE_FILL_ALPHA))
+	draw_rect(rect, CURSOR_EDGE_COLOR, false, CURSOR_EDGE_WIDTH)
+	draw_rect(rect, ERASE_COLOR, false, CURSOR_WIDTH)
 
 
 ## となりあうマス a と b の間に、マス目の線を引くか（どちらもステージの中の床か穴のときだけ）。

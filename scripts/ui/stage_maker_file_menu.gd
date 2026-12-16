@@ -9,9 +9,13 @@ extends MenuButton
 ## 1回保存したステージは、次からは名前を聞かずに、同じファイルに上書きする（保存のたびにファイルが増えないように）。
 ## 「ファイルに書き出す」は、友達に渡すファイルを PC の好きな場所に作る。「ファイルを読み込む」は、もらったファイルを
 ## 確かめてから、保存したステージに入れて開く（壊れたファイルは入れずに、理由を出す）。
+## 「元のステージを借りる」は、本編の面の写しを、まだ保存していない新しいステージとして開く（StageBorrow）。
+## 保存すると名前を聞いて、自作ステージのフォルダに新しく入れる（本編のファイルは書きかえない）。
 
 ## 値はメニューの項目の id。あとから足した項目は後ろに付ける（前からある項目の値を変えないように）。
-enum Item {SAVE, LOAD, EXPORT, IMPORT, BACK, PLAY_COOP, PLAY_VERSUS}
+enum Item {SAVE, LOAD, EXPORT, IMPORT, BACK, PLAY_COOP, PLAY_VERSUS, BORROW}
+## 保存していない変更を確かめたあとに、することの種類。
+enum AfterDiscard {LOAD, IMPORT, BORROW}
 
 ## メニューから選ばれた（どうするかは編集画面が決める。保存にはステージ、もどるには確かめが要るため）。
 signal item_chosen(item: Item)
@@ -23,6 +27,8 @@ signal loaded(data: StageData, stage_name: String)
 signal exported(file_name: String)
 ## もらったファイルを、保存したステージに入れて読みこめた。
 signal imported(data: StageData, stage_name: String)
+## 本編の面を借りて、写しを開いた（stage_name は、はじめの名前。例: 「23面のアレンジ」）。
+signal borrowed(data: StageData, stage_name: String)
 ## 保存・読み込みができなかった（message は、編集画面の下の行に出す理由）。
 signal failed(message: String)
 
@@ -30,10 +36,11 @@ signal failed(message: String)
 const ITEM_LABELS: Array[String] = [
 	"保存　Ctrl+S", "読み込む　Ctrl+O", "ファイルに書き出す（友達に渡す）", "ファイルを読み込む（もらったファイル）",
 	"タイトルへもどる　Esc", "みんなで遊ぶ（協力）", "みんなで遊ぶ（対戦）　まだ作っていません",
+	"元のステージを借りる（本編の面）",
 ]
 ## メニューに出す順番。みんなで遊ぶは、いちばん上に出す（作ってすぐ遊ぶ流れの、次にすることなので）。
 const ITEM_ORDER: Array[Item] = [
-	Item.PLAY_COOP, Item.PLAY_VERSUS, Item.SAVE, Item.LOAD, Item.EXPORT, Item.IMPORT, Item.BACK,
+	Item.PLAY_COOP, Item.PLAY_VERSUS, Item.BORROW, Item.SAVE, Item.LOAD, Item.EXPORT, Item.IMPORT, Item.BACK,
 ]
 ## まだ作っていないので、押せない項目。
 const DISABLED_ITEMS: Array[Item] = [Item.PLAY_VERSUS]
@@ -48,6 +55,7 @@ const ENTRY_TEXT: String = "%s　（%s）"
 const IMPORT_FAILED: String = "ファイルを読み込めません: %s"
 ## もらったファイルは正しいが、ゲームのフォルダに写しを入れられなかったとき。
 const IMPORT_COPY_FAILED: String = "読み込んだステージを保存できません: %s"
+const BORROW_FAILED: String = "%d面を読み込めません"
 const NAME_DIALOG_SIZE: Vector2i = Vector2i(380, 110)
 const LOAD_DIALOG_SIZE: Vector2i = Vector2i(560, 320)
 const DISCARD_DIALOG_SIZE: Vector2i = Vector2i(420, 120)
@@ -61,8 +69,10 @@ var current_name: String = ""
 
 ## 窓（名前・書き出す場所）で聞いている間、保存・書き出しを待っているステージ。
 var _pending_data: StageData = null
-## 確かめの窓で「読み込む」を選んだあとに出すのが、ファイルを選ぶ窓か（そうでなければ、保存したステージの一覧）。
-var _discard_for_import: bool = false
+## 確かめの窓で「読み込む」を選んだあとに出すもの（保存したステージの一覧・ファイルを選ぶ窓・本編の面の一覧）。
+var _after_discard: AfterDiscard = AfterDiscard.LOAD
+## 本編の面の一覧で、選べるいちばん先の面（ask_borrow で受け取る）。
+var _last_borrowable: int = 0
 ## 一覧に出しているファイル（ItemList の行と同じ順番）。
 var _entries: Array[CustomStageStore.Entry] = []
 
@@ -72,6 +82,7 @@ var _load_dialog: ConfirmationDialog = null
 var _load_list: ItemList = null
 var _discard_dialog: ConfirmationDialog = null
 var _file_dialog: StageFileDialog = null
+var _borrow_dialog: StageBorrowDialog = null
 
 
 func _ready() -> void:
@@ -91,11 +102,15 @@ func _ready() -> void:
 	add_child(_file_dialog)
 	_file_dialog.export_chosen.connect(export_to_path)
 	_file_dialog.import_chosen.connect(import_from_path)
+	_borrow_dialog = StageBorrowDialog.new()
+	add_child(_borrow_dialog)
+	_borrow_dialog.stage_chosen.connect(borrow_stage)
 
 
 ## 窓（名前・一覧・確かめ・ファイルを選ぶ）のどれかが出ているか。出ている間は、編集の操作をしない。
 func is_dialog_open() -> bool:
-	return _name_dialog.visible or _load_dialog.visible or _discard_dialog.visible or _file_dialog.is_asking
+	return (_name_dialog.visible or _load_dialog.visible or _discard_dialog.visible or _file_dialog.is_asking
+			or _borrow_dialog.visible)
 
 
 ## data を保存する。はじめての保存なら名前を聞き、2回目からは同じファイルに上書きする。
@@ -112,12 +127,35 @@ func save(data: StageData) -> void:
 
 ## 保存したステージの一覧を出す。unsaved（保存していない変更がある）なら、先に確かめる。
 func ask_load(unsaved: bool) -> void:
-	_ask_discard(unsaved, false)
+	_ask_discard(unsaved, AfterDiscard.LOAD)
 
 
 ## もらったファイルを選ぶ窓を出す。unsaved（保存していない変更がある）なら、先に確かめる。
 func ask_import(unsaved: bool) -> void:
-	_ask_discard(unsaved, true)
+	_ask_discard(unsaved, AfterDiscard.IMPORT)
+
+
+## 本編の面の一覧を出す（last_stage の面まで選べる）。unsaved（保存していない変更がある）なら、先に確かめる。
+func ask_borrow(unsaved: bool, last_stage: int) -> void:
+	_last_borrowable = last_stage
+	_ask_discard(unsaved, AfterDiscard.BORROW)
+
+
+## 本編の stage_number 面の写しを、まだ保存していない新しいステージとして開く。
+## 保存先は決めないでおく（次の保存で名前を聞いて、新しいファイルにする。元の面も、開いていた自作ステージも上書きしない）。
+func borrow_stage(stage_number: int) -> void:
+	var data: StageData = StageBorrow.make_copy(stage_number)
+	if data == null:
+		failed.emit(BORROW_FAILED % stage_number)
+		return
+	current_path = ""
+	current_name = StageBorrow.copy_name(stage_number)
+	borrowed.emit(data, current_name)
+
+
+## 本編の面の一覧の窓（確認用シーンのため）。
+func borrow_dialog() -> StageBorrowDialog:
+	return _borrow_dialog
 
 
 ## data を友達に渡すファイルにする。場所と名前は、ファイルを選ぶ窓で聞く。
@@ -193,8 +231,8 @@ func load_selected() -> void:
 	loaded.emit(parsed.data, parsed.stage_name)
 
 
-func _ask_discard(unsaved: bool, for_import: bool) -> void:
-	_discard_for_import = for_import
+func _ask_discard(unsaved: bool, after: AfterDiscard) -> void:
+	_after_discard = after
 	if unsaved:
 		_discard_dialog.popup_centered()
 		# Enter をうっかり押しても消えないよう、はじめは「つづける」を選んでおく。
@@ -204,10 +242,13 @@ func _ask_discard(unsaved: bool, for_import: bool) -> void:
 
 
 func _on_discard_confirmed() -> void:
-	if _discard_for_import:
-		_file_dialog.ask_import()
-	else:
-		open_load_list()
+	match _after_discard:
+		AfterDiscard.IMPORT:
+			_file_dialog.ask_import()
+		AfterDiscard.BORROW:
+			_borrow_dialog.open(_last_borrowable)
+		_:
+			open_load_list()
 
 
 ## 書き出すファイルに書く名前。まだ保存していない（名前のない）ステージは、はじめての保存と同じ名前の案にする。
