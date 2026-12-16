@@ -242,9 +242,9 @@ func _wait_for(condition: Callable) -> bool:
 
 func _set_check(index: int, ok: bool) -> void:
 	_checks[index] = Check.OK if ok else Check.NG
-	_label.text = "\n".join(PackedStringArray(CHECK_NAMES.map(func(name: String) -> String:
-		var at: int = CHECK_NAMES.find(name)
-		return "%s: %s（%s）" % [name, CHECK_TEXT[_checks[at]], _notes[at]])))
+	_label.text = "\n".join(PackedStringArray(CHECK_NAMES.map(func(check_name: String) -> String:
+		var at: int = CHECK_NAMES.find(check_name)
+		return "%s: %s（%s）" % [check_name, CHECK_TEXT[_checks[at]], _notes[at]])))
 
 
 func _make_panel() -> void:

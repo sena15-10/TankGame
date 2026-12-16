@@ -170,7 +170,8 @@ func _check_locked_press() -> bool:
 	# 一覧を通さずに選ぼうとしても（確認用シーンなど）、選ばれない。
 	_maker.select_enemy(OTHER_LOCKED_TYPE)
 	var direct: bool = _maker.selected_enemy != OTHER_LOCKED_TYPE
-	var expected: String = StageEditProblem.LOCKED_COLOR % [Constants.ENEMY_LABELS[LOCKED_TYPE], FIRST_STAGES[LOCKED_TYPE]]
+	var expected: String = StageEditProblem.LOCKED_COLOR % [
+			Constants.ENEMY_LABELS[LOCKED_TYPE], StageMakerUnlocks.unlock_text(FIRST_STAGES[LOCKED_TYPE])]
 	_notes[5] = "黄を押す → 選ばれ%s・一覧は%s・「%s」、直接 黒を選ぶ → 選ばれ%s" % [
 			"ない" if _maker.selected_enemy != LOCKED_TYPE else "た", "開いたまま" if from_list else "閉じた",
 			message, "ない" if direct else "た"]

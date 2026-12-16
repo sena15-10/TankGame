@@ -16,6 +16,8 @@ const GAME_SCENE: PackedScene = preload("res://scenes/main.tscn")
 ## 選んでみる面。面がそれより少なければ、最後の面を選ぶ。
 const PICK_STAGE: int = 25
 const MENU_BUTTONS: int = 5
+## 本物のセーブの代わりに読むファイル（作らないので、いつも「まだ何もクリアしていない」になる）。
+const TEST_SAVE_PATH: String = "user://test_stage_select_save.cfg"
 ## 面や「はじめから」のあとに選ぶ難易度のボタンの文字（仕様書 4-5）。
 const NORMAL_LABEL: String = "ふつう"
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
@@ -41,6 +43,8 @@ func _ready() -> void:
 	_title = TITLE_SCENE.instantiate() as Title
 	# 確認用シーンに残って結果を見られるよう、ゲームへは移らない設定にする。
 	_title.game_scene_path = ""
+	# 本編をクリア済みの人が動かしても、「エクストラ」が増えてボタンの数が変わらないように。
+	_title.save_path = TEST_SAVE_PATH
 	add_child(_title)
 	_title.stage_selected.connect(func(stage_number: int) -> void: _selected_signal = stage_number)
 	_make_hud()
@@ -58,7 +62,10 @@ func _process(_delta: float) -> void:
 func _run_checks() -> void:
 	var menu: Control = _title.get_node("Menu") as Control
 	var select_button: Button = _title.get_node("%StageSelectButton") as Button
-	var menu_buttons: int = menu.find_children("*", "Button", false, false).size()
+	# 隠れているボタン（本編をクリアするまで出ない「エクストラ」）は数えない。
+	var menu_buttons: int = 0
+	for button: Button in menu.find_children("*", "Button", false, false):
+		menu_buttons += 1 if button.visible else 0
 	_record("ボタン", select_button.visible and select_button.get_parent() != menu
 			and menu_buttons == MENU_BUTTONS, "Menu のボタン %d 個" % menu_buttons)
 
