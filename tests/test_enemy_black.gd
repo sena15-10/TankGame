@@ -1,7 +1,7 @@
 extends Node2D
 ## 黒（エース）の確認用。[1] 19面 ・ [2] 20面、R キーで同じ面をやり直す。
 ## 始まると、まず 30 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: 自機の 1.5 倍で動く・同時に2発まで・1発撃ってから次まで 1.5 秒・弾は 10.6 マス/秒
+## ・性能: 自機の 1.5 倍で動く・同時に2発まで・1発撃ってから次まで 1.5 秒・弾は 10 マス/秒
 ## ・距離: 画面の黒（弾が当たっても壊れない）が、的に近づきすぎず、8マスくらいの距離を保って回る
 ## ・地雷: 画面の黒が地雷を置く（同時に2個まで）
 ## ・後退: 画面の黒（2台）が、ときどき（くじ 25%）的から離れるほうへ下がり、下がる間も撃つ
@@ -43,7 +43,7 @@ const SECOND_BLACK_CELL: Vector2i = Vector2i(2, 15)
 const PLAY_STAGES: Dictionary[Key, int] = {KEY_1: 19, KEY_2: 20}
 const CHECK_SECONDS: float = 30.0
 ## 仕様書の値: 黒は自機の 1.5 倍の速さ、同時に2発、1発撃ってから次まで 1.5 秒、
-## 高速弾 10.6 マス/秒（青より少し遅い）、地雷2個。
+## 高速弾 10 マス/秒（青より少し遅い）、地雷2個。
 const EXPECTED_SPEED_RATIO: float = 1.5
 const SPEED_TOLERANCE: float = 0.02
 const EXPECTED_MAX_BULLETS: int = 2
@@ -54,7 +54,7 @@ const EXPECTED_MAX_BULLETS: int = 2
 const EXPECTED_FIRE_INTERVAL: float = 1.5
 const FIRE_INTERVAL_TOLERANCE: float = 0.02
 const FIRE_INTERVAL_MAX_EXTRA: float = 0.3
-const EXPECTED_BULLET_TILES: float = 10.6
+const EXPECTED_BULLET_TILES: float = 10.0
 const BULLET_TOLERANCE_TILES: float = 0.05
 const EXPECTED_MAX_MINES: int = 2
 ## 距離: 的の近く（approach_distance_tiles マス）に着いたあと、的からの距離がこの範囲（マス）に
