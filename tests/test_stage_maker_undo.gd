@@ -138,7 +138,7 @@ func _check_nothing() -> bool:
 func _check_open() -> bool:
 	_maker.select_part(StageEdit.Part.WALL)
 	await _click(Vector2i(10, 14), MOUSE_BUTTON_LEFT)
-	_maker._on_loaded(StageEdit.make_new(), "ためし")
+	_maker.open_stage(StageEdit.make_new(), "ためし")
 	await _ctrl_key(KEY_Z)
 	var still_new: bool = not _maker.data.wall_cells.has(Vector2i(10, 14))
 	var problem: String = _hint.problem

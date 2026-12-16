@@ -119,7 +119,7 @@ func _check_cell_label() -> bool:
 	await _move_to(_find("PartButton0").get_global_rect().get_center())
 	var outside: String = cell_label.text
 	_notes[3] = "マスの上「%s」、左の欄の上「%s」" % [on_cell, outside]
-	return on_cell == StageMaker.CELL_TEXT % [TEST_CELL.x, TEST_CELL.y] and outside.is_empty()
+	return on_cell == StageMakerMouse.CELL_TEXT % [TEST_CELL.x, TEST_CELL.y] and outside.is_empty()
 
 
 func _check_top_buttons() -> bool:
