@@ -187,6 +187,8 @@ func _show_done() -> void:
 
 func _finish(completed: bool) -> void:
 	_timer.stop()
+	if completed:
+		UiSound.play(UiSound.Kind.DECIDE)
 	finished.emit(completed)
 	if not title_scene_path.is_empty():
 		ScreenWipe.change_scene(self, title_scene_path)

@@ -86,6 +86,7 @@ func _input(event: InputEvent) -> void:
 		_settings.keys.assign(_waiting_slot, code)
 		_settings.keys.apply()
 	_waiting_slot = NOT_WAITING
+	UiSound.play(UiSound.Kind.BACK if is_escape else UiSound.Kind.DECIDE)
 	_update_key_buttons()
 
 

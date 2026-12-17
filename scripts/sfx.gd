@@ -19,6 +19,12 @@ const WHITE_ENGINE_LOW: AudioStream = preload("res://assets/sfx/white_engine_low
 const STAGE_START: AudioStream = preload("res://assets/sfx/stage_start.wav")
 const STAGE_CLEAR: AudioStream = preload("res://assets/sfx/stage_clear.wav")
 const PLAYER_MISS: AudioStream = preload("res://assets/sfx/player_miss.wav")
+## メニューとステージメイクの音（鳴らすのは scripts/ui/ui_sound.gd）。
+const UI_MOVE: AudioStream = preload("res://assets/sfx/ui_move.wav")
+const UI_DECIDE: AudioStream = preload("res://assets/sfx/ui_decide.wav")
+const UI_BACK: AudioStream = preload("res://assets/sfx/ui_back.wav")
+const UI_DENY: AudioStream = preload("res://assets/sfx/ui_deny.wav")
+const UI_PLACE: AudioStream = preload("res://assets/sfx/ui_place.wav")
 
 
 ## シーンルートに一時的な AudioStreamPlayer を作って1回だけ再生する（発音元が消えても途切れない）。
