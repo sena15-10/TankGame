@@ -14,6 +14,8 @@ extends Node
 const SILENT_DB: float = -80.0
 ## 層の音量を変えるのにかける時間（秒）。急に切り替わらないように。
 const FADE_SECONDS: float = 1.0
+## 画面を出るときに、BGM をここまで小さくする（dB。ほとんど聞こえない大きさ）。
+const FADE_OUT_DB: float = -40.0
 ## ベース（低い音）の層を鳴らす、残りの敵の数の下限。
 const BASS_MIN_ENEMIES: int = 3
 ## 「残り1台」の層を入れたときに、ほかの層を下げる量（dB）。依頼 B-11 の提案どおり。
@@ -58,6 +60,7 @@ const BASE_NAMES: Array[String] = ["drums", "bass", "rest"]
 const LAST_ONE_NAME: String = "last_one"
 
 var _player: AudioStreamPlayer = null
+var _muffle: BgmMuffle = null
 var _sync: AudioStreamSynchronized = null
 ## 層の名前と、AudioStreamSynchronized の中の番号。
 var _index: Dictionary[String, int] = {}
@@ -86,7 +89,11 @@ func _ready() -> void:
 	_player.stream = _sync
 	# 設定画面の「BGM」の音量が効くよう、BGM の通り道（BGM バス）に流す。
 	_player.bus = GameSettings.BUS_BGM
+	# 一時停止の間も鳴らし続ける（無音にせず、こもらせて流す。仕様書 11-1）。止めるのは stop() だけ。
+	_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_player)
+	_muffle = BgmMuffle.new()
+	add_child(_muffle)
 
 
 ## 層を頭から流す。音量は、残っている敵 remaining_types からすぐに決める（フェードしない）。
@@ -119,10 +126,23 @@ func stop() -> void:
 	_player.stop()
 
 
+## 画面を出るときに、seconds 秒で BGM を消えるまで小さくする（ぶつっと切れて聞こえないように）。
+## 一時停止から「タイトルへ」を選んだときも使うので、止まっている間も進める。
+func fade_out(seconds: float) -> void:
+	_kill_tween()
+	_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_tween.tween_property(_player, ^"volume_db", FADE_OUT_DB, seconds)
+
+
 ## 外されるときは、層の音を手放す（再生中の音を、ゲームを閉じるまで持ったままにしないため）。
 func _exit_tree() -> void:
 	stop()
 	_player.stream = null
+
+
+## 一時停止の間でも、こもらせるのをやめる（false）・またこもらせる（true）。
+func set_muffled(on: bool) -> void:
+	_muffle.set_muffled(on)
 
 
 func is_playing() -> bool:

@@ -9,6 +9,8 @@ extends Control
 signal resume_selected
 ## 「タイトルへ」が押された。
 signal title_selected
+## 設定画面を開いた（true）・閉じた（false）。
+signal settings_toggled(is_open: bool)
 
 ## 音量の設定のファイル。確認用シーンでは、本物の設定を書きかえないよう別のファイルにする。
 var settings_path: String = GameSettings.DEFAULT_PATH
@@ -25,6 +27,7 @@ func _ready() -> void:
 	_title_button.pressed.connect(title_selected.emit)
 	# 設定画面を閉じたら、選択を「設定」に戻す。
 	_settings_screen.closed.connect(_settings_button.grab_focus)
+	_settings_screen.closed.connect(settings_toggled.emit.bind(false))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -58,3 +61,4 @@ func _on_settings_button_pressed() -> void:
 	var settings: GameSettings = GameSettings.new(settings_path)
 	settings.read()
 	_settings_screen.open(settings)
+	settings_toggled.emit(true)

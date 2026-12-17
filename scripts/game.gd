@@ -74,6 +74,8 @@ func _ready() -> void:
 	_result_screen.title_selected.connect(_on_title_selected)
 	_pause_menu.resume_selected.connect(_resume)
 	_pause_menu.title_selected.connect(_on_title_selected)
+	# 設定で BGM の音量を耳で決められるよう、設定を開いている間は、こもらせない。
+	_pause_menu.settings_toggled.connect(func(is_open: bool) -> void: _bgm.set_muffled(not is_open))
 	_bgm = BgmLayers.new()
 	_bgm.name = "BgmLayers"
 	add_child(_bgm)
@@ -394,8 +396,9 @@ func _award_medals(cleared_stages: int) -> Array[String]:
 	return Medals.news_lines(changed, _difficulty, before)
 
 
-## 一時停止（仕様書 4-1）。面もタイマーも音もまとめて止まり、記録の時間も進まない
+## 一時停止（仕様書 4-1）。面もタイマーも効果音もまとめて止まり、記録の時間も進まない
 ## （止めている間は、このノードの _process も呼ばれないため）。
+## BGM だけは、こもらせて小さく流し続ける（BgmMuffle。仕様書 11-1）。
 ## GAME OVER やリザルトの間は、止めても意味がないので止めない。
 func _pause() -> void:
 	if not _is_game_running():
@@ -413,6 +416,7 @@ func _resume() -> void:
 func _on_title_selected() -> void:
 	# 途中でやめても、そこまでの記録を残す（リザルトから来たときは、もう記録してあるので何もしない）。
 	_record_run()
+	_bgm.fade_out(ScreenWipe.CLOSE_SECONDS)
 	ScreenWipe.change_scene(self, TITLE_SCENE_PATH)
 
 
