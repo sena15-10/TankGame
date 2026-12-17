@@ -225,6 +225,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key_event.physical_keycode == KEY_F1:
 		get_viewport().set_input_as_handled()
+		UiSound.play(UiSound.Kind.DECIDE)
 		_help.open()
 		return
 	if key_event.physical_keycode == KEY_ENTER or key_event.physical_keycode == KEY_KP_ENTER:
@@ -239,6 +240,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## 敵の色の大きな一覧を開く（いま選んでいる色、なければ最後に選んだ色を、選んでいる見た目にする）。
 func open_palette() -> void:
+	UiSound.play(UiSound.Kind.MOVE)
 	_enemy_menu.close()
 	_mouse.stop()
 	_palette.open(selected_enemy if selected_enemy != StageEdit.NO_ENEMY else _enemy_menu.last_type)
@@ -254,6 +256,7 @@ func _on_palette_key(key_event: InputEventKey) -> void:
 		return
 	if key_event.physical_keycode == KEY_TAB or key_event.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
+		UiSound.play(UiSound.Kind.MOVE)
 		_palette.close()
 		return
 	var number: int = key_event.physical_keycode - KEY_1
@@ -263,7 +266,9 @@ func _on_palette_key(key_event: InputEventKey) -> void:
 
 
 ## part を選ぶ（部品の欄のボタンも、その部品が押された見た目にする）。
+## 音は、数字キーで選んだときも鳴るように、ここで鳴らす（ボタンの音と重なっても、UiSound が1回にまとめる）。
 func select_part(part: StageEdit.Part) -> void:
+	UiSound.play(UiSound.Kind.MOVE)
 	selected_part = part
 	selected_enemy = StageEdit.NO_ENEMY
 	eraser_selected = false
@@ -313,6 +318,7 @@ func select_enemy(type: String) -> void:
 
 ## 「消す」を選ぶ。左クリックでも消せるようになる。
 func select_eraser() -> void:
+	UiSound.play(UiSound.Kind.MOVE)
 	eraser_selected = true
 	selected_enemy = StageEdit.NO_ENEMY
 	_enemy_menu.close()
@@ -338,6 +344,7 @@ func _start_play(problem: String, count: int) -> bool:
 	if not problem.is_empty():
 		_hint.show_problem(problem)
 		return false
+	UiSound.play(UiSound.Kind.DECIDE)
 	_enemy_menu.close()
 	_mouse.stop()
 	_hint.clear_problem()
@@ -431,6 +438,7 @@ func _restore(restored: StageData, note: String, nothing: String) -> void:
 	if restored == null:
 		_hint.show_problem(nothing)
 		return
+	UiSound.play(UiSound.Kind.MOVE)
 	data = restored
 	_changed = true
 	_mouse.forget_last_cell()
@@ -440,6 +448,7 @@ func _restore(restored: StageData, note: String, nothing: String) -> void:
 
 ## いまのステージを保存する（はじめては名前を聞く）。保存できないときは、理由を下の行に出す。
 func save_stage() -> void:
+	UiSound.play(UiSound.Kind.DECIDE)
 	_files.save()
 
 
@@ -450,6 +459,7 @@ func _on_ctrl_key(event: InputEventKey) -> void:
 			save_stage()
 		KEY_O:
 			get_viewport().set_input_as_handled()
+			UiSound.play(UiSound.Kind.DECIDE)
 			_files.load_saved()
 		KEY_Z:
 			get_viewport().set_input_as_handled()

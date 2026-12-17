@@ -120,6 +120,7 @@ func erase_area(rect: Rect2i) -> bool:
 		_hint.show_problem(problem if not problem.is_empty() else StageMaker.NOTHING_TO_ERASE)
 		update_blocked()
 		return false
+	UiSound.play(UiSound.Kind.ERASE)
 	_maker.commit_edit(before)
 	if rect.size == Vector2i.ONE:
 		_hint.clear_problem()
@@ -188,6 +189,7 @@ func _apply_to(cell: Vector2i) -> void:
 			problem = reason
 	_last_cell = cell
 	if changed:
+		UiSound.play(UiSound.Kind.ERASE if _erasing else UiSound.Kind.PLACE)
 		# この操作で初めて変わったときだけ、操作の前のステージを記録する（ドラッグ全体を1回分にするため）。
 		_maker.commit_edit(_stroke_before)
 		_stroke_before = null

@@ -33,6 +33,7 @@ func _process(delta: float) -> void:
 
 ## 置けない・消せない理由を出す。
 func show_problem(message: String) -> void:
+	UiSound.play(UiSound.Kind.DENY)
 	note = ""
 	problem = message
 	_show(message, problem_color)
