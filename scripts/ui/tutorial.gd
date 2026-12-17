@@ -189,7 +189,7 @@ func _finish(completed: bool) -> void:
 	_timer.stop()
 	finished.emit(completed)
 	if not title_scene_path.is_empty():
-		get_tree().change_scene_to_file(title_scene_path)
+		ScreenWipe.change_scene(self, title_scene_path)
 
 
 func _clear_world() -> void:

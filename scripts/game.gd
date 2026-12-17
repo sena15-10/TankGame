@@ -70,7 +70,7 @@ var _counts_as_run: bool = false
 
 func _ready() -> void:
 	_phase_timer.timeout.connect(_on_phase_timer_timeout)
-	_result_screen.retry_selected.connect(_start_new_game)
+	_result_screen.retry_selected.connect(func() -> void: ScreenWipe.run(self, _start_new_game))
 	_result_screen.title_selected.connect(_on_title_selected)
 	_pause_menu.resume_selected.connect(_resume)
 	_pause_menu.title_selected.connect(_on_title_selected)
@@ -272,12 +272,12 @@ func _on_phase_timer_timeout() -> void:
 			_show_message("", "")
 			_play_bgm()
 		Phase.CLEARED:
-			_start_stage(_stage_number + 1)
+			ScreenWipe.run(self, _start_stage.bind(_stage_number + 1))
 		Phase.MISSED:
 			if _lives.is_empty():
 				_finish_game(Phase.GAME_OVER, ResultScreen.HEADING_GAME_OVER)
 			else:
-				_start_stage(_stage_number, true)
+				ScreenWipe.run(self, _start_stage.bind(_stage_number, true))
 		Phase.GAME_OVER, Phase.ALL_CLEAR:
 			_show_result()
 
@@ -307,7 +307,8 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 		_save_progress(_stage_number + 1)
 		_phase = Phase.CLEARED
 		_show_message("CLEAR", BONUS_LIFE_TEXT % bonus_lives if bonus_lives > 0 else "")
-		_phase_timer.start(CLEAR_SECONDS)
+		# 画面をふさぐ時間もこの中に入れて、次の面が出るまでの時間を変えない。
+		_phase_timer.start(CLEAR_SECONDS - ScreenWipe.CLOSE_SECONDS)
 	_update_status()
 
 
@@ -328,7 +329,8 @@ func _on_player_destroyed() -> void:
 	_update_status()
 	_stop_bgm()
 	Sfx.play(self, Sfx.PLAYER_MISS, -3.0, 0.0)
-	_phase_timer.start(MISS_SECONDS)
+	# やり直すときは、画面をふさぐ時間もこの中に入れる（GAME OVER のときは、画面を切りかえない）。
+	_phase_timer.start(MISS_SECONDS if _lives.is_empty() else MISS_SECONDS - ScreenWipe.CLOSE_SECONDS)
 
 
 ## ゲームが終わる（GAME OVER / ALL CLEAR）前か。終わったあとの時間や、
@@ -411,9 +413,7 @@ func _resume() -> void:
 func _on_title_selected() -> void:
 	# 途中でやめても、そこまでの記録を残す（リザルトから来たときは、もう記録してあるので何もしない）。
 	_record_run()
-	# 一時停止の画面から来たときは、止めたままだとタイトル画面のボタンも効かないので、先に動かす。
-	get_tree().paused = false
-	get_tree().change_scene_to_file(TITLE_SCENE_PATH)
+	ScreenWipe.change_scene(self, TITLE_SCENE_PATH)
 
 
 ## BGM を頭から流す。層の音量は、いま残っている敵で決める（ミスのやり直しでは、倒れた敵は入らない）。

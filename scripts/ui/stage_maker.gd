@@ -550,4 +550,4 @@ func ask_back() -> void:
 func _go_back() -> void:
 	back_selected.emit()
 	if not title_scene_path.is_empty():
-		get_tree().change_scene_to_file(title_scene_path)
+		ScreenWipe.change_scene(self, title_scene_path)

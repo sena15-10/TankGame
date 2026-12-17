@@ -41,6 +41,8 @@ const COMPACT_SEPARATION: int = 8
 const NO_RECORD_TEXT: String = "称号：なし（「はじめから」で通して遊ぶと記録されます）"
 ## タイトル画面で静かに流し続ける BGM。
 const TITLE_BGM: AudioStream = preload("res://assets/bgm/title_bgm.wav")
+## ほかの画面へ移るときに、BGM をここまで小さくする（dB。ほとんど聞こえない大きさ）。
+const BGM_FADE_DB: float = -40.0
 ## 面を選ぶボタンの大きさ（px）と文字の大きさ。30面なら 10 個ずつ 3 段に並ぶ。
 const STAGE_BUTTON_SIZE: Vector2 = Vector2(52.0, 40.0)
 const STAGE_BUTTON_FONT_SIZE: int = 18
@@ -193,8 +195,12 @@ func _on_difficulty_selected(level: Difficulty.Level) -> void:
 	GameStart.course = _pending_course
 	GameStart.difficulty = level
 	GameStart.player_count = _pending_players
-	# ゲームへ移らない確認用シーンでも続けて試せるよう、開いたボタンへ選択を戻しておく。
-	_return_focus.grab_focus()
+	if game_scene_path.is_empty():
+		# ゲームへ移らない確認用シーンでも続けて試せるよう、開いたボタンへ選択を戻しておく。
+		_return_focus.grab_focus()
+	else:
+		# 画面がふさがるまで、選び終わった画面を出したままにする（後ろのボタンの並びが、一瞬見えないように）。
+		_difficulty_select.open(level)
 	if _pending_mode == GameStart.Mode.STAGE_SELECT:
 		stage_selected.emit(_pending_stage)
 	else:
@@ -210,7 +216,13 @@ func _on_difficulty_select_cancelled() -> void:
 func _change_to_game() -> void:
 	if game_scene_path.is_empty():
 		return
-	get_tree().change_scene_to_file(game_scene_path)
+	_leave_to(game_scene_path)
+
+
+## ほかのシーンへ移る。BGM は、画面がふさがる間に小さくする（ぶつっと切れて聞こえないように）。
+func _leave_to(scene_path: String) -> void:
+	create_tween().tween_property(_bgm_player, ^"volume_db", BGM_FADE_DB, ScreenWipe.CLOSE_SECONDS)
+	ScreenWipe.change_scene(self, scene_path)
 
 
 ## セーブがあれば「つづきから」を押せるようにして、始める面と難易度を出す。無ければ灰色のままにする。
@@ -270,13 +282,13 @@ func _update_medal_row() -> void:
 func _on_how_to_play_button_pressed() -> void:
 	how_to_play_selected.emit()
 	if not tutorial_scene_path.is_empty():
-		get_tree().change_scene_to_file(tutorial_scene_path)
+		_leave_to(tutorial_scene_path)
 
 
 func _on_stage_make_button_pressed() -> void:
 	stage_make_selected.emit()
 	if not stage_maker_scene_path.is_empty():
-		get_tree().change_scene_to_file(stage_maker_scene_path)
+		_leave_to(stage_maker_scene_path)
 
 
 func _on_settings_button_pressed() -> void:
