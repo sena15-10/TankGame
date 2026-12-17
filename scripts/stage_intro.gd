@@ -7,6 +7,8 @@ extends Control
 
 ## 列を、画面の中心からどれだけ下に置くか（px）。上の「STAGE n」と重ならないようにする。
 const ROW_OFFSET_Y: float = 64.0
+## 「NEW!」の印（NewMark）が付く面だけ、列をさらに下げる量（px）。印は絵の上へはみ出すので、「STAGE n」と重ならないようにする。
+const NEW_ROW_SHIFT_Y: float = 8.0
 const ITEM_SEPARATION: int = 22
 const ICON_TEXT_SEPARATION: int = 4
 const ICON_SIZE: Vector2 = Vector2(34.0, 34.0)
@@ -59,6 +61,8 @@ class TankIcon:
 
 var _row: HBoxContainer = null
 var _hint: Label = null
+## 「NEW!」の印を入れる入れ物。列より後ろの子にして、敵の絵の手前に描く。
+var _marks: Control = null
 
 
 func _ready() -> void:
@@ -76,19 +80,28 @@ func _ready() -> void:
 	_hint.add_theme_color_override("font_outline_color", TEXT_OUTLINE_COLOR)
 	_hint.add_theme_constant_override("outline_size", FONT_OUTLINE_SIZE)
 	add_child(_hint)
+	_marks = Control.new()
+	_marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_marks)
 
 
 ## data の敵の色アイコンと台数を並べて表示する。hint があれば、その下にヒントを出す。
-func show_enemies(data: StageData, hint: String = "") -> void:
-	for child: Node in _row.get_children():
-		_row.remove_child(child)
-		child.queue_free()
+## new_types の色の絵には「NEW!」の印を貼る。animate が false（ミスのやり直し）なら、動かさずに、はじめから貼っておく。
+func show_enemies(data: StageData, hint: String = "", new_types: Array[String] = [],
+		animate: bool = true) -> void:
+	for box: Control in [_row, _marks]:
+		for child: Node in box.get_children():
+			box.remove_child(child)
+			child.queue_free()
 	var counts: Dictionary[String, int] = count_enemies(data)
 	for type: String in counts:
 		var item: HBoxContainer = HBoxContainer.new()
 		item.add_theme_constant_override("separation", ICON_TEXT_SEPARATION)
 		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		item.add_child(TankIcon.new(World.get_enemy_color(type), World.get_enemy_rear_color(type)))
+		var icon: TankIcon = TankIcon.new(World.get_enemy_color(type), World.get_enemy_rear_color(type))
+		item.add_child(icon)
+		if new_types.has(type):
+			_marks.add_child(NewMark.new(icon, NewMark.pick_land_time(new_types.find(type), new_types.size()), animate))
 		var label: Label = Label.new()
 		label.text = "%s×%d" % [Constants.ENEMY_LABELS.get(type, type), counts[type]]
 		label.add_theme_font_size_override("font_size", FONT_SIZE)
@@ -101,7 +114,8 @@ func show_enemies(data: StageData, hint: String = "") -> void:
 	# 中身が変わると幅も変わるので、並べ終わってから画面の中央にそろえる。
 	_row.reset_size()
 	var screen: Vector2 = get_viewport_rect().size
-	_row.position = (screen - _row.get_combined_minimum_size()) * 0.5 + Vector2(0.0, ROW_OFFSET_Y)
+	var offset_y: float = ROW_OFFSET_Y if new_types.is_empty() else ROW_OFFSET_Y + NEW_ROW_SHIFT_Y
+	_row.position = (screen - _row.get_combined_minimum_size()) * 0.5 + Vector2(0.0, offset_y)
 	# ヒントは列の下に、画面の左右の中央にそろえて出す。ヒントのない面では隠す。
 	_hint.text = hint
 	_hint.visible = not hint.is_empty()

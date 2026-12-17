@@ -253,7 +253,9 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_show_message(CourseStages.label(GameStart.course, stage_number), "")
 	# その面で初めて役に立つ知識があれば、開始表示に出す（仕様書 4-2。例: 4面の同士討ち）。ヒントは本編の面だけ。
 	var hint: String = StageHints.get_hint(stage_number) if GameStart.course == RunRecord.Course.MAIN else ""
-	_stage_intro.show_enemies(data, hint)
+	# その面で初めて出てくる敵には「NEW!」を付ける。ミスのやり直しでは、動かさずに、はじめから付けておく。
+	_stage_intro.show_enemies(data, hint,
+			NewEnemies.find(GameStart.course, stage_number, _difficulty, data), not keep_defeated)
 	_update_status()
 	Sfx.play(self, Sfx.STAGE_START, -3.0, 0.0)
 	_phase_timer.start(INTRO_SECONDS)
