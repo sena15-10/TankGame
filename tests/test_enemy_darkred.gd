@@ -1,13 +1,15 @@
 extends Node2D
 ## ダークレッドの確認用。R キーでやり直す。
 ## 始まると、まず 16 秒かけて自動で調べる（自機の位置には、当たっても壊れない的を置く。画面のダークレッドも壊れない）:
-## ・性能: データが「敵を作る」ページの値（移動 1.5 倍・7 マスまで近づく・弾 11 マス/秒で 2 回跳ね返る・撃つ間隔 0.7 秒・
+## ・性能: データが「敵を作る」ページの値（移動 1.5 倍・7 マスまで近づく・弾 11 マス/秒で 2 回跳ね返る・撃つ間隔 0.4 秒・
 ##   砲台 170 度/秒・地雷 2 個を 4 秒ごと・同時 3 発・ねらいのずれ 0 度・先読み 3 割・ねらい撃ち率 80%・回避率 70%・
 ##   味方と自分の弾をよける率 25%）。体の色が #570202 で、黒・赤の敵と色がちがい、砲台に明るい赤のふちがある
 ## ・オーラ: いちばん下に黒いオーラがあり、円がふくらんだり縮んだりして、煙の粒が出ている
 ## ・射線: 的の砲台をダークレッドへ向けるたびに、ダークレッドが 1 秒以内にその線の上から外れる。
 ##   向けたあと 1 秒たってからの、線の上にいた時間が短い
 ## ・弾よけの予測: 自機の弾が飛んでいる線の上のマスを、行き先に選ばない（画面の外の弾で調べる）
+## ・回りこみ: 自機の弾の通り道の向こうへ行かせようとしても、通り道へ入らず、止まらずに別の向きへ動く
+##   （画面の外で、調べる間だけダークレッドと弾を置く）
 ## ・撃ち返し: ダークレッドの撃った弾が的に当たる。弾は 11 マス/秒で、2 回跳ね返る
 ## ・地雷: 歩きながら地雷を置く
 ## 上の帯には OK・NG だけを出す。くわしい数字は、調べ終わったときに「出力」に1行で出す。
@@ -51,7 +53,7 @@ const EXPECTED_SPEED_RATIO: float = 1.5
 const EXPECTED_KEEP_TILES: float = 7.0
 const EXPECTED_BULLET_TILES: float = 11.0
 const EXPECTED_BOUNCES: int = 2
-const EXPECTED_FIRE_INTERVAL: float = 0.7
+const EXPECTED_FIRE_INTERVAL: float = 0.4
 const EXPECTED_TURRET_DEG: float = 170.0
 const EXPECTED_MINES: int = 2
 const EXPECTED_MINE_INTERVAL: float = 4.0
@@ -73,11 +75,17 @@ const ESCAPE_MIN_RATIO: float = 0.75
 const ON_LINE_MAX_RATIO: float = 0.1
 ## 弾よけの予測を調べる時刻（秒。物理の世界に壁が入ってから調べる）。
 const DODGE_CHECK_SECONDS: float = 0.5
+## 回りこみ: ダークレッドを置く場所（画面の外の、壁もほかの戦車もない所）、弾を置く場所（左下。上へ飛ぶ）、
+## 左へ行かせるフレーム数、動いたとみなす長さ（px）。
+const DETOUR_ORIGIN: Vector2 = Vector2(3000.0, 3000.0)
+const DETOUR_BULLET_OFFSET: Vector2 = Vector2(-64.0, 96.0)
+const DETOUR_FRAMES: int = 40
+const DETOUR_MIN_MOVE: float = 32.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
 const TEXT_MARGIN: float = 8.0
 const FONT_SIZE: int = 13
-const CHECK_NAMES: Array[String] = ["性能", "オーラ", "射線", "弾よけの予測", "撃ち返し", "地雷"]
+const CHECK_NAMES: Array[String] = ["性能", "オーラ", "射線", "弾よけの予測", "撃ち返し", "地雷", "回りこみ"]
 const CHECK_BBCODE: Array[String] = [
 	"[color=yellow]確認中[/color]", "[color=lime]OK[/color]", "[color=red]NG[/color]",
 ]
@@ -142,6 +150,8 @@ var _mines_placed: int = 0
 var _dodge_note: String = "-"
 var _dodge_ok: bool = false
 var _dodge_checked: bool = false
+var _detour_note: String = "-"
+var _detour_ok: bool = false
 
 
 func _ready() -> void:
@@ -191,6 +201,7 @@ func _physics_process(delta: float) -> void:
 	if not _dodge_checked and _time >= DODGE_CHECK_SECONDS:
 		_dodge_checked = true
 		_check_bullet_prediction()
+		_check_detour(delta)
 	if _time >= CHECK_SECONDS:
 		_finish_checks()
 
@@ -280,6 +291,33 @@ func _check_bullet_prediction() -> void:
 	holder.queue_free()
 
 
+## 回りこみ: 上へ飛ぶ自機の弾の右に、調べるためのダークレッドを置き、左（弾の通り道の向こう）へ行かせ続ける。
+## 弾に当たる近さ（ON_LINE_DISTANCE）まで通り道へ寄らず、止まったままでもなければ OK。
+func _check_detour(delta: float) -> void:
+	var holder: Node2D = Node2D.new()
+	add_child(holder)
+	var probe: SafeDarkred = _make_darkred()
+	probe.position = DETOUR_ORIGIN
+	probe.target = _dummy
+	probe.nav = _world.nav
+	holder.add_child(probe)
+	probe.set_physics_process(false)
+	var bullet: Bullet = Tank.BULLET_SCENE.instantiate() as Bullet
+	bullet.setup(DETOUR_ORIGIN + DETOUR_BULLET_OFFSET, Vector2.UP)
+	bullet.from_enemy = false
+	bullet.process_mode = Node.PROCESS_MODE_DISABLED
+	holder.add_child(bullet)
+	var start: Vector2 = probe.global_position
+	var nearest: float = INF
+	for frame: int in DETOUR_FRAMES:
+		probe.move_tank(Vector2.LEFT, delta)
+		nearest = minf(nearest, absf(probe.global_position.x - bullet.global_position.x))
+	var moved: float = probe.global_position.distance_to(start)
+	_detour_ok = nearest >= ON_LINE_DISTANCE and moved >= DETOUR_MIN_MOVE
+	_detour_note = "弾の線まで最小 %.0f px・動いた長さ %.0f px" % [nearest, moved]
+	holder.queue_free()
+
+
 ## 画面のダークレッドが撃った弾と置いた地雷を数える（弾も地雷も、撃った戦車の親＝World に足される）。
 func _on_world_child_entered(node: Node) -> void:
 	if not _checking:
@@ -337,6 +375,7 @@ func _finish_checks() -> void:
 			"撃った %d 発・的に当たった %d 回・弾 %.1f マス/秒・跳ね返り %d 回・ダークレッドが自分の弾に当たった %d 回" % [
 			_shots, _dummy.hits, _bullet_tiles, _bullet_bounces, _mover.hits])
 	_set_check(5, _mines_placed > 0, "置いた地雷 %d 個" % _mines_placed)
+	_set_check(6, _detour_ok, _detour_note)
 	var parts: PackedStringArray = PackedStringArray()
 	for index: int in CHECK_NAMES.size():
 		parts.append("%s %s（%s）" % [CHECK_NAMES[index], CHECK_PLAIN[_checks[index]], _notes[index]])
