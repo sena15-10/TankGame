@@ -13,8 +13,8 @@ const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 const TEST_SETTINGS_PATH: String = "user://test_bgm_muffle.cfg"
 const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 const ENEMY_TYPES: Array[String] = ["gray", "brown", "lime", "white"]
-## こもりきる・もどりきるのを待つ時間（秒）。変化にかかる 0.25 秒と 0.2 秒より少し長くする。
-const SETTLE_SECONDS: float = 0.35
+## こもりきる・もどりきるのを待つ時間（秒）。変化にかかる 0.3 秒と 0.45 秒より少し長くする。
+const SETTLE_SECONDS: float = 0.6
 ## 本編の開始表示（2 秒）が終わって、BGM が流れ始めるまで待つ時間（秒）。
 const INTRO_WAIT_SECONDS: float = 2.2
 const LABEL_POSITION: Vector2 = Vector2(8.0, 8.0)

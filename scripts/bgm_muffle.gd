@@ -13,9 +13,10 @@ const SLOPE: AudioEffectFilter.FilterDB = AudioEffectFilter.FILTER_12DB
 ## こもっていないときの高さの上限（音を作る細かさ＝サンプリング周波数の何倍か）。44.1kHz なら約 20500Hz で、人の耳の
 ## 上の端なので、置いてあるだけでは音が変わらない。0.5 倍を超えると計算がこわれて大きな雑音になるので、割合で決める。
 const CLEAR_RATIO: float = 0.465
-## こもるまで・もとにもどるまでの時間（秒）。すぐ遊びに戻れるよう、もどるほうを少し早くする。
-const MUFFLE_SECONDS: float = 0.25
-const CLEAR_SECONDS: float = 0.2
+## こもるまで・もとにもどるまでの時間（秒）。上限の高さは、音のまとまりごと（約 0.012 秒おき）にしか変えられず、
+## 1回に大きく動かすと、その段差が「ジリッ」という雑音になる。もどるほうが目立つので、少しゆっくりにする。
+const MUFFLE_SECONDS: float = 0.3
+const CLEAR_SECONDS: float = 0.45
 
 var _low_pass: AudioEffectLowPassFilter = AudioEffectLowPassFilter.new()
 var _volume: AudioEffectAmplify = AudioEffectAmplify.new()
@@ -66,7 +67,8 @@ func _slide_to(amount: float, seconds: float) -> void:
 		_tween.kill()
 	# ふつうの Tween は、一時停止といっしょに止まってしまう。
 	_tween = create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_tween.tween_method(_set_amount, _amount, amount, seconds)
+	# 始めと終わりをゆるやかにする（0.2 秒でまっすぐもどすより、段差の雑音が、いちばん目立つ所で約 16dB 小さい）。
+	_tween.tween_method(_set_amount, _amount, amount, seconds).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _set_amount(amount: float) -> void:
