@@ -6,6 +6,7 @@ extends Control
 ## ・名前の位置: 一覧の色のボタンの名前が、戦車の絵の下の真ん中に出る（絵と重ならない）
 ## ・列のそろい: 一覧の色のボタンが全部同じ大きさで、はみ出して切れている名前がない
 ## ・1行メモ: 全部の色に特徴の文があり、どの色でもメモの欄に1行で収まる
+## ・長い名前: どの色を選んでも、下の段の説明が最後まで読め、左の欄の幅が変わらない（欄が広がるとステージにかかる）
 ## 調べ終わると、そのまま手でさわれる（E で一覧を開いて見られる）。
 
 enum Check { WAITING, OK, NG }
@@ -20,7 +21,7 @@ const MIN_PANEL_ALPHA: float = 0.9
 const FONT_SIZE: int = 13
 const TEXT_MARGIN: float = 8.0
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.75)
-const CHECK_NAMES: Array[String] = ["床のはみ出し", "一覧の地", "名前の位置", "列のそろい", "1行メモ"]
+const CHECK_NAMES: Array[String] = ["床のはみ出し", "一覧の地", "名前の位置", "列のそろい", "1行メモ", "長い名前"]
 const CHECK_TEXT: Array[String] = ["確認中", "OK", "NG"]
 
 var _maker: StageMaker = null
@@ -51,6 +52,7 @@ func _ready() -> void:
 	_set_check(3, _check_columns(menu))
 	_set_check(4, _check_notes(menu))
 	menu.close()
+	_set_check(5, await _check_long_names())
 	var parts: PackedStringArray = PackedStringArray()
 	for index: int in CHECK_NAMES.size():
 		parts.append("%s %s（%s）" % [CHECK_NAMES[index], CHECK_TEXT[_checks[index]], _notes[index]])
@@ -129,6 +131,30 @@ func _check_notes(menu: StageMakerEnemyMenu) -> bool:
 		widest = maxf(widest, _text_width(name_label, StageMakerEnemyMenu.EnemyNote.name_text(type) + notes[type]))
 	_notes[4] = "%d 色に特徴と置き方がある・いちばん長い行 %.0f px（欄の中 %.0f px）" % [count, widest, room]
 	return count == Constants.ENEMY_LABELS.size() and widest <= room
+
+
+func _check_long_names() -> bool:
+	var hint: Label = _maker.get_node("%HintLabel") as Label
+	var side: StageMakerSidePanel = _maker.get_node("%Side") as StageMakerSidePanel
+	side.show_enemy_name(Constants.ENEMY_ORDER[0])
+	await get_tree().process_frame
+	var side_width: float = side.size.x
+	var cut: int = 0
+	var wider: int = 0
+	var widest: float = 0.0
+	for type: String in Constants.ENEMY_LABELS:
+		var width: float = _text_width(hint, StageMaker.GUIDE_TEXT % ("%sの敵" % Constants.ENEMY_LABELS[type]))
+		widest = maxf(widest, width)
+		if width > hint.size.x:
+			cut += 1
+		side.show_enemy_name(type)
+		await get_tree().process_frame
+		if not is_equal_approx(side.size.x, side_width):
+			wider += 1
+	side.show_enemy_name(Constants.ENEMY_ORDER[0])
+	_notes[5] = "説明が切れる色 %d（いちばん長い行 %.0f px・欄 %.0f px）・欄が広がる色 %d" % [
+			cut, widest, hint.size.x, wider]
+	return cut == 0 and wider == 0
 
 
 ## control に出すときの、text の1行の幅（px）。
