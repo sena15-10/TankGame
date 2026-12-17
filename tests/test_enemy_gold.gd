@@ -1,8 +1,8 @@
 extends Node2D
 ## 金（トリックスター（仮））の確認用。R キーでやり直す。
 ## 始まると、まず 12 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: データが仕様書 6-1・7章の値（自機と同じ速さ・同時3発・高速弾 11.0 マス/秒で1回跳ね返る・撃つ間隔 0.5 秒・
-##   ねらい撃ち率 95%・回避率 自機の弾 55%・敵の弾 90%・砲台 200 度/秒でいつも自機へ向ける・先読み2割・
+## ・性能: データが仕様書 6-1・7章の値（自機と同じ速さ・同時2発・高速弾 10.0 マス/秒で1回跳ね返る・撃つ間隔 0.8 秒・
+##   ねらい撃ち率 95%・回避率 自機の弾 55%・敵の弾 90%・砲台 138 度/秒でいつも自機へ向ける・先読み2割・
 ##   6 マスまで近づく・4 マスより近いと下がる・地雷1個で歩きながらは置かない）。画面の金は地雷を置かない。
 ##   車体に黒いふちどりがあり、車体と砲台は光沢のある金色（GoldShine のシェーダー）で、
 ##   車体の色は 3P の自機・黄の敵の色とちがう。味方は撃たない設定
@@ -56,15 +56,15 @@ const PLAY_CELLS: Array[Vector2i] = [Vector2i(23, 2), Vector2i(2, 15)]
 const CHECK_SECONDS: float = 12.0
 ## 仕様書 6-1・7章の金の値。
 const EXPECTED_SPEED_RATIO: float = 1.0
-const EXPECTED_MAX_BULLETS: int = 3
-const EXPECTED_BULLET_TILES: float = 11.0
+const EXPECTED_MAX_BULLETS: int = 2
+const EXPECTED_BULLET_TILES: float = 10.0
 const EXPECTED_BOUNCES: int = 1
-const EXPECTED_FIRE_INTERVAL: float = 0.5
+const EXPECTED_FIRE_INTERVAL: float = 0.8
 const EXPECTED_AIM_FIRE_RATE: float = 0.95
 const EXPECTED_DODGE_RATE: float = 0.55
 const EXPECTED_LEAD_RATIO: float = 0.2
 const EXPECTED_ENEMY_DODGE_RATE: float = 0.9
-const EXPECTED_TURRET_DEG: float = 200.0
+const EXPECTED_TURRET_DEG: float = 138.0
 const EXPECTED_KEEP_TILES: float = 6.0
 const EXPECTED_NEAR_TILES: float = 4.0
 const EXPECTED_RETREAT: float = 0.25
@@ -79,7 +79,7 @@ const BANK_WALL_OFFSET: Vector2 = Vector2(128.0, -120.0)
 const BANK_WALL_SIZE: Vector2 = Vector2(600.0, 32.0)
 ## 弾の向きと、的のいる方向の差が、この角度（度）以内なら「まっすぐ的へ向いている」。
 const AIM_TOLERANCE_DEG: float = 5.0
-## 正面: 砲台を的へ向け終わるまで待つ秒数（200 度/秒なので、半周でも 1 秒かからない）。
+## 正面: 砲台を的へ向け終わるまで待つ秒数（138 度/秒なので、半周に約 1.3 秒かかる）。
 const TRACK_SETTLE_SECONDS: float = 2.0
 ## 跳ね返り予測: 金の場所と、的の動き（左右に LEAD_TARGET_RANGE px の幅で往復する）。壁は跳ね返りと同じ置き方。
 ## 先読みの差は、的の速さが大きいほど開くので、自機より速く動かす。向きを変えたあと LEAD_SETTLE_SECONDS 秒の弾は
