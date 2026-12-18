@@ -113,10 +113,12 @@ func open() -> void:
 	_show_note(last_type)
 	_panel.reset_size()
 	var panel_size: Vector2 = _panel.get_combined_minimum_size()
-	var limit: Vector2 = get_viewport_rect().size - Vector2(0.0, BOTTOM_BAR_HEIGHT) - panel_size
+	# 窓ではなくゲームの画面の中に収める（横長の全画面で、左右の飾りの枠へはみ出さないように）。
+	var area: Rect2 = WideFrame.game_rect(get_viewport())
+	var limit: Vector2 = area.end - Vector2(0.0, BOTTOM_BAR_HEIGHT) - panel_size
 	_panel.global_position = Vector2(
-			clampf(global_position.x + size.x + PANEL_GAP, PANEL_GAP, limit.x - PANEL_GAP),
-			clampf(global_position.y + (size.y - panel_size.y) * 0.5, PANEL_GAP, limit.y - PANEL_GAP))
+			clampf(global_position.x + size.x + PANEL_GAP, area.position.x + PANEL_GAP, limit.x - PANEL_GAP),
+			clampf(global_position.y + (size.y - panel_size.y) * 0.5, area.position.y + PANEL_GAP, limit.y - PANEL_GAP))
 	_panel.show()
 
 

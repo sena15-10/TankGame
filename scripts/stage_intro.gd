@@ -113,7 +113,8 @@ func show_enemies(data: StageData, hint: String = "", new_types: Array[String] =
 		_row.add_child(item)
 	# 中身が変わると幅も変わるので、並べ終わってから画面の中央にそろえる。
 	_row.reset_size()
-	var screen: Vector2 = get_viewport_rect().size
+	# 自分の大きさ（ゲームの画面と同じ）を使う。窓の大きさだと、横長の全画面で左右の飾りの枠まで数えてしまうため。
+	var screen: Vector2 = size
 	var offset_y: float = ROW_OFFSET_Y if new_types.is_empty() else ROW_OFFSET_Y + NEW_ROW_SHIFT_Y
 	_row.position = (screen - _row.get_combined_minimum_size()) * 0.5 + Vector2(0.0, offset_y)
 	# ヒントは列の下に、画面の左右の中央にそろえて出す。ヒントのない面では隠す。
