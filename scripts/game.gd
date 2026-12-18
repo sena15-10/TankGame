@@ -311,8 +311,9 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 		_save_all_clear()
 		_finish_game(Phase.ALL_CLEAR, ResultScreen.HEADING_ALL_CLEAR)
 	else:
-		# 5 面クリアするごとに残機が増える（本編は 1、エクストラは 3。仕様書 4-2）。増えた数は「CLEAR」の下に出して知らせる。
-		var bonus_lives: int = _lives.add_clear()
+		# 5 面クリアするごとに残機が増える（本編は 1、30 面から先は 2、エクストラは 3。仕様書 4-2）。
+		# 増えた数は「CLEAR」の下に出して知らせる。
+		var bonus_lives: int = _lives.add_clear(_stage_number)
 		# 次の面から「つづきから」で始められるよう、クリアしたその場でセーブする（仕様書 F-18）。
 		_save_progress(_stage_number + 1)
 		_phase = Phase.CLEARED

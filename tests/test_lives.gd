@@ -1,7 +1,7 @@
 extends Node2D
 ## 残機ルールとミス表示の確認用（仕様書 4-2・4-3）。本編（scenes/main.tscn）を、そのまま中で動かす。
 ## 始まるとすぐ、次のことを自動で調べて OK / NG を出す（早送りで 10 秒ほど）:
-## ・数え方（3 から始まり、5 面クリアごとに +1、最大 9）
+## ・数え方（3 から始まり、5 面クリアごとに +1、30 面から先は +2、最大 9。エクストラは 5 から +3）
 ## ・ミス表示（撃破されると「MISS」が出て残機が 1 減り、同じ面をやり直す）
 ## ・5 面クリアで +1（5 面目の「CLEAR」の下にだけ「残機 +1」が出る）
 ## ・ゲームオーバー（残機が 0 になると、「MISS」のあと「GAME OVER」になる）
@@ -131,9 +131,43 @@ func _check_counting() -> void:
 	for index: int in Lives.CLEARS_PER_BONUS - 1:
 		ok = not lives.add_clear() and ok
 	ok = lives.add_clear() and ok
+	var late: Array[int] = _late_gains()
+	# 1 面から: 25 面で +1、30・35・40・45 面で +2。26 面から（つづきから）: 30 面で +2。最大の手前では 9 で止まる。
+	ok = late == [1, 2, 2, 2, 2, 2, 1, 3] and ok
 	_count_check = Check.OK if ok else Check.NG
-	_count_note = "はじめ %d・%d面クリアごとに+1・最大 %d" % [
-			Lives.START_COUNT, Lives.CLEARS_PER_BONUS, max_reached]
+	_count_note = "はじめ %d・%d面クリアごとに+1・最大 %d・30面から先 %s" % [
+			Lives.START_COUNT, Lives.CLEARS_PER_BONUS, max_reached, late]
+
+
+## 30 面から先の増え方を、面の番号を付けて数える。増えた数を順に返す:
+## [1 面からの 25・30・35・40・45 面, 26 面からの 30 面, 残機 8 で 30 面, エクストラの EX-5]
+func _late_gains() -> Array[int]:
+	var gains: Array[int] = []
+	var lives: Lives = Lives.new()
+	for stage: int in range(1, 46):
+		var gained: int = lives.add_clear(stage)
+		if stage >= 25 and stage % Lives.CLEARS_PER_BONUS == 0:
+			gains.append(gained)
+			# 最大で止まらないよう、増えた分だけ減らしておく（増える数だけを見る）。
+			for index: int in gained:
+				lives.lose_one()
+	lives.reset()
+	for stage: int in range(26, 31):
+		var gained: int = lives.add_clear(stage)
+		if stage == Lives.LATE_STAGE:
+			gains.append(gained)
+	lives.reset()
+	lives.count = Lives.MAX_COUNT - 1
+	for stage: int in range(26, 31):
+		var gained: int = lives.add_clear(stage)
+		if stage == Lives.LATE_STAGE:
+			gains.append(gained)
+	lives.reset(RunRecord.Course.EXTRA)
+	for stage: int in range(1, 6):
+		var gained: int = lives.add_clear(stage)
+		if stage == Lives.CLEARS_PER_BONUS:
+			gains.append(gained)
+	return gains
 
 
 ## 本編を早送りで動かし、ミス → 5 面クリア → ゲームオーバーの順に確かめる。
