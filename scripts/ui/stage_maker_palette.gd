@@ -27,6 +27,8 @@ const SUB_FONT_SIZE: int = 12
 ## 名前の下にあける高さ（使えるようになる面の小さな文字の分。px）。
 ## 15 だと「24 面クリア」の文字がボタンの下のふちにくっついたので、少し広げる。
 const SUB_HEIGHT: float = 17.0
+## 小さな文字と、ボタンの下のふちの間のすきま（px）。
+const SUB_BOTTOM_MARGIN: float = 2.0
 ## 鍵の印の大きさ。
 const LOCK_SIZE: Vector2 = Vector2(17.0, 20.0)
 ## 画面全体にかける暗い幕（後ろのステージを少し見せて、一覧を目立たせる）。
@@ -183,8 +185,8 @@ func _make_item(type: String) -> Button:
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	item.add_child(sub)
 	sub.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	sub.offset_top = -SUB_HEIGHT - 2.0
-	sub.offset_bottom = -2.0
+	sub.offset_top = -SUB_HEIGHT - SUB_BOTTOM_MARGIN
+	sub.offset_bottom = -SUB_BOTTOM_MARGIN
 	_subs[type] = sub
 	item.pressed.connect(_on_item_pressed.bind(type))
 	item.mouse_entered.connect(_show_detail.bind(type))
