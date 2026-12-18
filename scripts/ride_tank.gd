@@ -6,6 +6,7 @@ extends RefCounted
 ## ・動かない色（灰・黄緑・水色）は、MIN_MOVE_TILES マス/秒（茶と同じ）で動ける。動けないと、壁の向こうの敵を倒せないため
 ## ・地雷が 0 個の色は、自機と同じ数を持つ。自機のまわりが赤い壁で閉じている面（23・39面など）で、出られなくなるため
 ## ・敵の AI だけが使う数値（ねらい撃ち率・回避率など）は写さない（自機のデータの値のまま）
+## ・見た目（車体の色と絵）も写さない。自機は青いままで、性能だけが変わる（同じ色の敵と見分けられるように）
 ## 例: 黄に乗ると、速さ 3.0 マス/秒・弾 1 発・地雷 4 個。水色に乗ると、1.5 マス/秒で、2 回跳ね返る高速弾を 2 発。
 ## 敵のシーンは World を通さずに名前から読む（World → RidePlayer → RideTank → World と読み込みが輪にならないように）。
 
@@ -20,7 +21,7 @@ const SMART_AIM_MIN_RATE: float = 0.8
 ## 敵のデータから、乗る戦車へそのまま写す数値の名前。
 const COPIED_PROPERTIES: Array[StringName] = [
 	&"move_speed", &"max_bullets", &"max_mines", &"fire_interval", &"bullet_speed", &"max_bounces",
-	&"body_color", &"body_texture", &"turret_texture", &"fan_shots", &"fan_angle_deg", &"dark_tracks",
+	&"fan_shots", &"fan_angle_deg",
 ]
 
 

@@ -16,7 +16,7 @@ enum Step {
 	OPPONENT,  ## 相手をえらぶ段。
 }
 
-const COLOR_HEADING: String = "乗る戦車をえらぶ"
+const COLOR_HEADING: String = "戦車の性能をえらぶ"
 const OPPONENT_HEADING: String = "相手をえらぶ"
 ## 色のボタンのノード名。%s に色の名前が入る（例: 黄は RideButton_yellow）。
 const COLOR_BUTTON_NAME: String = "RideButton_%s"
@@ -32,9 +32,9 @@ const DETAIL_FORMAT: String = "%s：速さ %.1f マス/秒・弾 %d 発（跳ね
 const DETAIL_FAN: String = "・3方向に撃つ"
 const DETAIL_SMART_AIM: String = "\nエイム線つき（弾の通り道が、跳ね返りの先まで見える）"
 ## まだ乗れない色の説明。%s に色の名前と、乗れるようになる面の呼び方（例: 5 面）が入る。
-const LOCKED_FORMAT: String = "%s：%sをクリアすると乗れます"
+const LOCKED_FORMAT: String = "%s：%sをクリアすると選べます"
 const RANDOM_DETAIL: String = "50面の地形と敵の位置はそのままで、敵の色だけをくじで決めます"
-const STAGES_DETAIL: String = "本編の50面を、選んだ戦車で1面から戦います"
+const STAGES_DETAIL: String = "本編の50面を、選んだ性能で1面から戦います"
 const DETAIL_COLOR: Color = Color(0.9, 0.9, 0.9)
 const LOCKED_DETAIL_COLOR: Color = Color(1.0, 0.65, 0.25)
 

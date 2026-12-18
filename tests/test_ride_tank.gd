@@ -1,10 +1,9 @@
 extends Node2D
 ## 「色の戦車に乗る土台」の確認用（スペシャルモード。scripts/ride_tank.gd・scripts/ride_player.gd）。
 ## 始まるとすぐ、次のことを自動で調べて OK / NG を出す:
-## ・性能: 15色とも、速さ・弾の数・弾の速さ・跳ね返り・撃つ間隔・色が、その色の敵のデータと同じ。
+## ・性能: 15色とも、速さ・弾の数・弾の速さ・跳ね返り・撃つ間隔が、その色の敵のデータと同じ。車体の色は自機のまま。
 ##   動かない色（灰・黄緑・水色）は 1.5 マス/秒、地雷 0 個の色は自機と同じ数。AI だけの数値は自機のまま
-## ・見た目: 面に置くと、1P がその色の戦車になり、頭上に「1P」が出て、砲口の位置が敵と同じ。
-##   青の砲身・黄の地雷箱・灰＋茶の後ろ半分・ダークレッドのオーラが付く
+## ・見た目: 面に置くと、1P は RidePlayer になるが、見た目はいつもの青い自機のまま（敵の飾りや色は付かない）
 ## ・橙: 1回撃つと 3 発出て、もう1回で 6 発。7 発目は出ない
 ## ・黄: 地雷を 4 個置けて、5 個目は置けない
 ## ・ふつう: 乗る色を入れなければ、今までどおりの自機（RidePlayer ではない）
@@ -125,7 +124,7 @@ func _check_stats() -> Check:
 				or stats.max_bullets != source.max_bullets or stats.max_bounces != source.max_bounces
 				or not is_equal_approx(stats.bullet_speed, source.bullet_speed)
 				or not is_equal_approx(stats.fire_interval, source.fire_interval)
-				or stats.body_color != source.body_color or stats.fan_shots != source.fan_shots):
+				or stats.body_color != PLAYER_STATS.body_color or stats.fan_shots != source.fan_shots):
 			return _note("%s の性能が敵とちがう" % type)
 		if (not is_equal_approx(stats.aim_fire_rate, PLAYER_STATS.aim_fire_rate)
 				or not is_equal_approx(stats.move_sound_volume_db, PLAYER_STATS.move_sound_volume_db)):
@@ -137,34 +136,27 @@ func _check_stats() -> Check:
 
 
 func _check_look() -> Check:
+	# くらべる相手の、ふつうの自機（絵の部品の数と、砲口の位置）。
+	await _build("", false)
+	var plain: Player = _world.player
+	var plain_muzzle: Vector2 = (plain.get_node(^"Turret/Muzzle") as Node2D).position
+	var plain_body: int = plain.get_node(^"Body").get_child_count()
+	var plain_turret: int = plain.get_node(^"Turret/TurretSprite").get_child_count()
+	var plain_children: int = plain.get_child_count()
 	for type: String in Constants.ENEMY_ORDER:
 		await _build(type, false)
 		var player: RidePlayer = _world.player as RidePlayer
 		if player == null or player.ride_type != type:
 			return _note("%s: RidePlayer でない" % type)
-		var enemy: Tank = RideTank.make_enemy(type)
-		var muzzle: Vector2 = (enemy.get_node(^"Turret/Muzzle") as Node2D).position
-		var body_extra: int = enemy.get_node(^"Body").get_child_count()
-		var turret_extra: int = enemy.get_node(^"Turret/TurretSprite").get_child_count()
-		enemy.free()
-		if (player.get_node(^"Turret/Muzzle") as Node2D).position != muzzle:
-			return _note("%s: 砲口の位置" % type)
-		if (player.get_node(^"Body").get_child_count() != body_extra
-				or player.get_node(^"Turret/TurretSprite").get_child_count() != turret_extra):
-			return _note("%s: 飾りの数" % type)
-		if player.get_node_or_null(^"NumberLabel") == null:
-			return _note("%s: 1P の表示がない" % type)
-		# 金は、色を掛けずにシェーダーでぬる（GoldShine）ので、色は比べない。
-		if type != "gold" and (player.get_node(^"Body/BodySprite") as Sprite2D).modulate != player.stats.body_color:
-			return _note("%s: 車体の色" % type)
-		if type == "darkred" and player.get_node_or_null(NodePath(DarkredAura.NODE_NAME)) == null:
-			return _note("ダークレッドのオーラがない")
-		if type == "gold" and (player.get_node(^"Body/BodySprite") as Sprite2D).material == null:
-			return _note("金の光沢がない")
-		if type == "graybrown":
-			var rear: Sprite2D = player.get_node_or_null(^"Body/RearSprite") as Sprite2D
-			if rear == null or rear.modulate == Color.WHITE:
-				return _note("灰＋茶の後ろ半分")
+		if (player.get_node(^"Turret/Muzzle") as Node2D).position != plain_muzzle:
+			return _note("%s: 砲口の位置が自機とちがう" % type)
+		if (player.get_node(^"Body").get_child_count() != plain_body
+				or player.get_node(^"Turret/TurretSprite").get_child_count() != plain_turret
+				or player.get_child_count() != plain_children):
+			return _note("%s: 自機に無い飾りが付いている" % type)
+		var sprite: Sprite2D = player.get_node(^"Body/BodySprite") as Sprite2D
+		if sprite.modulate != PLAYER_STATS.body_color or sprite.material != null:
+			return _note("%s: 車体が自機の青でない" % type)
 	return Check.OK
 
 
