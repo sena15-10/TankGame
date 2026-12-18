@@ -18,6 +18,8 @@ const KEY_BGM: String = "bgm_volume"
 const KEY_SFX: String = "sfx_volume"
 const SECTION_DISPLAY: String = "display"
 const KEY_FULLSCREEN: String = "fullscreen"
+## スペシャルモードのエイム線（跳ね返りの先まで見せるか）。
+const KEY_AIM_GUIDE: String = "aim_guide"
 ## いちばん大きい音量（%）。効果音は、このときバスの大きさが 0 dB（元の音のまま）。
 const MAX_VOLUME: int = 100
 ## BGM を 100% にしたときの大きさ（曲の元の大きさの何倍か）。
@@ -31,6 +33,9 @@ const VOLUME_STEP: int = 10
 var bgm_volume: int = DEFAULT_BGM_VOLUME
 var sfx_volume: int = MAX_VOLUME
 var fullscreen: bool = false
+## スペシャルモードで「エイム線つき」の戦車に乗ったとき、弾の通り道を跳ね返りの先まで見せるか。
+## false なら、ふつうの自機と同じ、カーソルまでの線になる。
+var aim_guide: bool = true
 var keys: KeyBindings = KeyBindings.new()
 var _path: String = DEFAULT_PATH
 
@@ -48,6 +53,7 @@ func read() -> void:
 	bgm_volume = _read_volume(file, KEY_BGM, DEFAULT_BGM_VOLUME)
 	sfx_volume = _read_volume(file, KEY_SFX, MAX_VOLUME)
 	fullscreen = _read_bool(file, SECTION_DISPLAY, KEY_FULLSCREEN, false)
+	aim_guide = _read_bool(file, SECTION_DISPLAY, KEY_AIM_GUIDE, true)
 	keys.read(file)
 
 
@@ -57,6 +63,7 @@ func write() -> Error:
 	file.set_value(SECTION, KEY_BGM, bgm_volume)
 	file.set_value(SECTION, KEY_SFX, sfx_volume)
 	file.set_value(SECTION_DISPLAY, KEY_FULLSCREEN, fullscreen)
+	file.set_value(SECTION_DISPLAY, KEY_AIM_GUIDE, aim_guide)
 	keys.write(file)
 	return file.save(_path)
 
@@ -66,6 +73,7 @@ func apply() -> void:
 	_apply_to_bus(BUS_BGM, bgm_volume, bgm_volume_to_db(bgm_volume))
 	_apply_to_bus(BUS_SFX, sfx_volume, volume_to_db(sfx_volume))
 	_apply_display_mode(fullscreen)
+	RideAimLine.guide_enabled = aim_guide
 	keys.apply()
 
 

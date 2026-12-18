@@ -26,6 +26,12 @@ func _ready() -> void:
 	super()
 	if source == null:
 		return
+	# 命中率の高い色は、弾の通り道を跳ね返りの先まで見せる（設定でオフにできる。RideAimLine）。
+	var guide: RideAimLine = _aim_line as RideAimLine
+	if guide != null:
+		guide.tank = self
+		guide.smart = RideTank.has_smart_aim(ride_type)
+		guide.max_bounces = stats.max_bounces
 	# 金の光沢とダークレッドのオーラは、敵のスクリプトが付けているので、同じ部品をここでも付ける。
 	if source is EnemyTrickster:
 		GoldShine.apply(_body_sprite, _turret_sprite)

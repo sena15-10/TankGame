@@ -117,6 +117,29 @@ text = "ウィンドウ"
 custom_minimum_size = Vector2(72, 0)
 layout_mode = 2
 
+[node name="AimGuideRow" type="HBoxContainer" parent="Content"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_constants/separation = 16
+
+[node name="AimGuideName" type="Label" parent="Content/AimGuideRow"]
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "エイム線"
+
+[node name="AimGuideButton" type="Button" parent="Content/AimGuideRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 34)
+layout_mode = 2
+tooltip_text = "スペシャルモードで「エイム線つき」の戦車に乗ったときの線"
+theme_override_font_sizes/font_size = 18
+text = "オン（跳ね返りの先まで）"
+
+[node name="AimGuideSpacer" type="Control" parent="Content/AimGuideRow"]
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+
 [node name="KeysHeading" type="Label" parent="Content"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
