@@ -238,6 +238,8 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_world = World.new()
 	_world.name = "World"
 	add_child(_world)
+	# スペシャルモードでは、1P が選んだ色の戦車に乗る（それ以外は空で、ふつうの自機）。
+	_world.ride_type = GameStart.active_ride_type()
 	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty),
 			clampi(GameStart.player_count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS),
 			DIFFICULTY_DATA.get_stat_overrides(_difficulty))
