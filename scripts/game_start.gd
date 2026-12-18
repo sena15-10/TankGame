@@ -48,3 +48,8 @@ static func saves_progress() -> bool:
 ## 始め方も見るのは、スペシャルのあとに「はじめから」で遊んだとき、前に選んだ色が残らないようにするため。
 static func active_ride_type() -> String:
 	return ride_type if mode == Mode.SPECIAL else ""
+
+
+## 今のゲームで、敵の色をくじで決めるか（スペシャルモードの「ランダムな敵」）。
+static func uses_random_enemies() -> bool:
+	return random_enemies and mode == Mode.SPECIAL
