@@ -1,1 +1,168 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128"><rect width="124" height="124" x="2" y="2" fill="#363d52" stroke="#212532" stroke-width="4" rx="14"/><g fill="#fff" transform="translate(12.322 12.322)scale(.101)"><path d="M105 673v33q407 354 814 0v-33z"/><path fill="#478cbf" d="m105 673 152 14q12 1 15 14l4 67 132 10 8-61q2-11 15-15h162q13 4 15 15l8 61 132-10 4-67q3-13 15-14l152-14V427q30-39 56-81-35-59-83-108-43 20-82 47-40-37-88-64 7-51 8-102-59-28-123-42-26 43-46 89-49-7-98 0-20-46-46-89-64 14-123 42 1 51 8 102-48 27-88 64-39-27-82-47-48 49-83 108 26 42 56 81zm0 33v39c0 276 813 276 814 0v-39l-134 12-5 69q-2 10-14 13l-162 11q-12 0-16-11l-10-65H446l-10 65q-4 11-16 11l-162-11q-12-3-14-13l-5-69z"/><path d="M483 600c0 34 58 34 58 0v-86c0-34-58-34-58 0z"/><circle cx="725" cy="526" r="90"/><circle cx="299" cy="526" r="90"/></g><g fill="#414042" transform="translate(12.322 12.322)scale(.101)"><circle cx="307" cy="532" r="60"/><circle cx="717" cy="532" r="60"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!--
+    ゲームのアイコン: 砲台をひねって撃つ、青いおもちゃの戦車（図形だけでかいた絵。画像を作る AI や、外部の画像は使っていない）
+    使う所: ゲームの窓・エディター・exe・Web 版（16〜256px は、Godot がこの絵から自動で作る）
+    色   : 青は3段。車体（こい）→ 砲身（中）→ 砲台（明るい）。自機の青 #3373D9 は、そのまん中の色
+    向き : 戦車の中心は (180, 332)。車体は 64 度、砲台と砲身は 45 度。砲身の線は、ちょうど右上の角へ向かう
+    枠   : 台は右と上を 32 だけ小さくしてある（16px のとき、ちょうど 1 画素）。火花だけが枠の外へ突きぬける
+    光   : 左上から。厚みは真下へ、影は右下へ
+  -->
+  <defs>
+    <!-- 地の色: 火花の近くは赤く、遠いほど明るい黄色 -->
+    <radialGradient id="bg" gradientUnits="userSpaceOnUse" cx="388" cy="124" r="430">
+      <stop offset="0" stop-color="#E2421A"/>
+      <stop offset="0.25" stop-color="#F0641E"/>
+      <stop offset="0.6" stop-color="#FD9526"/>
+      <stop offset="1" stop-color="#FFC440"/>
+    </radialGradient>
+    <!-- 台のふち: 左上が明るく、右下が暗い -->
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="60" y1="50" x2="420" y2="470">
+      <stop offset="0" stop-color="#FFDC7C"/>
+      <stop offset="0.5" stop-color="#FFB63C"/>
+      <stop offset="1" stop-color="#F58A22"/>
+    </linearGradient>
+    <!-- 火花の黄色（先のほうが、こい黄色） -->
+    <radialGradient id="flash" gradientUnits="userSpaceOnUse" cx="386" cy="126" r="180">
+      <stop offset="0.1" stop-color="#FFF3A0"/>
+      <stop offset="0.5" stop-color="#FFDC3C"/>
+      <stop offset="1" stop-color="#FFBE1E"/>
+    </radialGradient>
+    <!-- 火花のふちどり（こい赤だいだい。明るい地の上でも、形がとけないようにする） -->
+    <radialGradient id="flash_edge" gradientUnits="userSpaceOnUse" cx="386" cy="126" r="200">
+      <stop offset="0.45" stop-color="#C92C0A"/>
+      <stop offset="1" stop-color="#E8480F"/>
+    </radialGradient>
+    <!-- 車体の青（3段のうち、いちばんこい） -->
+    <linearGradient id="hull" gradientUnits="userSpaceOnUse" x1="140" y1="-90" x2="-150" y2="50">
+      <stop offset="0" stop-color="#3C7EE8"/>
+      <stop offset="0.45" stop-color="#2661C8"/>
+      <stop offset="1" stop-color="#194293"/>
+    </linearGradient>
+    <!-- 砲身の青（中） -->
+    <linearGradient id="barrel" gradientUnits="userSpaceOnUse" x1="0" y1="-45" x2="0" y2="45">
+      <stop offset="0" stop-color="#BBDCFF"/>
+      <stop offset="0.45" stop-color="#68A8FC"/>
+      <stop offset="1" stop-color="#3672DC"/>
+    </linearGradient>
+    <!-- 砲身の根元の影（砲台との間を、はっきり分ける） -->
+    <linearGradient id="shade" gradientUnits="userSpaceOnUse" x1="98" y1="0" x2="146" y2="0">
+      <stop offset="0" stop-color="#0F4AC4" stop-opacity="0.78"/>
+      <stop offset="1" stop-color="#0F4AC4" stop-opacity="0"/>
+    </linearGradient>
+    <!-- 砲口の輪の、こい青 -->
+    <linearGradient id="ring" gradientUnits="userSpaceOnUse" x1="0" y1="-60" x2="0" y2="60">
+      <stop offset="0" stop-color="#4F8FF2"/>
+      <stop offset="1" stop-color="#1E4FAE"/>
+    </linearGradient>
+    <!-- 砲台の青（いちばん明るい） -->
+    <linearGradient id="turret" gradientUnits="userSpaceOnUse" x1="0" y1="-84" x2="0" y2="84">
+      <stop offset="0" stop-color="#CDE7FF"/>
+      <stop offset="0.45" stop-color="#92C5FF"/>
+      <stop offset="1" stop-color="#589AF8"/>
+    </linearGradient>
+    <!-- 切りぬく形: 台のふちの内がわ / 車体の上の面 / 右のキャタピラ -->
+    <clipPath id="inside"><rect x="14" y="46" width="452" height="416" rx="72"/></clipPath>
+    <clipPath id="on_hull"><rect x="-230" y="-92" width="370" height="198"/></clipPath>
+    <clipPath id="on_track"><rect x="-230" y="106" width="400" height="88" rx="14"/></clipPath>
+  </defs>
+
+  <!-- 1. 台: 色をぬった積み木。下のこい色は側面で、うっすら木目を入れる -->
+  <path d="M 0 300 V 416 A 96 96 0 0 0 96 512 H 384 A 96 96 0 0 0 480 416 V 300 Z" fill="#8A2C0A"/>
+  <path d="M 22 452 Q 58 498 118 499 H 262 M 298 499 H 364 Q 420 498 456 456 M 150 487 H 226 M 300 487 H 372" fill="none" stroke="#6A1F06" stroke-width="5" stroke-linecap="round"/>
+  <rect y="32" width="480" height="444" rx="86" fill="url(#bg)"/>
+  <!-- 木の板のつぎ目（線と、その下の光）と木目。大きい絵でだけ、うすく見える -->
+  <g clip-path="url(#inside)" opacity="0.26" fill="none">
+    <path d="M 0 128 H 480 M 0 232 H 480 M 0 336 H 480 M 0 440 H 480" stroke="#B23A06" stroke-width="5"/>
+    <path d="M 0 133 H 480 M 0 237 H 480 M 0 341 H 480 M 0 445 H 480" stroke="#FFE3A0" stroke-width="4"/>
+    <path d="M 46 88 C 90 76 132 96 182 84 S 236 78 256 82 M 92 106 C 120 100 146 110 178 104 M 18 172 C 32 166 46 174 62 168" stroke="#B23A06" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- 2. 戦車が地面に落とす影 -->
+  <g clip-path="url(#inside)">
+    <g opacity="0.42" fill="#5E1A04">
+      <rect transform="translate(198 368) rotate(-64)" x="-230" y="-182" width="400" height="378" rx="14"/>
+      <rect transform="translate(198 368) rotate(-45)" x="80" y="-41" width="200" height="90" rx="8"/>
+    </g>
+  </g>
+
+  <!-- 3. 台のふち。戦車はこの内がわで切れ、火花だけがふちを突きやぶる -->
+  <rect x="7" y="39" width="466" height="430" rx="79" fill="none" stroke="url(#rim)" stroke-width="14"/>
+
+  <!-- 4. 砲口の火花（1つだけ）: 赤だいだいの太いふち → 黄色 → 白。5本のとげが、枠の外へ出る -->
+  <path d="M 505 7 Q 487 46 475 90 Q 490 119 505 138 Q 490 160 474 192 Q 482 248 505 306 Q 425 244 330 182 Q 268 87 206 7 Q 264 30 320 38 Q 352 22 374 7 Q 393 22 422 37 Q 466 25 505 7 Z" fill="url(#flash_edge)" stroke="url(#flash_edge)" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M 495 17 Q 479 51 468 91 Q 483 119 498 138 Q 483 160 468 191 Q 475 242 496 294 Q 422 236 334 178 Q 276 90 218 16 Q 270 37 321 44 Q 352 29 374 14 Q 393 29 421 44 Q 461 33 495 17 Z" fill="url(#flash)"/>
+  <path d="M 450 62 Q 438 81 427 101 Q 442 122 456 137 Q 445 148 435 165 Q 441 190 456 214 Q 403 193 340 172 Q 323 111 306 60 Q 326 74 347 79 Q 364 68 375 56 Q 390 70 411 85 Q 431 74 450 62 Z" fill="#FFFFFF"/>
+
+  <!-- 5. 戦車 -->
+  <g clip-path="url(#inside)" stroke-linejoin="round">
+
+    <!-- 5a. 車体とキャタピラ（x = 車体の前、y = 車体の右） -->
+    <g transform="translate(180 332) rotate(-64)">
+      <!-- キャタピラの帯（ここだけ黒に近い紺） -->
+      <g fill="#0D1733" stroke="#0D1733" stroke-width="24">
+        <polygon points="-248,-158 -228,-168 158,-168 158,-106 138,-96 -248,-96"/>
+        <polygon points="-248,130 -228,120 158,120 158,182 138,192 -248,192"/>
+      </g>
+      <!-- 左のキャタピラの板と、そのつや -->
+      <g fill="#384C7C">
+        <rect x="108" y="-180" width="48" height="78" rx="15"/>
+        <rect x="42" y="-180" width="48" height="78" rx="15"/>
+        <rect x="-24" y="-180" width="48" height="78" rx="15"/>
+        <rect x="-90" y="-180" width="48" height="78" rx="15"/>
+        <rect x="-156" y="-180" width="48" height="78" rx="15"/>
+      </g>
+      <g fill="#7F95CC">
+        <rect x="114" y="-176" width="36" height="10" rx="5"/>
+        <rect x="48" y="-176" width="36" height="10" rx="5"/>
+        <rect x="-18" y="-176" width="36" height="10" rx="5"/>
+      </g>
+      <!-- 右のキャタピラの板（光の反対がわなので、すこし暗い） -->
+      <g fill="#34476F">
+        <rect x="108" y="116" width="48" height="78" rx="15"/>
+        <rect x="42" y="116" width="48" height="78" rx="15"/>
+        <rect x="-24" y="116" width="48" height="78" rx="15"/>
+        <rect x="-90" y="116" width="48" height="78" rx="15"/>
+        <rect x="-156" y="116" width="48" height="78" rx="15"/>
+      </g>
+      <!-- 砲身が右のキャタピラに落とす影（キャタピラが見えるように、うすく） -->
+      <g clip-path="url(#on_track)">
+        <polygon transform="rotate(19)" points="44,7 60,-45 304,-46 304,46 288,98 44,97" fill="#070D22" opacity="0.3"/>
+      </g>
+      <!-- 車体: ふちどり → 側面 → 上の面 → 前のふちの光 -->
+      <polygon points="-238,-70 -218,-80 128,-80 128,94 108,104 -238,104" fill="#12306E" stroke="#12306E" stroke-width="44"/>
+      <polygon points="-238,-70 -218,-80 128,-80 128,94 108,104 -238,104" fill="#0F2860" stroke="#0F2860" stroke-width="24"/>
+      <rect x="-230" y="-92" width="370" height="198" rx="12" fill="url(#hull)"/>
+      <path d="M 131 -74 V 30" fill="none" stroke="#7FB4FF" stroke-width="8" stroke-linecap="round"/>
+      <!-- 砲台と砲身が車体に落とす影（こい。砲台が車体の上に乗って見える） -->
+      <g clip-path="url(#on_hull)">
+        <g transform="rotate(19)" opacity="0.62" fill="#081234">
+          <polygon points="-106,14 -90,-37 -37,-90 37,-90 90,-37 90,37 74,89 21,142 -53,142 -106,89"/>
+          <polygon points="24,7 40,-45 250,-46 250,46 234,98 24,97"/>
+        </g>
+      </g>
+    </g>
+
+    <!-- 5b. 砲台と砲身（x = 砲口の向き、y = 砲身の右） -->
+    <g transform="translate(180 332) rotate(-45)">
+      <!-- 砲身（砲台の半分くらいの太さ）: ふちどり → 側面 → 上の面 → 根元の影 → つや -->
+      <polygon points="27,-32 40,-45 236,-46 236,46 223,59 27,58" fill="#12306E" stroke="#12306E" stroke-width="24"/>
+      <polygon points="27,-32 40,-45 236,-46 236,46 223,59 27,58" fill="#1D4CA6"/>
+      <polygon points="40,-45 236,-46 236,46 40,45" fill="url(#barrel)"/>
+      <polygon points="40,-45 236,-46 236,46 40,45" fill="url(#shade)"/>
+      <path d="M 124 -31 L 210 -33" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="9" stroke-linecap="round"/>
+      <!-- 砲口の輪: ふちどり → 側面 → 前のふちにうつる火花の光 → 上の面 -->
+      <polygon points="231,-40 244,-53 276,-53 276,53 263,66 231,66" fill="#12306E" stroke="#12306E" stroke-width="38"/>
+      <polygon points="231,-40 244,-53 276,-53 276,53 263,66 231,66" fill="#143780" stroke="#143780" stroke-width="16"/>
+      <rect x="236" y="-61" width="48" height="122" rx="8" fill="#8FBFFF"/>
+      <rect x="236" y="-61" width="44" height="122" rx="8" fill="url(#ring)"/>
+      <!-- 砲台（角の丸い八角形）: 太いふちどり → 側面 → 上の面 → つや -->
+      <polygon points="-80,-11 -27,-64 27,-64 64,-27 64,27 11,80 -43,80 -80,43" fill="#12306E" stroke="#12306E" stroke-width="68"/>
+      <polygon points="-80,-11 -27,-64 27,-64 64,-27 64,27 11,80 -43,80 -80,43" fill="#1D4CA6" stroke="#1D4CA6" stroke-width="40"/>
+      <polygon points="64,-27 27,-64 -27,-64 -64,-27 -64,27 -27,64 27,64 64,27" fill="url(#turret)" stroke="url(#turret)" stroke-width="40"/>
+      <path d="M -68 -29 Q -66 -37 -58 -45 L -43 -60 Q -33 -71 -21 -71 H 17" fill="none" stroke="#FFFFFF" stroke-opacity="0.75" stroke-width="9" stroke-linecap="round"/>
+      <!-- ハッチ（四角いふた。ゲームの戦車と同じで、すこし後ろより） -->
+      <rect x="-62" y="-24" width="60" height="60" rx="16" fill="#3A74DC"/>
+      <rect x="-54" y="-28" width="56" height="56" rx="14" fill="#9ACAFF" stroke="#BFDFFF" stroke-width="4"/>
+    </g>
+  </g>
+</svg>
