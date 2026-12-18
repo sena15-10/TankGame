@@ -1,7 +1,8 @@
 extends Node
 ## 一時停止の間に BGM をこもらせること（BgmMuffle）の確認用。始まるとすぐ、次のことを自動で調べて OK / NG を出す:
 ## ・止める前: 効果は素通し（高さの上限 約 20500 Hz・音量 0 dB）で、バスに置いてあるだけ
-## ・止めている間: BGM は止まらずに進み、こもって（700 Hz）小さくなる（-6 dB）。つづけると素通しに戻る
+## ・止めている間: BGM は止まらずに進み、こもって（700 Hz）小さくなる（-6 dB）。つづけると素通しに戻る。
+##   こもるのに 0.3 秒、もどるのに 0.45 秒かけて、少しずつ変わる（半分の時間では、まだ途中）
 ## ・止めたまま画面を外す（「タイトルへ」）: BGM バスに効果が残らない。ほかの人が足した効果は外さない
 ## ・設定: 本編で止めて「設定」を開くと、音量を耳で決められるよう、こもりが取れる。閉じると、またこもる
 ## 調べ終わると BGM が流れ、Esc で止める・つづけるを聞きくらべられる。
@@ -13,6 +14,13 @@ const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 const TEST_SETTINGS_PATH: String = "user://test_bgm_muffle.cfg"
 const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 const ENEMY_TYPES: Array[String] = ["gray", "brown", "lime", "white"]
+## 仕様書 4-1・11-1 の値。本体の定数ではなく仕様書の値とくらべる（本体をまちがえて変えたら NG にするため）。
+const SPEC_MUFFLED_HZ: float = 700.0
+const SPEC_MUFFLED_DB: float = -6.0
+const SPEC_MUFFLE_SECONDS: float = 0.3
+const SPEC_CLEAR_SECONDS: float = 0.45
+## 変わりきったかを見るときに、変化の時間より余分に待つ時間（秒。コマの切れ目のずれの分）。
+const SETTLE_MARGIN: float = 0.1
 ## こもりきる・もどりきるのを待つ時間（秒）。変化にかかる 0.3 秒と 0.45 秒より少し長くする。
 const SETTLE_SECONDS: float = 0.6
 ## 本編の開始表示（2 秒）が終わって、BGM が流れ始めるまで待つ時間（秒）。
@@ -69,11 +77,19 @@ func _start_bgm() -> void:
 
 func _check_pause() -> bool:
 	get_tree().paused = true
-	await _wait(SETTLE_SECONDS)
-	var ok: bool = _layers.is_playing() and _is_at(BgmMuffle.MUFFLED_HZ, BgmMuffle.MUFFLED_DB)
+	# 半分の時間では、まだ途中（いきなり変わっていない）。決めた時間が過ぎたら、変わりきっている。
+	await _wait(SPEC_MUFFLE_SECONDS * 0.5)
+	var muffling: bool = _is_between()
+	await _wait(SPEC_MUFFLE_SECONDS * 0.5 + SETTLE_MARGIN)
+	var ok: bool = muffling and _layers.is_playing() and _is_at(SPEC_MUFFLED_HZ, SPEC_MUFFLED_DB)
 	get_tree().paused = false
-	await _wait(SETTLE_SECONDS)
-	return ok and _layers.is_playing() and _is_at(BgmMuffle.clear_hz(), 0.0)
+	await _wait(SPEC_CLEAR_SECONDS * 0.5)
+	var clearing: bool = _is_between()
+	await _wait(SPEC_CLEAR_SECONDS * 0.5 + SETTLE_MARGIN)
+	if not muffling or not clearing:
+		push_error("こもる・もどるのが、少しずつ変わっていない（半分の時間で こもる途中 %s・もどる途中 %s）" % [
+				muffling, clearing])
+	return ok and clearing and _layers.is_playing() and _is_at(BgmMuffle.clear_hz(), 0.0)
 
 
 ## 本編で止めて、「設定」を開いて閉じる。
@@ -87,7 +103,7 @@ func _check_settings() -> bool:
 	await _wait(INTRO_WAIT_SECONDS)
 	main.call("_pause")
 	await _wait(SETTLE_SECONDS)
-	var ok: bool = _is_at(BgmMuffle.MUFFLED_HZ, BgmMuffle.MUFFLED_DB)
+	var ok: bool = _is_at(SPEC_MUFFLED_HZ, SPEC_MUFFLED_DB)
 	var menu: PauseMenu = main.get_node("Hud/PauseMenu") as PauseMenu
 	menu.settings_path = TEST_SETTINGS_PATH
 	(menu.get_node("%SettingsButton") as Button).pressed.emit()
@@ -95,7 +111,7 @@ func _check_settings() -> bool:
 	ok = ok and _is_at(BgmMuffle.clear_hz(), 0.0)
 	(menu.get_node("SettingsScreen/%BackButton") as Button).pressed.emit()
 	await _wait(SETTLE_SECONDS)
-	ok = ok and _is_at(BgmMuffle.MUFFLED_HZ, BgmMuffle.MUFFLED_DB)
+	ok = ok and _is_at(SPEC_MUFFLED_HZ, SPEC_MUFFLED_DB)
 	remove_child(main)
 	main.queue_free()
 	get_tree().paused = false
@@ -115,6 +131,21 @@ func _is_at(cutoff_hz: float, volume_db: float) -> bool:
 		if volume != null and is_equal_approx(volume.volume_db, volume_db):
 			found += 1
 	return found == 2
+
+
+## BGM バスの、高さの上限と音量が、素通しとこもりきりの間（変わっている途中）か。
+func _is_between() -> bool:
+	var bus: int = AudioServer.get_bus_index(GameSettings.BUS_BGM)
+	var cutoff_between: bool = false
+	var volume_between: bool = false
+	for i: int in AudioServer.get_bus_effect_count(bus):
+		var low_pass: AudioEffectLowPassFilter = AudioServer.get_bus_effect(bus, i) as AudioEffectLowPassFilter
+		var volume: AudioEffectAmplify = AudioServer.get_bus_effect(bus, i) as AudioEffectAmplify
+		if low_pass != null:
+			cutoff_between = low_pass.cutoff_hz > SPEC_MUFFLED_HZ + 1.0 and low_pass.cutoff_hz < BgmMuffle.clear_hz() - 1.0
+		if volume != null:
+			volume_between = volume.volume_db < -0.01 and volume.volume_db > SPEC_MUFFLED_DB + 0.01
+	return cutoff_between and volume_between
 
 
 func _result(ok: bool, what: String) -> Check:

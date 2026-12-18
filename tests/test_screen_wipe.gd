@@ -14,6 +14,9 @@ enum Check { WAITING, OK, NG }
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 const TITLE_PATH: String = "res://scenes/ui/title.tscn"
 const STAGE_TEXT: String = "STAGE %d"
+## 仕様書 4-3 の、ふさぐ時間と開く時間（秒）。本体の定数ではなく仕様書の値とくらべる（本体をまちがえて変えたら NG にするため）。
+const SPEC_CLOSE_SECONDS: float = 0.24
+const SPEC_OPEN_SECONDS: float = 0.30
 const CLEAR_SECONDS: float = 2.0
 const MISS_SECONDS: float = 1.5
 ## 時間のずれを、ここまで許す（秒。60 コマ/秒で 4 コマ分）。
@@ -95,10 +98,10 @@ func _check_length() -> void:
 	ScreenWipe.run(self, func() -> void: swaps.append(_elapsed - start))
 	await _wait_for(func() -> bool: return ScreenWipe._current == null)
 	var total: float = _elapsed - start
-	var expected: float = ScreenWipe.CLOSE_SECONDS + ScreenWipe.OPEN_SECONDS
+	var expected: float = SPEC_CLOSE_SECONDS + SPEC_OPEN_SECONDS
 	_notes[0] = "ふさがる %.2f秒・開き終わる %.2f秒・入れかえ %d回" % [
 			swaps[0] if not swaps.is_empty() else -1.0, total, swaps.size()]
-	_set_check(0, swaps.size() == 1 and absf(swaps[0] - ScreenWipe.CLOSE_SECONDS) <= TIME_TOLERANCE
+	_set_check(0, swaps.size() == 1 and absf(swaps[0] - SPEC_CLOSE_SECONDS) <= TIME_TOLERANCE
 			and total >= expected and total <= expected + TIME_TOLERANCE * 2.0)
 
 

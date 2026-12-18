@@ -8,6 +8,7 @@ extends Node
 ## ・一時停止: 本編で Esc を押して止めるともどる、もう一度 Esc でつづけると決めた
 ## ・つづけて: キーを押したままにしても、つながって鳴らない
 ## ・途切れない: 止めている間も鳴り、押したボタンの画面を消しても、最後まで鳴る
+## ・音のファイル: 種類ごとに、決めた wav（assets/sfx/ui_*.wav）を鳴らす。「消した」は「置いた」と同じ音を、低く小さく鳴らす
 ## 調べ終わると、そのままタイトルの矢印キー・Enter・Esc で音を聞ける（ゲームには移らない）。
 
 enum Check { WAITING, OK, NG }
@@ -20,7 +21,13 @@ const KIND_NAMES: Dictionary[UiSound.Kind, String] = {
 	UiSound.Kind.MOVE: "動いた", UiSound.Kind.DECIDE: "決めた", UiSound.Kind.BACK: "もどる",
 	UiSound.Kind.DENY: "できない", UiSound.Kind.ERASE: "消した", UiSound.Kind.PLACE: "置いた",
 }
-const CHECK_NAMES: Array[String] = ["タイトル", "あとから足したボタン", "窓", "一時停止", "つづけて", "途切れない"]
+const CHECK_NAMES: Array[String] = ["タイトル", "あとから足したボタン", "窓", "一時停止", "つづけて", "途切れない", "音のファイル"]
+## 種類ごとに鳴らすはずの wav（仕様書 11-5）。取りちがえたら NG にする。
+const EXPECTED_FILES: Dictionary[UiSound.Kind, String] = {
+	UiSound.Kind.MOVE: "res://assets/sfx/ui_move.wav", UiSound.Kind.DECIDE: "res://assets/sfx/ui_decide.wav",
+	UiSound.Kind.BACK: "res://assets/sfx/ui_back.wav", UiSound.Kind.DENY: "res://assets/sfx/ui_deny.wav",
+	UiSound.Kind.ERASE: "res://assets/sfx/ui_place.wav", UiSound.Kind.PLACE: "res://assets/sfx/ui_place.wav",
+}
 const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 const BUTTON_POSITION: Vector2 = Vector2(40.0, 40.0)
 const BUTTON_SIZE: Vector2 = Vector2(120.0, 40.0)
@@ -46,7 +53,7 @@ func _ready() -> void:
 	var results: PackedStringArray = []
 	var checks: Array[Callable] = [
 		_check_title, _check_buttons, _check_dialog, _check_pause, _check_repeat.bind(title),
-		_check_keep_playing.bind(sound),
+		_check_keep_playing.bind(sound), _check_files.bind(sound),
 	]
 	for index: int in checks.size():
 		_ok = true
@@ -75,6 +82,18 @@ func _open_title() -> Title:
 	title.stage_maker_scene_path = ""
 	add_child(title)
 	return title
+
+
+func _check_files(sound: UiSound) -> void:
+	for kind: UiSound.Kind in EXPECTED_FILES:
+		var player: AudioStreamPlayer = sound._players.get(kind) as AudioStreamPlayer
+		var path: String = player.stream.resource_path if player != null and player.stream != null else "なし"
+		if path != EXPECTED_FILES[kind]:
+			push_error("%s の音のファイルがちがう（%s）" % [KIND_NAMES[kind], path])
+			_ok = false
+	if UiSound.ERASE_PITCH >= 1.0 or UiSound.ERASE_VOLUME_DB >= UiSound.VOLUME_DB:
+		push_error("「消した」が低く小さくなっていない（高さ %.2f・%.1f dB）" % [UiSound.ERASE_PITCH, UiSound.ERASE_VOLUME_DB])
+		_ok = false
 
 
 func _check_title() -> void:
