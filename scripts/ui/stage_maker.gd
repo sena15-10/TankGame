@@ -120,6 +120,9 @@ func _ready() -> void:
 	_parts.make_part_buttons()
 	_update_buttons()
 	_enemy_menu.enemy_selected.connect(select_enemy)
+	# 一覧を開いたら、ドラッグはそこで終わりにする（開いている間はボタンを離したことが伝わらず、閉じたあと
+	# マウスを動かすだけで、置いたり消したりし続けていたため）。Tab の大きい一覧と同じ動きにする。
+	_enemy_menu.pressed.connect(_mouse.stop)
 	_palette = StageMakerPalette.new()
 	_palette.name = "Palette"
 	add_child(_palette)
