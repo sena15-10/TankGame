@@ -3,6 +3,7 @@ extends RefCounted
 ## ステージメイクの編集画面を見やすくするための、色とボタンの見た目をまとめたもの。
 ## ・部品ごとの色（ボタンの左の小さな四角と、マウスの位置に出す下見の色に使う）
 ## ・ボタンの見た目（選んでいる部品のボタンを、明るい黄色の太い枠で囲む）
+## ・敵の色の一覧の見た目（小さい一覧と大きい一覧で同じ色を使う）
 ## もとのボタンは、押したままの見た目が「少し暗くなるだけ」で、どの部品を選んでいるか分かりにくかったため。
 
 ## 部品の色。StageEdit.Part と同じ順番。壁と穴は本編の描き方（WallPainter・Stage）と同じ色にして、
@@ -45,6 +46,31 @@ const MAIN_COLOR: Color = Color(0.18, 0.47, 0.22)
 const MAIN_HOVER_COLOR: Color = Color(0.24, 0.58, 0.29)
 const MAIN_EDGE_COLOR: Color = Color(0.36, 0.72, 0.4)
 
+## 敵の色の一覧（E で開く小さい一覧と、Tab で開く大きい一覧）の地・わく・影。
+## 後ろのステージは明るい床と暗い壁がまじるので、地は濃い紺、わくは明るい水色にして、外に影も付け、
+## どちらの上でも浮いて見えるようにする（もとの茶色っぽい黒は、床や壁とまぎれて見づらかったため）。
+const LIST_COLOR: Color = Color(0.065, 0.095, 0.165, 0.98)
+const LIST_EDGE_COLOR: Color = Color(0.66, 0.77, 0.95)
+const LIST_EDGE_WIDTH: int = 2
+const LIST_CORNER_RADIUS: int = 6
+const LIST_SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.5)
+const LIST_SHADOW_SIZE: int = 6
+## 一覧の文字の色（ふつうの文字・ひかえめな文字）。
+const LIST_FONT_COLOR: Color = Color(0.96, 0.97, 1.0)
+const LIST_SUB_FONT_COLOR: Color = Color(0.74, 0.81, 0.93)
+## 一覧の色のボタンの地と縁。マウスが乗ったときは、明るい地に白い太めの縁。
+const ITEM_COLOR: Color = Color(0.145, 0.195, 0.305)
+const ITEM_EDGE_COLOR: Color = Color(0.4, 0.49, 0.65)
+const ITEM_HOVER_COLOR: Color = Color(0.235, 0.31, 0.46)
+const ITEM_HOVER_EDGE_WIDTH: int = 2
+## まだ使えない色のボタン。地にとけこむ暗い色にして、使える色だけが先に目に入るようにする。
+## 名前は読めないと困るので、文字と地の明るさの比は 4.5 倍より大きくしておく（今は 7.0 倍）。
+const LOCKED_ITEM_COLOR: Color = Color(0.09, 0.125, 0.205)
+const LOCKED_ITEM_EDGE_COLOR: Color = Color(0.22, 0.28, 0.4)
+const LOCKED_FONT_COLOR: Color = Color(0.62, 0.67, 0.77)
+## 一覧の色のボタンに付ける印（メタデータの名前）。付いているボタンは、apply_to_buttons で変えない。
+const LIST_ITEM_META: StringName = &"list_item"
+
 
 ## part の色の小さな四角の絵（ボタンの icon に使う。画像のファイルではなく、ここで作る）。
 static func make_swatch(part: StageEdit.Part, swatch_size: int = SWATCH_SIZE) -> ImageTexture:
@@ -72,14 +98,10 @@ static func make_eraser_icon() -> ImageTexture:
 static func apply_to_buttons(root: Node) -> void:
 	for child: Node in root.get_children():
 		var button: Button = child as Button
-		if button != null:
+		# 敵の色の一覧のボタンは、自分の見た目（style_list_item）を持っているので変えない。
+		if button != null and not button.has_meta(LIST_ITEM_META):
 			style_button(button)
 		apply_to_buttons(child)
-
-
-## ボタンの左に絵（Control）を自分で置いているボタンが、文字の左にあける幅（px）を入れておくメタデータの名前。
-## 例: 敵の色のボタンは、左に戦車の絵があるので、文字をその右の空きの真ん中に出す（絵と名前が離れないように）。
-const TEXT_LEFT_META: StringName = &"text_left_margin"
 
 
 ## button の見た目を変える。toggle_mode のボタンは、押したまま（選んでいる）のとき黄色の太い枠になる。
@@ -87,10 +109,6 @@ static func style_button(button: Button) -> void:
 	var normal: StyleBoxFlat = _make_box(BUTTON_COLOR, BUTTON_EDGE_COLOR, BUTTON_EDGE_WIDTH)
 	var hover: StyleBoxFlat = _make_box(BUTTON_HOVER_COLOR, BUTTON_EDGE_COLOR, BUTTON_EDGE_WIDTH)
 	var selected: StyleBoxFlat = _make_box(BUTTON_SELECTED_COLOR, SELECTED_EDGE_COLOR, SELECTED_EDGE_WIDTH)
-	if button.has_meta(TEXT_LEFT_META):
-		var left: float = float(button.get_meta(TEXT_LEFT_META))
-		for box: StyleBoxFlat in [normal, hover, selected]:
-			box.content_margin_left = left
 	button.add_theme_stylebox_override(&"normal", normal)
 	button.add_theme_stylebox_override(&"hover", hover)
 	button.add_theme_stylebox_override(&"pressed", selected)
@@ -100,6 +118,44 @@ static func style_button(button: Button) -> void:
 		button.add_theme_color_override(&"font_pressed_color", SELECTED_FONT_COLOR)
 	if not button.has_theme_color_override(&"font_hover_pressed_color"):
 		button.add_theme_color_override(&"font_hover_pressed_color", SELECTED_FONT_COLOR)
+
+
+## 敵の色の一覧の地。margin は中のすきま（px）。
+static func make_list_box(margin: float) -> StyleBoxFlat:
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = LIST_COLOR
+	box.border_color = LIST_EDGE_COLOR
+	box.set_border_width_all(LIST_EDGE_WIDTH)
+	box.set_corner_radius_all(LIST_CORNER_RADIUS)
+	box.set_content_margin_all(margin)
+	box.shadow_color = LIST_SHADOW_COLOR
+	box.shadow_size = LIST_SHADOW_SIZE
+	return box
+
+
+## 敵の色の一覧のボタンを、使える色か、まだ使えない色（locked）かに合わせた見た目にする。
+## 名前は戦車の絵の下に出すので、文字の上に top（絵の分）、下に bottom だけあける（px）。
+## 選んでいる色は、左の欄のボタンと同じ黄色の太い枠にする（「黄色の枠 = 選んでいるもの」を画面の中でそろえる）。
+static func style_list_item(button: Button, locked: bool, top: float, bottom: float) -> void:
+	button.set_meta(LIST_ITEM_META, true)
+	var normal: StyleBoxFlat = _make_box(LOCKED_ITEM_COLOR if locked else ITEM_COLOR,
+			LOCKED_ITEM_EDGE_COLOR if locked else ITEM_EDGE_COLOR, BUTTON_EDGE_WIDTH)
+	var hover: StyleBoxFlat = _make_box(LOCKED_ITEM_COLOR if locked else ITEM_HOVER_COLOR,
+			LIST_SUB_FONT_COLOR if locked else LIST_FONT_COLOR, ITEM_HOVER_EDGE_WIDTH)
+	# まだ使えない色は、押している間も黄色の枠にしない（選べたように見えてしまうため）。
+	var selected: StyleBoxFlat = hover if locked else _make_box(
+			BUTTON_SELECTED_COLOR, SELECTED_EDGE_COLOR, SELECTED_EDGE_WIDTH)
+	for box: StyleBoxFlat in [normal, hover, selected]:
+		box.content_margin_top = top
+		box.content_margin_bottom = bottom
+	button.add_theme_stylebox_override(&"normal", normal)
+	button.add_theme_stylebox_override(&"hover", hover)
+	button.add_theme_stylebox_override(&"pressed", selected)
+	button.add_theme_stylebox_override(&"hover_pressed", selected)
+	for color_name: StringName in [&"font_color", &"font_hover_color"]:
+		button.add_theme_color_override(color_name, LOCKED_FONT_COLOR if locked else LIST_FONT_COLOR)
+	for color_name: StringName in [&"font_pressed_color", &"font_hover_pressed_color"]:
+		button.add_theme_color_override(color_name, LOCKED_FONT_COLOR if locked else SELECTED_FONT_COLOR)
 
 
 ## 上の段と下の段の地（暗い帯）。文字やボタンが画面の端にくっつかないよう、まわりを少しあける。

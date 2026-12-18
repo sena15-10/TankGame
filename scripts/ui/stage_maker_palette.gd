@@ -1,42 +1,57 @@
 class_name StageMakerPalette
 extends Control
 ## ステージメイクで Tab を押すと出る、敵の色の大きな一覧。
-## 画面の真ん中に全部の色の戦車を大きく並べ、絵を見てクリックで選べる（欄の上の小さな一覧は、ステージに重なって
-## 見づらく、似た色（白と灰など）を見分けにくいため）。選ぶと閉じる。Tab・Esc・一覧の外のクリックでも閉じる。
-## まだ使えない色は白黒の絵に鍵の印を重ね、使えるようになる面を出す（押しても選ばない）。
+## 画面いっぱいに全部の色の戦車を大きく並べ、絵を見てクリックで選べる（小さい一覧より絵が大きく、まだ使えない色が
+## いつ使えるようになるかも全部いっぺんに見える）。下の欄には、マウスを乗せた色のくわしい説明（特徴・置き方の
+## ヒント・速さなどの性能）を出す（stage_maker_enemy_detail.gd。小さい一覧の1行メモでは入りきらないため）。
+## 選ぶと閉じる。Tab・Esc・「閉じる」のボタンでも閉じる。
+## 並びと色は「敵」のボタンの小さい一覧とそろえる（同じ色が同じ場所にあるので、探し直さなくてよいため）。
+## まだ使えない色は灰色の絵に鍵の印を重ね、使えるようになる面を出す（押しても選ばない）。
 
 ## 色が選ばれた（type は "gray" など）。
 signal enemy_selected(type: String)
 ## まだ使えない色が押された（理由を出すため。選びはしない）。
 signal locked_selected(type: String)
 
-## 1段に並べる数。ピンク・金まで入れた 14 色を、7 個 × 2 段にする（3 段にすると、一覧がステージを
-## ほとんど隠してしまうため。7 個の横幅は 804px で、画面の幅 832px に収まる）。
-const COLUMNS: int = 7
+## 1段に並べる数。15 色が 5 個 × 3 段にちょうど収まる（7 個ずつだと、最後の段が 1 個だけになる）。
+const COLUMNS: int = StageMakerEnemyMenu.COLUMNS
+## 説明の欄（class_name を付けていないので、ここで読みこむ）。
+const EnemyDetail: GDScript = preload("res://scripts/ui/stage_maker_enemy_detail.gd")
 ## 色のボタンの大きさと、戦車の絵の大きさ（px）、名前と下の小さな文字の大きさ。
-const ITEM_SIZE: Vector2 = Vector2(104.0, 118.0)
-const ICON_SIZE: Vector2 = Vector2(52.0, 52.0)
-const NAME_FONT_SIZE: int = 18
+## 5 個並べて、画面の幅いっぱいに収まる幅。下に説明の欄が入る高さ。
+const ITEM_SIZE: Vector2 = Vector2(150.0, 88.0)
+const ICON_SIZE: Vector2 = Vector2(42.0, 42.0)
+const ICON_TOP: float = 5.0
+const NAME_FONT_SIZE: int = 17
 const SUB_FONT_SIZE: int = 12
+## 名前の下にあける高さ（使えるようになる面の小さな文字の分。px）。
+## 15 だと「24 面クリア」の文字がボタンの下のふちにくっついたので、少し広げる。
+const SUB_HEIGHT: float = 17.0
+## 小さな文字と、ボタンの下のふちの間のすきま（px）。
+const SUB_BOTTOM_MARGIN: float = 2.0
 ## 鍵の印の大きさ。
-const LOCK_SIZE: Vector2 = Vector2(18.0, 22.0)
-## 画面全体にかける暗い幕（後ろのステージを少し見せて、一覧を目立たせる）と、一覧の地の色。
+const LOCK_SIZE: Vector2 = Vector2(17.0, 20.0)
+## 画面全体にかける暗い幕（後ろのステージを少し見せて、一覧を目立たせる）。
 const DIM_COLOR: Color = Color(0.0, 0.0, 0.0, 0.55)
-const PANEL_COLOR: Color = Color(0.12, 0.11, 0.1, 0.97)
-const PANEL_EDGE_COLOR: Color = Color(0.5, 0.47, 0.42)
-const PANEL_MARGIN: int = 14
+const PANEL_MARGIN: float = 14.0
+## 一覧のまわりにあけるすきま（画面の端から。px）。
+const OUTER_MARGIN: int = 6
 const GAP: int = 8
 const TITLE_TEXT: String = "敵の色をえらぶ（Tab・Esc で閉じる）"
 const TITLE_FONT_SIZE: int = 16
-## 下の欄（説明の行）の高さ。一覧を開いている間も、置けない理由などの知らせが読めるよう、欄には幕をかけない。
-const BAR_HEIGHT: float = 66.0
+## マウスだけで閉じるためのボタン（画面いっぱいなので、一覧の外をクリックして閉じられないため）。
+const CLOSE_TEXT: String = "✕ 閉じる"
+## 下の欄（説明の行。scenes/ui/stage_maker.tscn の BottomBar の高さ 32px と、すきま 2px）。
+## 一覧を開いている間も、使えない色を押したときの知らせなどが読めるよう、欄には幕をかけない。
+const BAR_HEIGHT: float = 34.0
 const LOCKED_TEXT: String = "%sクリア"
-const LOCKED_TEXT_COLOR: Color = Color(0.6, 0.6, 0.6)
-const SUB_TEXT_COLOR: Color = Color(0.75, 0.75, 0.75)
 
 var _items: Dictionary[String, Button] = {}
 var _subs: Dictionary[String, Label] = {}
 var _locked: Dictionary[String, int] = {}
+## 一覧を開いたときに選んでいた色（マウスが色から外れたら、この色の説明にもどす）。
+var _selected_type: String = Constants.ENEMY_ORDER[0]
+var _detail: EnemyDetail = null
 
 
 func _ready() -> void:
@@ -50,11 +65,13 @@ func _ready() -> void:
 	add_child(dim)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var center: CenterContainer = CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.add_child(_make_panel())
+	var frame: MarginContainer = MarginContainer.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side: StringName in [&"margin_left", &"margin_right", &"margin_top", &"margin_bottom"]:
+		frame.add_theme_constant_override(side, OUTER_MARGIN)
+	add_child(frame)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.add_child(_make_panel())
 
 
 func is_open() -> bool:
@@ -65,6 +82,8 @@ func is_open() -> bool:
 func open(selected: String) -> void:
 	for type: String in _items:
 		_items[type].set_pressed_no_signal(type == selected)
+	_selected_type = selected
+	_show_detail(selected)
 	show()
 
 
@@ -78,6 +97,7 @@ func set_locked(locked: Dictionary[String, int]) -> void:
 	for type: String in _items:
 		var item: Button = _items[type]
 		var locked_now: bool = _locked.has(type)
+		StageMakerStyle.style_list_item(item, locked_now, ICON_TOP + ICON_SIZE.y, SUB_HEIGHT)
 		var old_icon: Node = item.get_node_or_null(^"Icon")
 		if old_icon != null:
 			item.remove_child(old_icon)
@@ -87,11 +107,7 @@ func set_locked(locked: Dictionary[String, int]) -> void:
 		item.move_child(lock, -1)
 		lock.visible = locked_now
 		_subs[type].text = LOCKED_TEXT % StageMakerUnlocks.unlock_text(_locked[type]) if locked_now else ""
-		for color_name: StringName in [&"font_color", &"font_hover_color"]:
-			if locked_now:
-				item.add_theme_color_override(color_name, LOCKED_TEXT_COLOR)
-			else:
-				item.remove_theme_color_override(color_name)
+	_show_detail(_selected_type)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -104,28 +120,39 @@ func _gui_input(event: InputEvent) -> void:
 
 func _make_panel() -> PanelContainer:
 	var panel: PanelContainer = PanelContainer.new()
-	var box: StyleBoxFlat = StyleBoxFlat.new()
-	box.bg_color = PANEL_COLOR
-	box.border_color = PANEL_EDGE_COLOR
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(6)
-	box.set_content_margin_all(float(PANEL_MARGIN))
-	panel.add_theme_stylebox_override(&"panel", box)
+	panel.add_theme_stylebox_override(&"panel", StageMakerStyle.make_list_box(PANEL_MARGIN))
 	var column: VBoxContainer = VBoxContainer.new()
 	column.add_theme_constant_override(&"separation", GAP)
 	panel.add_child(column)
+	var title_row: HBoxContainer = HBoxContainer.new()
+	column.add_child(title_row)
 	var title: Label = Label.new()
 	title.text = TITLE_TEXT
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.add_theme_font_size_override(&"font_size", TITLE_FONT_SIZE)
-	column.add_child(title)
+	title.add_theme_color_override(&"font_color", StageMakerStyle.LIST_FONT_COLOR)
+	title_row.add_child(title)
+	var close_button: Button = Button.new()
+	close_button.name = "CloseButton"
+	close_button.text = CLOSE_TEXT
+	close_button.focus_mode = Control.FOCUS_NONE
+	close_button.add_theme_font_size_override(&"font_size", TITLE_FONT_SIZE)
+	StageMakerStyle.style_button(close_button)
+	close_button.pressed.connect(close)
+	title_row.add_child(close_button)
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = COLUMNS
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override(&"h_separation", GAP)
 	grid.add_theme_constant_override(&"v_separation", GAP)
 	column.add_child(grid)
-	for type: String in Constants.ENEMY_LABELS:
+	for type: String in Constants.ENEMY_ORDER:
 		grid.add_child(_make_item(type))
+	_detail = EnemyDetail.new()
+	_detail.name = "Detail"
+	_detail.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(_detail)
 	return panel
 
 
@@ -137,38 +164,33 @@ func _make_item(type: String) -> Button:
 	item.focus_mode = Control.FOCUS_NONE
 	item.custom_minimum_size = ITEM_SIZE
 	item.text = Constants.ENEMY_LABELS[type]
-	item.vertical_icon_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	item.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# 長い名前の列だけ広くならないよう、幅は文字に合わせない。
+	item.clip_text = true
 	item.add_theme_font_size_override(&"font_size", NAME_FONT_SIZE)
-	StageMakerStyle.style_button(item)
-	# 名前は、絵の下（ボタンの下のほう）に出す。
-	var name_box: StyleBox = item.get_theme_stylebox(&"normal")
-	for style_name: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed"]:
-		var style: StyleBox = item.get_theme_stylebox(style_name).duplicate() as StyleBox
-		style.content_margin_top = ICON_SIZE.y + name_box.content_margin_top
-		# 下には、使えるようになる面の小さな文字の分をあけて、名前と重ならないようにする。
-		style.content_margin_bottom = float(SUB_FONT_SIZE) + name_box.content_margin_bottom + 8.0
-		item.add_theme_stylebox_override(style_name, style)
+	StageMakerStyle.style_list_item(item, false, ICON_TOP + ICON_SIZE.y, SUB_HEIGHT)
 	item.add_child(_make_icon(type, false))
 	var lock: StageMakerEnemyMenu.LockMark = StageMakerEnemyMenu.LockMark.new()
 	lock.name = "Lock"
 	lock.size = LOCK_SIZE
-	lock.position = Vector2((ITEM_SIZE.x + ICON_SIZE.x) * 0.5 - LOCK_SIZE.x * 0.6, ICON_SIZE.y * 0.6)
+	# 絵の右下の角に重ねる（下の端は絵とそろえて、名前にかからないようにする）。
+	lock.position = Vector2((ITEM_SIZE.x + ICON_SIZE.x - LOCK_SIZE.x * 0.5) * 0.5, ICON_TOP + ICON_SIZE.y - LOCK_SIZE.y)
 	lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lock.visible = false
 	item.add_child(lock)
 	var sub: Label = Label.new()
 	sub.add_theme_font_size_override(&"font_size", SUB_FONT_SIZE)
-	sub.add_theme_color_override(&"font_color", SUB_TEXT_COLOR)
+	sub.add_theme_color_override(&"font_color", StageMakerStyle.LIST_SUB_FONT_COLOR)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	item.add_child(sub)
-	# ボタンの下の端にそろえる（名前の文字の高さで、ボタンが ITEM_SIZE より高くなることがあるため）。
 	sub.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	sub.offset_top = -float(SUB_FONT_SIZE) - 8.0
-	sub.offset_bottom = -4.0
+	sub.offset_top = -SUB_HEIGHT - SUB_BOTTOM_MARGIN
+	sub.offset_bottom = -SUB_BOTTOM_MARGIN
 	_subs[type] = sub
 	item.pressed.connect(_on_item_pressed.bind(type))
+	item.mouse_entered.connect(_show_detail.bind(type))
+	item.mouse_exited.connect(func() -> void: _show_detail(_selected_type))
 	_items[type] = item
 	return item
 
@@ -176,9 +198,15 @@ func _make_item(type: String) -> Button:
 func _make_icon(type: String, gray: bool) -> Control:
 	var icon: Control = StageMakerOverlay.make_enemy_icon(type, ICON_SIZE, gray)
 	icon.name = "Icon"
-	icon.position = Vector2((ITEM_SIZE.x - ICON_SIZE.x) * 0.5, 8.0)
+	icon.position = Vector2((ITEM_SIZE.x - ICON_SIZE.x) * 0.5, ICON_TOP)
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return icon
+
+
+## 説明の欄に type の説明を出す。
+func _show_detail(type: String) -> void:
+	if _detail != null and _items.has(type):
+		_detail.show_enemy(type, _locked.get(type, 0))
 
 
 func _on_item_pressed(type: String) -> void:

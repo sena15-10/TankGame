@@ -38,10 +38,14 @@ func _init(maker: StageMaker, view: Node2D, overlay: StageMakerOverlay, cell_lab
 
 
 ## 置く・消すの途中なら、やめる（敵の色の一覧を開くとき・テストプレイを始めるとき）。
+## それまでに置いた・消した分は残す（Ctrl+Z 1回で戻せる）。四角く消している途中なら、何も消さずに取りやめる
+## （赤い四角が残ったままになり、次に離したときに、思わぬ範囲が消えないように）。
 func stop() -> void:
 	_placing = false
 	_erasing = false
-	_overlay.erasing = false
+	_rect_from = NO_CELL
+	_overlay.erase_rect = Rect2i()
+	_overlay.erasing = _maker.eraser_selected
 
 
 ## 最後に置いたマスを忘れる（ステージが丸ごと入れかわったとき。次に置くマスまで、線でつながないように）。

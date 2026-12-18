@@ -37,7 +37,8 @@ signal test_play_finished(result: StageTestPlay.Result)
 const PART_LABELS: Array[String] = ["木の壁", "赤い壁", "穴", "1P", "2P", "3P", "4P"]
 ## 下の段に出す、操作の説明の形。%s には「木の壁」「茶の敵」などが入る。
 ## Tab の大きな一覧は、ボタンがなく知らないと使えないので、いつも書いておく。
-const GUIDE_TEXT: String = "左クリック: %s を置く ・ 右クリック: 消す ・ ドラッグ: 続けて ・ Tab: 敵の色の一覧"
+## 名前が長い「ダークレッドの敵」でも、最後まで読める長さにする（前は「ピンクの敵」でも、終わりが切れていた）。
+const GUIDE_TEXT: String = "左クリック: %s を置く・右クリック: 消す・ドラッグ: 続けて・Tab: 色の一覧"
 ## 「消す」を選んでいるときの、下の段の説明。
 const ERASER_GUIDE: String = "左クリック: 消す ・ 左ドラッグ: 四角の中をまとめて消す ・ 右ドラッグ: なぞって消す"
 ## 全部消したとき・消すものがなかったときに、下の行に出す文。
@@ -119,6 +120,9 @@ func _ready() -> void:
 	_parts.make_part_buttons()
 	_update_buttons()
 	_enemy_menu.enemy_selected.connect(select_enemy)
+	# 一覧を開いたら、ドラッグはそこで終わりにする（開いている間はボタンを離したことが伝わらず、閉じたあと
+	# マウスを動かすだけで、置いたり消したりし続けていたため）。Tab の大きい一覧と同じ動きにする。
+	_enemy_menu.pressed.connect(_mouse.stop)
 	_palette = StageMakerPalette.new()
 	_palette.name = "Palette"
 	add_child(_palette)
@@ -132,7 +136,12 @@ func _ready() -> void:
 	_help = StageMakerHelp.new()
 	_help.name = "Help"
 	add_child(_help)
-	(%HelpButton as Button).pressed.connect(_help.toggle)
+	# 操作一覧を開くときは、敵の小さい一覧を閉じる（開いたままだと、操作一覧の表の上に重なって読めないため）。
+	(%HelpButton as Button).pressed.connect(func() -> void:
+		_enemy_menu.close()
+		_help.toggle())
+	# 床・壁のタブに切りかえたら、敵の一覧を閉じる（「敵」のボタンが隠れて、一覧だけが残らないように）。
+	_side.page_changed.connect(func(_index: int) -> void: _enemy_menu.close())
 	_side.floor_selected.connect(select_floor)
 	_side.wall_selected.connect(select_wall)
 	_undo_button.pressed.connect(undo)
@@ -218,6 +227,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		open_palette()
 		return
 	if key_event.physical_keycode == KEY_E:
+		# 床・壁のタブを出しているときは、「敵」のボタンのある部品のタブにもどしてから開く
+		# （そのままだと、一覧は開いた扱いなのに見えず、次のクリックが閉じるだけになるため）。
+		if _side.current_page() != 0:
+			_side.show_page(0)
 		_enemy_menu.pressed.emit()
 		return
 	if key_event.physical_keycode == KEY_X:
@@ -226,6 +239,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if key_event.physical_keycode == KEY_F1:
 		get_viewport().set_input_as_handled()
 		UiSound.play(UiSound.Kind.DECIDE)
+		_enemy_menu.close()
 		_help.open()
 		return
 	if key_event.physical_keycode == KEY_ENTER or key_event.physical_keycode == KEY_KP_ENTER:

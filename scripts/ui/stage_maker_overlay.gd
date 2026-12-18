@@ -20,6 +20,11 @@ const START_FONT_SIZE: int = 13
 const START_FONT_OUTLINE: int = 3
 ## 敵の絵の大きさ（px）。1マス（32px）に収まり、となりのマスの絵とくっつかない大きさ。
 const ENEMY_ICON_SIZE: Vector2 = Vector2(26.0, 26.0)
+## まだ使えない色の絵の色。どの色も同じ灰色にする（もとの色の明るさを残すと、暗い赤のダークレッドが「黒」より
+## 黒くなり、橙や金は「灰」とそっくりになって、ほかの色とまちがえるため）。
+const LOCKED_ICON_COLOR: Color = Color(0.6, 0.6, 0.6)
+## まだ使えない色の絵にかける暗さ。白いふちも一緒に暗くして、使える「灰」の絵と見分けられるようにする。
+const LOCKED_ICON_DIM: Color = Color(0.62, 0.65, 0.72)
 ## マウスが乗っているマスに出す枠の色と太さ（px）。
 ## 明るい床でも暗い穴の上でも見えるよう、白い枠の外に黒い縁を付ける。
 const CURSOR_COLOR: Color = Color(1.0, 1.0, 1.0, 0.95)
@@ -95,14 +100,16 @@ static var _enemy_colors: Dictionary[String, Array] = {}
 
 
 ## 敵の種類の絵を作る（部品の欄のボタンにも同じ絵を使う）。
-## gray なら白黒にする（ステージメイクで、まだ使えない色を表すため）。
+## gray なら、どの色も同じ灰色の絵にする（ステージメイクで、まだ使えない色を表すため）。
 static func make_enemy_icon(type: String, icon_size: Vector2, gray: bool = false) -> Control:
 	if not _enemy_colors.has(type):
 		_enemy_colors[type] = [World.get_enemy_color(type), World.get_enemy_rear_color(type)]
 	var colors: Array = _enemy_colors[type]
-	var front: Color = _to_gray(colors[0] as Color) if gray else colors[0] as Color
-	var rear: Color = _to_gray(colors[1] as Color) if gray else colors[1] as Color
+	var front: Color = LOCKED_ICON_COLOR if gray else colors[0] as Color
+	var rear: Color = LOCKED_ICON_COLOR if gray else colors[1] as Color
 	var icon: Control = StageIntro.TankIcon.new(front, rear)
+	if gray:
+		icon.modulate = LOCKED_ICON_DIM
 	icon.custom_minimum_size = icon_size
 	icon.size = icon_size
 	return icon
@@ -113,11 +120,6 @@ static func enemy_color(type: String) -> Color:
 	if not _enemy_colors.has(type):
 		_enemy_colors[type] = [World.get_enemy_color(type), World.get_enemy_rear_color(type)]
 	return _enemy_colors[type][0] as Color
-
-
-## 色を、同じ明るさの灰色にする。
-static func _to_gray(color: Color) -> Color:
-	return Color(color.get_luminance(), color.get_luminance(), color.get_luminance(), color.a)
 
 
 ## data の今の中身に合わせて、印を出し直す。

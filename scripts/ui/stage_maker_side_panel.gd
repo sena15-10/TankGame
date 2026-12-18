@@ -23,7 +23,8 @@ const KEY_COLOR: Color = Color(0.72, 0.68, 0.62)
 const KEY_MARGIN: Vector2 = Vector2(4.0, 1.0)
 const KEY_NAME: StringName = &"Key"
 ## 敵の見出しの下に出す、いま選んでいる（最後に選んだ）色の名前の文字。
-const ENEMY_NAME_FONT_SIZE: int = 13
+## いちばん長い「色: ダークレッド」が、ボタンの幅（92px）に収まる大きさにする（はみ出すと、欄が広がってステージにかかるため）。
+const ENEMY_NAME_FONT_SIZE: int = 12
 ## 欄の地の色（ステージの外の暗い色より少し明るくして、欄だと分かるようにする）と、右の縁の色。
 const PANEL_COLOR: Color = Color(0.13, 0.12, 0.11)
 const EDGE_COLOR: Color = Color(0.03, 0.03, 0.03)
