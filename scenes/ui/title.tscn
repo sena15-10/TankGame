@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/title.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_screen.tscn" id="2"]
@@ -15,6 +15,7 @@
 [ext_resource type="Resource" path="res://data/enemy_yellow_stats.tres" id="13"]
 [ext_resource type="Resource" path="res://data/enemy_lime_stats.tres" id="14"]
 [ext_resource type="Script" path="res://scripts/ui/medal_row.gd" id="15"]
+[ext_resource type="PackedScene" path="res://scenes/ui/ride_select.tscn" id="16"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
 bg_color = Color(0.16, 0.1, 0.06, 0.85)
@@ -176,6 +177,13 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 22
 text = "エクストラ"
 
+[node name="SpecialButton" type="Button" parent="Menu"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "スペシャル"
+
 [node name="HowToPlayButton" type="Button" parent="Menu"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
@@ -308,6 +316,8 @@ medal_spacing = 37.0
 star_radius = 5.0
 
 [node name="PlayerSelect" parent="." instance=ExtResource("4")]
+
+[node name="RideSelect" parent="." instance=ExtResource("16")]
 
 [node name="DifficultySelect" parent="." instance=ExtResource("3")]
 

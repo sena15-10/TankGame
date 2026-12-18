@@ -12,6 +12,7 @@ enum Mode {
 	NEW_GAME,  ## タイトルの「はじめから」。
 	CONTINUE,  ## タイトルの「つづきから」。セーブしてある、いちばん先の面から始める。
 	STAGE_SELECT,  ## タイトルの「面をえらぶ（テスト用）」。
+	SPECIAL,  ## タイトルの「スペシャル」。敵の色の戦車に乗って本編の面を戦う。セーブも記録もしない。
 }
 
 const FIRST_STAGE: int = 1
@@ -30,6 +31,10 @@ static var difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
 static var course: RunRecord.Course = RunRecord.Course.MAIN
 ## 遊ぶ人数。2人以上なら協力プレイ（全員撃破されたらミス、残機は全員で共有）。タイトルを通らずに動かしたときは 1人。
 static var player_count: int = MIN_PLAYERS
+## スペシャルモードで 1P が乗る色（"yellow" など。RideTank）。スペシャルモードのときだけ使う。
+static var ride_type: String = ""
+## スペシャルモードで、敵の色をくじで決めるか（「ランダムな敵」）。false なら、面のデータどおりの敵。
+static var random_enemies: bool = false
 
 
 ## この始め方で遊んだとき、どこまで進んだかをセーブするか。本編の「はじめから」と「つづきから」だけセーブする
@@ -37,3 +42,14 @@ static var player_count: int = MIN_PLAYERS
 ## エクストラは「つづきから」が無いのでセーブしない（本編のセーブを、エクストラの面の番号で書きかえないように）。
 static func saves_progress() -> bool:
 	return course == RunRecord.Course.MAIN and (mode == Mode.NEW_GAME or mode == Mode.CONTINUE)
+
+
+## 今のゲームで 1P が乗る色。スペシャルモードでなければ空（ふつうの自機）。
+## 始め方も見るのは、スペシャルのあとに「はじめから」で遊んだとき、前に選んだ色が残らないようにするため。
+static func active_ride_type() -> String:
+	return ride_type if mode == Mode.SPECIAL else ""
+
+
+## 今のゲームで、敵の色をくじで決めるか（スペシャルモードの「ランダムな敵」）。
+static func uses_random_enemies() -> bool:
+	return random_enemies and mode == Mode.SPECIAL

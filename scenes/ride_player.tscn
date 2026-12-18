@@ -1,0 +1,11 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="1"]
+[ext_resource type="Script" path="res://scripts/ride_player.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/ride_aim_line.gd" id="3"]
+
+[node name="RidePlayer" instance=ExtResource("1")]
+script = ExtResource("2")
+
+[node name="AimLine" parent="." index="0"]
+script = ExtResource("3")

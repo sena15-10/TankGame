@@ -58,6 +58,8 @@ var _invincible: bool = false
 ## このゲームを通しの記録（称号）に入れるか。「はじめから」で最初の面から始めたときだけ入れ、
 ## 確認用の面の切り替え（PageUp / PageDown）で面を飛ばしたら、入れない。
 var _counts_as_run: bool = false
+## 「ランダムな敵」（スペシャルモード）のくじのもと。ゲームを始めるたびに引き直す（RandomEnemies）。
+var _random_seed: int = 0
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
@@ -123,6 +125,7 @@ func _start_new_game() -> void:
 	_lives.reset(GameStart.course)
 	_stats.reset()
 	_difficulty = _game_difficulty()
+	_random_seed = RandomEnemies.make_run_seed()
 	var first_stage: int = _first_stage()
 	_counts_as_run = GameStart.mode == GameStart.Mode.NEW_GAME and first_stage == GameStart.FIRST_STAGE
 	_start_stage(first_stage)
@@ -227,6 +230,9 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 		_update_status()
 		return
 	CourseStages.apply_look(GameStart.course, data)
+	# 「ランダムな敵」では、敵の色だけをくじで決め直す。協力プレイの足し算や、倒れた敵を外すより先に行う。
+	if GameStart.uses_random_enemies():
+		RandomEnemies.apply(data, RandomEnemies.make_pool(save_path, record_path), _random_seed)
 	# 協力プレイでは、人数に合わせて敵を足す（仕様書 8-1）。
 	# 倒れた敵を外すより先に足すのは、足した敵もミスの前に倒れたら、やり直しで出てこないようにするため
 	# （足す位置は毎回同じなので、開始マスで見分けられる）。
@@ -240,6 +246,8 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_world = World.new()
 	_world.name = "World"
 	add_child(_world)
+	# スペシャルモードでは、1P が選んだ色の戦車に乗る（それ以外は空で、ふつうの自機）。
+	_world.ride_type = GameStart.active_ride_type()
 	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty),
 			clampi(GameStart.player_count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS),
 			DIFFICULTY_DATA.get_stat_overrides(_difficulty))
