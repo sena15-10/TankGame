@@ -165,6 +165,8 @@ func update_blocked() -> void:
 func _apply_to(cell: Vector2i) -> void:
 	if cell == NO_CELL or cell == _last_cell:
 		return
+	# 押したマスか（ドラッグで動いた先ではないか）。「できない」の音は、押したマスでだけ鳴らす。
+	var first_cell: bool = _last_cell == NO_CELL
 	var from: Vector2i = cell if _last_cell == NO_CELL else _last_cell
 	var steps: int = maxi(absi(cell.x - from.x), absi(cell.y - from.y))
 	var changed: bool = false
@@ -194,7 +196,9 @@ func _apply_to(cell: Vector2i) -> void:
 		_maker.commit_edit(_stroke_before)
 		_stroke_before = null
 	if not problem.is_empty():
-		_hint.show_problem(problem)
+		# ドラッグの途中で置けないマス（1P のスタート位置など）を通っても、理由の文だけを出す
+		# （ゆっくりドラッグすると、置いた音の間に「ゴゴッ」がまじって、失敗したように聞こえていた）。
+		_hint.show_problem(problem, first_cell)
 	elif changed:
 		_hint.clear_problem()
 

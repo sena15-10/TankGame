@@ -179,6 +179,8 @@ func _watch_window(window: Window) -> void:
 	elif window is PopupMenu:
 		_connect_once((window as PopupMenu).id_focused, _request.bind(Kind.MOVE).unbind(1))
 		_connect_once((window as PopupMenu).id_pressed, _request.bind(Kind.DECIDE).unbind(1))
+		# 開いたメニューの Esc は、メニューが先に使って閉じるので、root の _input に届かない。ここで見る。
+		_connect_once(window.window_input, _on_popup_input)
 
 
 func _watch_children(node: Node) -> void:
@@ -212,6 +214,11 @@ func _on_focus_changed(_control: Control) -> void:
 	# 選択は入力を処理している間に変わるので、動かす操作の途中かを見れば、コードからの grab_focus() と分けられる。
 	if _moving_cursor:
 		_request(Kind.MOVE)
+
+
+func _on_popup_input(event: InputEvent) -> void:
+	if _is_escape(event):
+		_request(Kind.BACK)
 
 
 func _note_cursor_action(event: InputEvent) -> void:

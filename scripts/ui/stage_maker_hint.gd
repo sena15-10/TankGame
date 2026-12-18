@@ -32,8 +32,10 @@ func _process(delta: float) -> void:
 
 
 ## 置けない・消せない理由を出す。
-func show_problem(message: String) -> void:
-	UiSound.play(UiSound.Kind.DENY)
+## with_sound が false なら「できない」の音は鳴らさない（ドラッグの途中で、置けないマスを通ったとき。仕様書 11-5）。
+func show_problem(message: String, with_sound: bool = true) -> void:
+	if with_sound:
+		UiSound.play(UiSound.Kind.DENY)
 	note = ""
 	problem = message
 	_show(message, problem_color)

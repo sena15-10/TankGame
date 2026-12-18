@@ -549,6 +549,9 @@ func _update_buttons() -> void:
 
 ## 「タイトルへもどる」か Esc。保存していない変更があるときは、もどる前に確かめる（もどると消えるため）。
 func ask_back() -> void:
+	# メニューから選んだときも、Esc と同じ「もどる」の音にする（メニューの項目は、ふつう「決めた」になるため。
+	# 同じフレームなら「もどる」のほうが大事なので、こちらが鳴る）。
+	UiSound.play(UiSound.Kind.BACK)
 	if not _changed:
 		_go_back()
 	elif not _back_dialog.visible:
@@ -558,6 +561,8 @@ func ask_back() -> void:
 
 
 func _go_back() -> void:
+	# 確かめの窓の「消してもどる」も、ほかの画面の「タイトルへ」と同じ「もどる」の音にする。
+	UiSound.play(UiSound.Kind.BACK)
 	back_selected.emit()
 	if not title_scene_path.is_empty():
 		ScreenWipe.change_scene(self, title_scene_path)

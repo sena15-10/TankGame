@@ -1,9 +1,11 @@
 extends Control
 ## ステージメイクの効果音（UiSound）の確認用。マウスとキーの操作をプログラムから送って、次のことを自動で調べて OK / NG を出す:
 ## ・置く・消す: 左クリックで「置いた」、右クリックで「消した」、外周など置けない所は「できない」。
-##   ドラッグの途中に置けないマスがまじっても「できない」は鳴らない
+##   ドラッグの途中に置けないマスがまじっても「できない」は鳴らない（速いドラッグ・ゆっくりのドラッグの両方）
 ## ・キー: 数字キー・X・Tab・Ctrl+Z は「動いた」、F1 は「決めた」、戻せないときの Ctrl+Z は「できない」
 ## ・テストプレイ: Enter で「決めた」、Esc で「もどる」。敵がいなくて始められないときは「できない」だけ
+## ・メニュー: 「メニュー」の「タイトルへもどる」も、確かめの窓の「消してもどる」も「もどる」。
+##   開いたメニューを Esc で閉じても「もどる」
 ## 調べ終わると、そのまま手でさわって音を聞ける。
 
 enum Check { OK, NG }
@@ -14,13 +16,17 @@ const KIND_NAMES: Dictionary[UiSound.Kind, String] = {
 	UiSound.Kind.MOVE: "動いた", UiSound.Kind.DECIDE: "決めた", UiSound.Kind.BACK: "もどる",
 	UiSound.Kind.DENY: "できない", UiSound.Kind.ERASE: "消した", UiSound.Kind.PLACE: "置いた",
 }
-const CHECK_NAMES: Array[String] = ["置く・消す", "キー", "テストプレイ"]
+const CHECK_NAMES: Array[String] = ["置く・消す", "キー", "テストプレイ", "メニュー"]
 const CHECK_TEXT: Array[String] = ["OK", "NG"]
 const FREE_CELL: Vector2i = Vector2i(15, 4)
 const ENEMY_CELL: Vector2i = Vector2i(20, 12)
 const BORDER_CELL: Vector2i = Vector2i(0, 5)
 ## 外周のとなりから外周まで、横へドラッグする。
 const DRAG_FROM: Vector2i = Vector2i(3, 5)
+## ゆっくり縦へドラッグして、1P のスタート位置 (2, 8) をまたぐ。1マスごとに待つコマ数（「できない」を止める 0.1 秒より長い）。
+const SLOW_DRAG_FROM: Vector2i = Vector2i(2, 5)
+const SLOW_DRAG_TO: Vector2i = Vector2i(2, 11)
+const SLOW_DRAG_FRAMES: int = 12
 const INPUT_FRAMES: int = 2
 ## 「できない」は 0.4 秒に1回までなので、次を確かめる前に空ける時間（秒）。
 const DENY_WAIT_SECONDS: float = 0.45
@@ -42,7 +48,7 @@ func _ready() -> void:
 	var sound: UiSound = get_tree().root.get_node("UiSound") as UiSound
 	sound.sound_played.connect(func(kind: UiSound.Kind) -> void: _heard.append(KIND_NAMES[kind]))
 	var results: PackedStringArray = []
-	var checks: Array[Callable] = [_check_edit, _check_keys, _check_test_play]
+	var checks: Array[Callable] = [_check_edit, _check_keys, _check_test_play, _check_menu]
 	for index: int in checks.size():
 		_ok = true
 		await checks[index].call()
@@ -76,6 +82,17 @@ func _check_edit() -> void:
 	if _heard.has(KIND_NAMES[UiSound.Kind.DENY]) or not _heard.has(KIND_NAMES[UiSound.Kind.PLACE]):
 		_fail("外周までのドラッグ", "・".join(_heard))
 	_heard.clear()
+	await get_tree().create_timer(DENY_WAIT_SECONDS).timeout
+	await _send_button(SLOW_DRAG_FROM, MOUSE_BUTTON_LEFT, true)
+	for row: int in range(SLOW_DRAG_FROM.y + 1, SLOW_DRAG_TO.y + 1):
+		await _move_to(Vector2i(SLOW_DRAG_FROM.x, row))
+		for frame: int in SLOW_DRAG_FRAMES:
+			await get_tree().process_frame
+	await _send_button(SLOW_DRAG_TO, MOUSE_BUTTON_LEFT, false)
+	await _wait()
+	if _heard.has(KIND_NAMES[UiSound.Kind.DENY]) or not _heard.has(KIND_NAMES[UiSound.Kind.PLACE]):
+		_fail("1P の位置をまたぐ、ゆっくりのドラッグ", "・".join(_heard))
+	_heard.clear()
 
 
 func _check_keys() -> void:
@@ -103,6 +120,22 @@ func _check_test_play() -> void:
 	await _expect("Enter（テストプレイ）", "決めた")
 	await _press(KEY_ESCAPE)
 	await _expect("Esc（編集にもどる）", "もどる")
+
+
+func _check_menu() -> void:
+	var file_menu: StageMakerFileMenu = _maker.get_node("%FileMenu") as StageMakerFileMenu
+	var popup: PopupMenu = file_menu.get_popup()
+	file_menu.show_popup()
+	await _wait()
+	_heard.clear()
+	await _press(KEY_ESCAPE)
+	await _expect("開いたメニューを Esc で閉じる", "もどる")
+	# いまは置いた物があるので、「タイトルへもどる」を選ぶと確かめの窓が出る。
+	popup.id_pressed.emit(StageMakerFileMenu.Item.BACK)
+	await _expect("メニューの「タイトルへもどる」", "もどる")
+	var dialog: ConfirmationDialog = _maker.get_node("%BackDialog") as ConfirmationDialog
+	dialog.get_ok_button().pressed.emit()
+	await _expect("確かめの窓の「消してもどる」", "もどる")
 
 
 ## これまでに鳴った音が expected と同じかを見て、次の確認のために空にする。
