@@ -15,6 +15,7 @@ extends Control
 ## 持っていないメダルは灰色の「？」になる。
 ## 本編の最後の面をクリアすると「つづきから」の下に「エクストラ」が出る（EX-1 から通しで遊ぶ。CourseStages）。
 ## エクストラの記録があれば、称号の下の行に出す。
+## 「スペシャル」は、乗る色と相手をえらぶ画面（RideSelect）→ 難易度をえらぶ画面の順に選んで、1人で始める。
 ## どう始めるか（何面から・どのボタンで・何人で・どの難易度で）は、ゲームの画面へ移る前に GameStart に入れて渡す。
 
 ## 「はじめから」のあと、難易度が選ばれた（GameStart に始め方を入れたあと）。
@@ -34,9 +35,13 @@ const CONTINUE_TEXT_FORMAT: String = "つづきから（STAGE %d・%s）"
 const RECORD_TEXT_FORMAT: String = "称号：%s（%s・%s）"
 ## エクストラの通しの記録の文字。%s に称号、難易度の名前、どこまで行ったか（例: EX-7まで）が入る。
 const EXTRA_RECORD_TEXT_FORMAT: String = "エクストラ：%s（%s・%s）"
-## 「エクストラ」が出ているときは、ボタンが 6 つになって枠に入らないので、ボタンを低く・間をせまくする。
+## ボタンが 6 つ（「エクストラ」が出る前）でも枠に入るよう、ボタンを低く・間をせまくする。
 const COMPACT_BUTTON_HEIGHT: float = 40.0
 const COMPACT_SEPARATION: int = 8
+## 「エクストラ」が出ているときは、ボタンが 7 つになるので、もっと詰める。文字も少し小さくする。
+const DENSE_BUTTON_HEIGHT: float = 34.0
+const DENSE_SEPARATION: int = 6
+const DENSE_FONT_SIZE: int = 18
 ## 通しの記録がまだ無いときの文字。
 const NO_RECORD_TEXT: String = "称号：なし（「はじめから」で通して遊ぶと記録されます）"
 ## タイトル画面で静かに流し続ける BGM。
@@ -70,6 +75,7 @@ var _bgm_player: AudioStreamPlayer = null
 @onready var _start_button: Button = %StartButton
 @onready var _continue_button: Button = %ContinueButton
 @onready var _extra_button: Button = %ExtraButton
+@onready var _special_button: Button = %SpecialButton
 @onready var _record_label: Label = %RecordLabel
 @onready var _medal_row: MedalRow = %MedalRow
 @onready var _extra_medal_row: MedalRow = %ExtraMedalRow
@@ -83,6 +89,7 @@ var _bgm_player: AudioStreamPlayer = null
 @onready var _back_button: Button = %BackButton
 @onready var _difficulty_select: DifficultySelect = $DifficultySelect
 @onready var _player_select: PlayerSelect = $PlayerSelect
+@onready var _ride_select: RideSelect = $RideSelect
 ## 人数の画面を開いたボタン。人数の画面を閉じたときや、選び終わったときに、ここへ選択を戻す。
 @onready var _return_focus: Button = _start_button
 
@@ -91,6 +98,7 @@ func _ready() -> void:
 	_start_button.pressed.connect(_on_start_button_pressed)
 	_continue_button.pressed.connect(_on_continue_button_pressed)
 	_extra_button.pressed.connect(_on_extra_button_pressed)
+	_special_button.pressed.connect(_on_special_button_pressed)
 	_how_to_play_button.pressed.connect(_on_how_to_play_button_pressed)
 	_stage_make_button.pressed.connect(_on_stage_make_button_pressed)
 	_settings_button.pressed.connect(_on_settings_button_pressed)
@@ -108,6 +116,10 @@ func _ready() -> void:
 	_stage_select_panel.hide()
 	_player_select.players_selected.connect(_on_players_selected)
 	_player_select.cancelled.connect(_on_player_select_cancelled)
+	_ride_select.save_path = save_path
+	_ride_select.record_path = record_path
+	_ride_select.ride_selected.connect(_on_ride_selected)
+	_ride_select.cancelled.connect(_on_player_select_cancelled)
 	_difficulty_select.difficulty_selected.connect(_on_difficulty_selected)
 	_difficulty_select.cancelled.connect(_on_difficulty_select_cancelled)
 	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初から「はじめから」を選んでおく。
@@ -123,6 +135,23 @@ func _on_start_button_pressed() -> void:
 func _on_extra_button_pressed() -> void:
 	_open_player_select(GameStart.Mode.NEW_GAME, GameStart.FIRST_STAGE, _extra_button,
 			RunRecord.Course.EXTRA)
+
+
+## スペシャルは、乗る色と相手を選んでから、難易度を選ぶ。人数は選ばず、1人で始める。
+func _on_special_button_pressed() -> void:
+	_pending_mode = GameStart.Mode.SPECIAL
+	_pending_stage = GameStart.FIRST_STAGE
+	_pending_course = RunRecord.Course.MAIN
+	_pending_players = GameStart.MIN_PLAYERS
+	_return_focus = _special_button
+	# 前に選んだ色（まだ選んでいなければ、最初の色）を選んだ状態で開く。
+	_ride_select.open(GameStart.ride_type)
+
+
+func _on_ride_selected(type: String, random_enemies: bool) -> void:
+	GameStart.ride_type = type
+	GameStart.random_enemies = random_enemies
+	_difficulty_select.open(GameStart.difficulty)
 
 
 func _on_continue_button_pressed() -> void:
@@ -203,7 +232,11 @@ func _on_difficulty_selected(level: Difficulty.Level) -> void:
 
 
 ## 難易度の画面の「もどる」は、ひとつ前の人数の画面へ戻る（2人以上ならモードの段へ）。
+## スペシャルのときは、相手をえらぶ段へ戻る。
 func _on_difficulty_select_cancelled() -> void:
+	if _pending_mode == GameStart.Mode.SPECIAL:
+		_ride_select.open(GameStart.ride_type, true)
+		return
 	_player_select.open(_pending_players, true)
 
 
@@ -226,17 +259,18 @@ func _update_continue_button() -> void:
 				save.continue_stage(StageLoader.count_stages()), Difficulty.LABELS[save.difficulty]]
 
 
-## 本編の最後の面をクリアしていれば「エクストラ」を出す。出すときは、6 つのボタンが枠に入るように詰める。
+## 本編の最後の面をクリアしていれば「エクストラ」を出す。ボタンの数に合わせて、枠に入るように詰める。
 func _update_extra_button() -> void:
 	var is_open: bool = CourseStages.is_extra_open(save_path) and CourseStages.count_stages(RunRecord.Course.EXTRA) > 0
 	_extra_button.visible = is_open
-	if not is_open:
-		return
-	_menu.add_theme_constant_override("separation", COMPACT_SEPARATION)
+	_menu.add_theme_constant_override("separation", DENSE_SEPARATION if is_open else COMPACT_SEPARATION)
 	for child: Node in _menu.get_children():
 		var button: Button = child as Button
-		if button != null:
-			button.custom_minimum_size.y = COMPACT_BUTTON_HEIGHT
+		if button == null:
+			continue
+		button.custom_minimum_size.y = DENSE_BUTTON_HEIGHT if is_open else COMPACT_BUTTON_HEIGHT
+		if is_open:
+			button.add_theme_font_size_override("font_size", DENSE_FONT_SIZE)
 
 
 ## 本編の通しの記録のうち、いちばん先まで行った難易度の称号を出す（例: 「称号：伍長（ふつう・23面まで）」）。
