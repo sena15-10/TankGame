@@ -41,8 +41,6 @@ const COMPACT_SEPARATION: int = 8
 const NO_RECORD_TEXT: String = "称号：なし（「はじめから」で通して遊ぶと記録されます）"
 ## タイトル画面で静かに流し続ける BGM。
 const TITLE_BGM: AudioStream = preload("res://assets/bgm/title_bgm.wav")
-## ほかの画面へ移るときに、BGM をここまで小さくする（dB。ほとんど聞こえない大きさ）。
-const BGM_FADE_DB: float = -40.0
 ## 面を選ぶボタンの大きさ（px）と文字の大きさ。30面なら 10 個ずつ 3 段に並ぶ。
 const STAGE_BUTTON_SIZE: Vector2 = Vector2(52.0, 40.0)
 const STAGE_BUTTON_FONT_SIZE: int = 18
@@ -223,7 +221,7 @@ func _change_to_game() -> void:
 
 ## ほかのシーンへ移る。BGM は、画面がふさがる間に小さくする（ぶつっと切れて聞こえないように）。
 func _leave_to(scene_path: String) -> void:
-	create_tween().tween_property(_bgm_player, ^"volume_db", BGM_FADE_DB, ScreenWipe.CLOSE_SECONDS)
+	create_tween().tween_property(_bgm_player, ^"volume_db", BgmLayers.FADE_OUT_DB, ScreenWipe.CLOSE_SECONDS)
 	ScreenWipe.change_scene(self, scene_path)
 
 

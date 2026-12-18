@@ -12,6 +12,8 @@ const LAND_TIMES: Array[float] = [0.25, 0.45, 0.75]
 ## 貼りつく前に、大きく見えながら落ちてくる時間（秒）と、落ち始めの大きさ（倍）。
 const FALL_SECONDS: float = 0.15
 const FALL_SCALE: float = 2.2
+## 落ちてくる間に見えてくる速さ（落ちる時間の何倍の速さで、はっきり見えるか。2 なら、半分落ちた所ではっきり見える）。
+const FADE_IN_RATE: float = 2.0
 ## 貼りついたあと、シールと敵の絵がつぶれて戻るまでの時間（秒）と、つぶれる量（0.22 なら、横 1.22 倍・縦 0.78 倍）。
 const SQUASH_SECONDS: float = 0.22
 const MARK_SQUASH: float = 0.22
@@ -96,7 +98,7 @@ func _draw() -> void:
 		# だんだん速く落ちて、音の頭でぴたっと貼りつく。
 		var fall: float = 1.0 + since_land / FALL_SECONDS
 		seal_scale = Vector2.ONE * lerpf(FALL_SCALE, 1.0, fall * fall)
-		alpha = minf(fall * 2.0, 1.0)
+		alpha = minf(fall * FADE_IN_RATE, 1.0)
 	elif is_finite(since_land):
 		tilt += SWAY_DEG * sin(since_land * TAU / SWAY_SECONDS)
 	draw_set_transform(center, deg_to_rad(tilt), seal_scale)
