@@ -1,13 +1,13 @@
 extends Node2D
 ## 金（トリックスター（仮））の確認用。R キーでやり直す。
 ## 始まると、まず 12 秒かけて自動で調べる（自機の位置には当たっても壊れない的を置く）:
-## ・性能: データが仕様書 6-1・7章の値（自機と同じ速さ・同時2発・高速弾 10.0 マス/秒で1回跳ね返る・撃つ間隔 0.8 秒・
-##   ねらい撃ち率 95%・回避率 自機の弾 55%・敵の弾 90%・砲台 138 度/秒でいつも自機へ向ける・先読み2割・
+## ・性能: データが仕様書 6-1・7章の値（自機と同じ速さ・同時2発・高速弾 10.0 マス/秒で1回跳ね返る・撃つ間隔 0.7 秒・
+##   ねらい撃ち率 95%・回避率 自機の弾 60%・敵の弾 90%・砲台 138 度/秒でいつも自機へ向ける・先読み3割・
 ##   6 マスまで近づく・4 マスより近いと下がる・地雷1個で歩きながらは置かない）。画面の金は地雷を置かない。
 ##   車体に黒いふちどりがあり、車体と砲台は光沢のある金色（GoldShine のシェーダー）で、
 ##   車体の色は 3P の自機・黄の敵の色とちがう。味方は撃たない設定
 ## ・跳ね返り: 画面の外で、まっすぐの線と、上の壁で跳ね返る線の両方があるとき、跳ね返る線で撃って的に当てる
-## ・跳ね返り予測: 画面の外で、左右に往復する的を上の壁で跳ね返して撃つとき、的のいまの場所より少し先（2割）を
+## ・跳ね返り予測: 画面の外で、左右に往復する的を上の壁で跳ね返して撃つとき、的のいまの場所より少し先（3割）を
 ##   狙う（壁を鏡にして映した点で比べる。的が向きを変えた直後の弾は数えない）
 ## ・正面: 画面の外で、壁がなく、まっすぐの線しかないときは、1発も撃たない。砲台は的のほうへ向けている
 ## ・引き撃ち: 画面の外で、的の 2.5 マス右に金を8台置くと、どれも的から離れる向き（斜めもふくむ）へ下がって、
@@ -59,10 +59,10 @@ const EXPECTED_SPEED_RATIO: float = 1.0
 const EXPECTED_MAX_BULLETS: int = 2
 const EXPECTED_BULLET_TILES: float = 10.0
 const EXPECTED_BOUNCES: int = 1
-const EXPECTED_FIRE_INTERVAL: float = 0.8
+const EXPECTED_FIRE_INTERVAL: float = 0.7
 const EXPECTED_AIM_FIRE_RATE: float = 0.95
-const EXPECTED_DODGE_RATE: float = 0.55
-const EXPECTED_LEAD_RATIO: float = 0.2
+const EXPECTED_DODGE_RATE: float = 0.6
+const EXPECTED_LEAD_RATIO: float = 0.3
 const EXPECTED_ENEMY_DODGE_RATE: float = 0.9
 const EXPECTED_TURRET_DEG: float = 138.0
 const EXPECTED_KEEP_TILES: float = 6.0
