@@ -13,6 +13,8 @@ signal enemy_destroyed(enemies_left: int)
 
 const STAGE_SCENE: PackedScene = preload("res://scenes/stage.tscn")
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
+## スペシャルモードの自機（敵の色の戦車に乗る。scripts/ride_player.gd）。
+const RIDE_PLAYER_SCENE: PackedScene = preload("res://scenes/ride_player.tscn")
 const BREAKABLE_WALL_SCENE: PackedScene = preload("res://scenes/breakable_wall.tscn")
 const PLACEHOLDER_ENEMY_SCENE: PackedScene = preload("res://scenes/placeholder_enemy.tscn")
 ## もう作ってある敵のシーン。ここに無い種類は「仮の敵」として置く。
@@ -42,6 +44,8 @@ const RETARGET_INTERVAL: float = 0.5
 var player: Player = null
 ## 1P から順に並べた、生きている自機。撃破されると外す。
 var players: Array[Player] = []
+## 1P が乗る色（"yellow" など。スペシャルモード）。空なら、ふつうの自機。build の前に入れる。
+var ride_type: String = ""
 var enemies_left: int = 0
 ## 撃破された敵の開始マス（撃破された順）。ミスのあと同じ面をやり直すときに、倒れた敵を置かないよう
 ## game.gd が読む（仕様書 4-2）。開始マスで見分けられるのは、ローダーが開始マスの重なりをエラーに
@@ -146,7 +150,7 @@ func retarget_enemies() -> void:
 func _add_players(data: StageData, player_count: int) -> void:
 	var count: int = clampi(player_count, 1, maxi(data.player_starts.size(), 1))
 	for index: int in count:
-		var new_player: Player = PLAYER_SCENE.instantiate() as Player
+		var new_player: Player = _make_player(index)
 		new_player.player_number = index + 1
 		new_player.show_number_label = count > 1
 		# 1人のときの 1P は、キーボード＋マウスと1台目のパッドの両方で動かせる（仕様書 4-1）。
@@ -157,6 +161,15 @@ func _add_players(data: StageData, player_count: int) -> void:
 		add_child(new_player)
 		players.append(new_player)
 	player = players[0]
+
+
+## index 番目（0 が 1P）の自機を作る。スペシャルモードの 1P だけ、ride_type の色の戦車にする。
+func _make_player(index: int) -> Player:
+	if index > 0 or ride_type.is_empty():
+		return PLAYER_SCENE.instantiate() as Player
+	var ride_player: RidePlayer = RIDE_PLAYER_SCENE.instantiate() as RidePlayer
+	ride_player.ride_type = ride_type
+	return ride_player
 
 
 ## position にいちばん近い、生きている自機。全員撃破されていたら null。
