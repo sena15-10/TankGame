@@ -337,6 +337,9 @@ func _start_check() -> void:
 	_checking = true
 	_dummy = _make_dummy()
 	_dummy.position = _world.player.position
+	# 消すまでの残りの1コマで、自機が同じ場所に置いた的とぶつかって押し出され、跡を残さないよう、先に止めておく
+	# （自機どうしはぶつかるため。仕様書 8-1）。
+	_world.player.process_mode = Node.PROCESS_MODE_DISABLED
 	_world.player.queue_free()
 	_world.add_child(_dummy)
 	for cell: Vector2i in WHITE_CELLS:

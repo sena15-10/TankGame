@@ -36,7 +36,8 @@ func _ready() -> void:
 	super()
 	collision_layer = Constants.LAYER_PLAYER
 	# 穴（LAYER_HOLE）もマスクに入れて、戦車が穴で止まるようにする。
-	collision_mask = (Constants.LAYER_WALL | Constants.LAYER_ENEMY | Constants.LAYER_BULLET
+	# 自機（LAYER_PLAYER）も入れて、複数人プレイの味方どうしも、敵の戦車どうしと同じくぶつかって止まるようにする（仕様書 8-1）。
+	collision_mask = (Constants.LAYER_WALL | Constants.LAYER_PLAYER | Constants.LAYER_ENEMY | Constants.LAYER_BULLET
 			| Constants.LAYER_HOLE)
 	if input == null:
 		input = PlayerInput.for_player(player_number)
