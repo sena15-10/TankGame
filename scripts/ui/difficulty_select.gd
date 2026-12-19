@@ -15,9 +15,19 @@ const LEVEL_BUTTON_SIZE: Vector2 = Vector2(240.0, 46.0)
 const LEVEL_BUTTON_FONT_SIZE: int = 22
 ## ボタンのノード名の後ろにつける言葉（例: ふつうは NormalButton）。
 const BUTTON_NAME_SUFFIX: String = "Button"
+## タッチで遊ぶときのボタンの大きさ・文字の大きさ・すきま（指で押しやすく、となりを押しにくい。仕様書 4-1）。
+const TOUCH_BUTTON_SIZE: Vector2 = Vector2(420.0, 76.0)
+const TOUCH_FONT_SIZE: int = 30
+const TOUCH_SEPARATION: int = 22
+## タッチのとき、前に選んだ難易度のボタンに書くひとこと（キーで選ぶ印がないので、どれを選んだかを字でも見せる）。
+const PREVIOUS_NOTE: String = "前回"
+
+## 一度でも難易度を選んだか（選ぶ前から「前回」と出さないように）。
+static var _chosen: bool = false
 
 ## 難易度 → そのボタン。
 var _level_buttons: Dictionary[Difficulty.Level, Button] = {}
+var _touch_kit: TouchMenuKit = null
 
 @onready var _level_list: VBoxContainer = %LevelList
 @onready var _back_button: Button = %BackButton
@@ -39,6 +49,13 @@ func _ready() -> void:
 	_back_button.pressed.connect(_cancel)
 	# 後ろのタイトル画面のボタンへ選択が移らないよう、選択をこの画面の中で回す。
 	_link_focus(focus_order)
+	_touch_kit = TouchMenuKit.new(self, _cancel, $Content)
+	_touch_kit.look.hide_in_touch([_back_button, $Content/HintLabel] as Array[CanvasItem])
+	var buttons: Array[Button] = []
+	buttons.assign(_level_buttons.values())
+	_touch_kit.look.enlarge(buttons, TOUCH_BUTTON_SIZE, TOUCH_FONT_SIZE)
+	_touch_kit.look.spread(_level_list, TOUCH_SEPARATION)
+	add_child(_touch_kit)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -59,9 +76,13 @@ func open(level: Difficulty.Level) -> void:
 	show()
 	var button: Button = _level_buttons.get(level, _level_buttons[Difficulty.DEFAULT_LEVEL])
 	button.grab_focus()
+	_touch_kit.look.clear_marks()
+	if _chosen:
+		_touch_kit.look.mark(button, PREVIOUS_NOTE)
 
 
 func _on_level_button_pressed(level: Difficulty.Level) -> void:
+	_chosen = true
 	hide()
 	difficulty_selected.emit(level)
 

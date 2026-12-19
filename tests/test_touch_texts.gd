@@ -3,7 +3,7 @@ extends Node
 ## ・言葉: タッチにすると、タイトル・難易度・人数・乗る色・設定の説明がタッチの文になり、マウスにもどすと PC の文にもどる
 ## ・あとから出た画面: タッチにしたあとに出した一時停止の画面も、タッチの文になる
 ## ・PC だけ: タッチのときは「ステージメイク」が押せず、設定のキーの割り当てが隠れる。PC にもどすと元どおり
-## ・人数: タッチでパッドがないときは、人数の 2人〜4人 を押せず、1人だけと出る。PC なら押せる
+## ・人数: タッチでパッドがないときは、人数の画面を出さずに1人で進む。PC なら画面が出て 2人〜4人 も押せる
 ## ・練習: 遊び方の説明と最後の文が、タッチの文になる（キーの名前が出ない段は PC と同じ文）
 ## ・縦向き: タッチで縦長の窓にすると「横向きにしてください」が出て止まる。横にもどすと消えて動く。PC では出さない
 ## ・表: 表（TouchTexts.TEXTS）の PC の文が、どれも今の画面かスクリプトにある（文を直して表を直し忘れていないか）
@@ -109,12 +109,16 @@ func _check_players() -> bool:
 	var select: PlayerSelect = _title.get_node("PlayerSelect") as PlayerSelect
 	var pad_label: Label = select.get_node("Content/PadLabel") as Label
 	await _set_touch(true)
+	# タッチでパッドがないときは、1人しか選べないので、人数の画面は出さずに1人で進む（仕様書 4-1）。
+	var counts: Array[int] = []
+	var record: Callable = func(count: int) -> void: counts.append(count)
+	select.players_selected.connect(record)
 	select.open(2)
 	await _frames(1)
+	select.players_selected.disconnect(record)
+	(_title.get_node("DifficultySelect") as Control).hide()
 	var two: Button = select.get_node("Content/CountList/Players2Button") as Button
-	var one: Button = select.get_node("Content/CountList/Players1Button") as Button
-	var touch_ok: bool = two.disabled and not one.disabled and pad_label.text == PlayerSelect.TOUCH_SOLO_TEXT
-	select.hide()
+	var touch_ok: bool = not select.visible and counts.size() == 1 and counts[0] == GameStart.MIN_PLAYERS
 	await _set_touch(false)
 	select.open(2)
 	await _frames(1)

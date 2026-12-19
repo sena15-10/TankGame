@@ -7,7 +7,8 @@ extends Control
 ## （完成形の並びが今から分かるように）。作ったら、player_select.tscn で disabled と focus_mode を戻し、ここでつなぐ。
 ## 2P からはゲームパッドで動かすので（scripts/player_input.gd）、パッドが足りないときは注意を出す。
 ## 選べなくはしない。あとからパッドをつないでも動かせる作りなので（Godot はつないだ順に番号を付けるため）。
-## ただし、タッチで遊んでいてパッドが1台もないときだけは、2人からを押せなくする（スマホの1人用。仕様書 4-1）。
+## ただし、タッチで遊んでいてパッドが1台もないときは、1人しか選べないので、この画面は出さずに1人で進む
+## （スマホの1人用。仕様書 4-1）。
 ## 選んだ人数はシグナルで知らせるだけにして、何面からどう始めるかはタイトル画面が決める。
 
 ## 人数（とモード）が選ばれた（画面はもう閉じてある）。
@@ -37,12 +38,15 @@ const PAD_SHORT_FORMAT: String = "パッドが足りません（%d人で遊ぶ�
 const TOUCH_SOLO_TEXT: String = "タッチで遊べるのは1人です。ゲームパッドをつなぐと、2P〜4P も選べます"
 const PAD_INFO_COLOR: Color = Color(0.85, 0.85, 0.85)
 const PAD_SHORT_COLOR: Color = Color(1.0, 0.65, 0.25)
+## タッチで遊ぶときのボタンの大きさ・文字の大きさ・すきま（難易度をえらぶ画面にそろえる。仕様書 4-1）。
+const TOUCH_SEPARATION: int = DifficultySelect.TOUCH_SEPARATION
 
 var _step: Step = Step.COUNT
 ## 人数の段で選んだ人数。モードの段から「もどる」で戻ったときも、この人数のボタンを選んでおく。
 var _count: int = GameStart.MIN_PLAYERS
 ## 人数 → そのボタン。
 var _count_buttons: Dictionary[int, Button] = {}
+var _touch_kit: TouchMenuKit = null
 
 @onready var _heading_label: Label = %HeadingLabel
 @onready var _count_list: VBoxContainer = %CountList
@@ -66,6 +70,15 @@ func _ready() -> void:
 	_back_button.pressed.connect(_back)
 	# 画面を出している間にパッドを抜き差ししても、パッドの説明が今の台数になるようにする。
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	_touch_kit = TouchMenuKit.new(self, _back, $Content)
+	_touch_kit.look.hide_in_touch([_back_button, $Content/HintLabel] as Array[CanvasItem])
+	var buttons: Array[Button] = []
+	buttons.assign(_count_buttons.values())
+	buttons.append_array([_coop_button, %VersusButton as Button] as Array[Button])
+	_touch_kit.look.enlarge(buttons, DifficultySelect.TOUCH_BUTTON_SIZE, DifficultySelect.TOUCH_FONT_SIZE)
+	_touch_kit.look.spread(_count_list, TOUCH_SEPARATION)
+	_touch_kit.look.spread(_mode_list, TOUCH_SEPARATION)
+	add_child(_touch_kit)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -84,6 +97,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## 始められる）。at_mode が true で count が2人以上なら、モードの段から始める（難易度の画面から戻ったとき）。
 func open(count: int, at_mode: bool = false) -> void:
 	_count = clampi(count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS)
+	if _touch_solo():
+		# タッチでパッドがないときは、この画面を出さない。難易度の画面から「もどる」で戻ってきたとき（at_mode）は、
+		# この画面も通りこして、タイトルまでもどす（もどった先に、選べない画面が出ないように）。
+		_count = GameStart.MIN_PLAYERS
+		hide()
+		if at_mode:
+			cancelled.emit()
+		else:
+			players_selected.emit(_count)
+		return
 	show()
 	if at_mode and _count > GameStart.MIN_PLAYERS:
 		_show_mode_step()
