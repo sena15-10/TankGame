@@ -60,6 +60,8 @@ var _invincible: bool = false
 var _counts_as_run: bool = false
 ## 「ランダムな敵」（スペシャルモード）のくじのもと。ゲームを始めるたびに引き直す（RandomEnemies）。
 var _random_seed: int = 0
+## タッチで遊ぶときの表示（戦っている間は上の列を隠し、始まり・ミス・敵を倒したときだけ出す。仕様書 4-1）。
+var _touch_hud: TouchHud = null
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
@@ -81,6 +83,8 @@ func _ready() -> void:
 	_bgm = BgmLayers.new()
 	_bgm.name = "BgmLayers"
 	add_child(_bgm)
+	_touch_hud = TouchHud.new(_status_label, _pause_menu, _stage_intro)
+	$Hud.add_child(_touch_hud)
 	_stage_count = CourseStages.count_stages(GameStart.course)
 	_start_new_game()
 
@@ -266,6 +270,7 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	# その面で初めて出てくる敵には「NEW!」を付ける。ミスのやり直しでは、動かさずに、はじめから付けておく。
 	_stage_intro.show_enemies(data, hint,
 			NewEnemies.find(GameStart.course, stage_number, _difficulty, data), not keep_defeated)
+	_touch_hud.show_stage_lives(_lives.count)
 	_update_status()
 	Sfx.play(self, Sfx.STAGE_START, -3.0, 0.0)
 	_phase_timer.start(INTRO_SECONDS)
@@ -296,6 +301,8 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	if _is_game_running():
 		_stats.enemies_destroyed += 1
 	_update_status()
+	if _phase == Phase.PLAYING and enemies_left > 0:
+		_touch_hud.show_enemies_left(enemies_left)
 	if _phase == Phase.PLAYING:
 		_bgm.update(_remaining_enemy_types())
 	# ミスが先に決まっていたら、その後に敵が全滅してもクリアにしない。
@@ -337,6 +344,7 @@ func _on_player_destroyed() -> void:
 	_phase = Phase.MISSED
 	# ミス表示。このあと、残機があれば同じ面をやり直し、無ければ GAME OVER になる。
 	_show_message(MISS_TEXT, "")
+	_touch_hud.show_miss(_lives.count, MISS_SECONDS)
 	_update_status()
 	_stop_bgm()
 	Sfx.play(self, Sfx.PLAYER_MISS, -3.0, 0.0)
