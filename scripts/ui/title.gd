@@ -131,6 +131,8 @@ func _ready() -> void:
 	_difficulty_select.cancelled.connect(_on_difficulty_select_cancelled)
 	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初から「はじめから」を選んでおく。
 	_start_button.grab_focus()
+	# タッチで遊ぶときだけ、よく使うボタンを大きくし、ほかは ≡ メニューにまとめる（PC の並びは変えない）。
+	add_child(TitleTouchLayout.new(self))
 
 
 func _on_start_button_pressed() -> void:
