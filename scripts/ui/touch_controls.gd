@@ -18,6 +18,8 @@ const FIRE_BUFFER_SECONDS: float = 0.25
 ## 一時停止ボタンが出す Esc の、機器の番号。自分で出した Esc で「キーが使われた」と思って隠さないための目印。
 const PAUSE_KEY_DEVICE: int = -100
 const NO_FINGER: int = -1
+## 1P の操作がこの時間（ミリ秒）より前から読まれていなければ、遊んでいる自機はいないとみなす（メニューの画面など）。
+const PLAYER_SEEN_MSEC: int = 200
 
 ## いまタッチで遊んでいるか（最後にさわった・使ったのがタッチか）。
 static var active: bool = false
@@ -30,6 +32,8 @@ static var aim_screen: Vector2 = Vector2.ZERO
 static var _fire_until_msec: int = -1
 static var _mine_pending: bool = false
 static var _current: TouchControls = null
+## PlayerInput が最後に 1P の操作を読んだ時刻（ミリ秒）。まだなら -1。
+static var _player_read_msec: int = -1
 
 var _stick_finger: int = NO_FINGER
 var _stick_center: Vector2 = Vector2.ZERO
@@ -43,6 +47,11 @@ static func install(tree: SceneTree) -> void:
 	_current = TouchControls.new()
 	_current.name = "TouchControls"
 	tree.root.add_child.call_deferred(_current)
+
+
+## 1P の操作を読んだことを知らせる。PlayerInput が毎フレーム呼ぶ（自機がいる間だけ部品を出すため）。
+static func note_player_read() -> void:
+	_player_read_msec = Time.get_ticks_msec()
 
 
 ## 撃つための指の場所（世界の座標）。カメラで動いた分も直す。
@@ -184,8 +193,8 @@ func _send_escape() -> void:
 		Input.parse_input_event(key)
 
 
+## 1P がいま遊んでいるか（PlayerInput が少し前に 1P の操作を読んだか）。
+## Player や Tank を直接さがさないのは、Player → PlayerInput → ここ → Player とスクリプトの参照が輪になり、
+## 読みこむ順番によって Tank のクラスが見つからなくなるため。
 func _has_player() -> bool:
-	for tank: Node in get_tree().get_nodes_in_group(Tank.GROUP):
-		if tank is Player:
-			return true
-	return false
+	return _player_read_msec >= 0 and Time.get_ticks_msec() - _player_read_msec <= PLAYER_SEEN_MSEC
