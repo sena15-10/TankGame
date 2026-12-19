@@ -21,6 +21,14 @@ const GUIDES: Array[String] = [
 	"%s（パッド: Aボタン）で地雷を置ける。赤い壁のそばに置いたら、2マス以上はなれよう。10秒たつか、弾を当てると爆発して、赤い壁がこわれる。こわれたら中の灰を撃とう",
 	"今度の灰は撃ってくる。1発でも当たるとやられる。壁にかくれながら撃ち返そう。飛んでくる弾は、自分の弾を当てて消すこともできる",
 ]
+## タッチで遊ぶときの説明（仕様書 4-1）。"" の段は、キーの名前が出ないので GUIDES と同じ文を使う。
+const TOUCH_GUIDES: Array[String] = [
+	"左がわのスティックで動いて、光っているマスへ 1 → 2 → 3 の順に行こう",
+	"撃ちたい所をさわると砲台がそちらを向き、指を離すと撃つ。灰の戦車を2台たおせばOK（この練習の灰は撃ってこない）",
+	"",
+	"右がわの「地雷」ボタンで地雷を置ける。赤い壁のそばに置いたら、2マス以上はなれよう。10秒たつか、弾を当てると爆発して、赤い壁がこわれる。こわれたら中の灰を撃とう",
+	"",
+]
 ## 灰が撃ってくる段か。ほかの段の灰は、練習の的として撃たせない。
 const ENEMY_FIRES: Array[bool] = [false, false, false, false, true]
 ## 段ごとの面の形（26×18マス）。
@@ -183,6 +191,8 @@ static func markers(step: int) -> Array[Vector2i]:
 
 ## step 段目の説明。キーの名前は、いまの割り当てから作る。
 static func guide(step: int) -> String:
+	if TouchTexts.prefers_touch() and not TOUCH_GUIDES[step].is_empty():
+		return TOUCH_GUIDES[step]
 	match step:
 		Step.MOVE:
 			var keys: PackedStringArray = PackedStringArray()

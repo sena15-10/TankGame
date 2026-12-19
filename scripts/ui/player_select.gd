@@ -7,6 +7,7 @@ extends Control
 ## （完成形の並びが今から分かるように）。作ったら、player_select.tscn で disabled と focus_mode を戻し、ここでつなぐ。
 ## 2P からはゲームパッドで動かすので（scripts/player_input.gd）、パッドが足りないときは注意を出す。
 ## 選べなくはしない。あとからパッドをつないでも動かせる作りなので（Godot はつないだ順に番号を付けるため）。
+## ただし、タッチで遊んでいてパッドが1台もないときだけは、2人からを押せなくする（スマホの1人用。仕様書 4-1）。
 ## 選んだ人数はシグナルで知らせるだけにして、何面からどう始めるかはタイトル画面が決める。
 
 ## 人数（とモード）が選ばれた（画面はもう閉じてある）。
@@ -32,6 +33,8 @@ const COUNT_BUTTON_FONT_SIZE: int = 22
 const PAD_INFO_FORMAT: String = "2P からはゲームパッドで動かします（つないであるパッド %d 台）"
 ## パッドが足りないときの注意。%d に、人数・いるパッドの台数・つないであるパッドの台数が入る。
 const PAD_SHORT_FORMAT: String = "パッドが足りません（%d人で遊ぶには %d 台いります。つないであるパッド %d 台）\nあとからつないでも動かせます"
+## タッチで遊んでいて、パッドが1台もないときの説明。
+const TOUCH_SOLO_TEXT: String = "タッチで遊べるのは1人です。ゲームパッドをつなぐと、2P〜4P も選べます"
 const PAD_INFO_COLOR: Color = Color(0.85, 0.85, 0.85)
 const PAD_SHORT_COLOR: Color = Color(1.0, 0.65, 0.25)
 
@@ -99,6 +102,7 @@ func _show_count_step() -> void:
 	focus_order.append(_back_button)
 	# 後ろのタイトル画面のボタンへ選択が移らないよう、選択をこの画面の中で回す（難易度の画面と同じつなぎ方）。
 	DifficultySelect._link_focus(focus_order)
+	_update_count_buttons()
 	_update_pad_label()
 	_count_buttons[_count].grab_focus()
 
@@ -140,6 +144,10 @@ func _back() -> void:
 ## パッドの説明を出す。人数の段では台数だけ、モードの段では、選んだ人数にパッドが足りないときに注意を出す。
 ## 1P はキーボード＋マウスなので、いるパッドは「人数 − 1」台。
 func _update_pad_label() -> void:
+	if _step == Step.COUNT and _touch_solo():
+		_pad_label.text = TOUCH_SOLO_TEXT
+		_pad_label.add_theme_color_override("font_color", PAD_INFO_COLOR)
+		return
 	var pads: int = Input.get_connected_joypads().size()
 	var needed: int = _count - 1
 	var short: bool = _step == Step.MODE and pads < needed
@@ -147,6 +155,21 @@ func _update_pad_label() -> void:
 	_pad_label.add_theme_color_override("font_color", PAD_SHORT_COLOR if short else PAD_INFO_COLOR)
 
 
+## タッチで遊んでいてパッドが1台もないときは、2人からのボタンを押せなくする（2P からはパッドで動かすため）。
+func _update_count_buttons() -> void:
+	var solo: bool = _touch_solo()
+	for count: int in _count_buttons:
+		_count_buttons[count].disabled = solo and count > GameStart.MIN_PLAYERS
+	if solo:
+		_count = GameStart.MIN_PLAYERS
+
+
+func _touch_solo() -> bool:
+	return TouchTexts.prefers_touch() and Input.get_connected_joypads().is_empty()
+
+
 func _on_joy_connection_changed(_device: int, _connected: bool) -> void:
 	if visible:
+		if _step == Step.COUNT:
+			_update_count_buttons()
 		_update_pad_label()

@@ -182,7 +182,7 @@ func _show_done() -> void:
 	_markers.clear()
 	_marker_layer.queue_redraw()
 	_message_label.text = DONE_TEXT
-	_guide_label.text = DONE_GUIDE
+	_guide_label.text = TouchTexts.text(DONE_GUIDE)
 
 
 func _finish(completed: bool) -> void:

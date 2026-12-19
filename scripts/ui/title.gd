@@ -101,6 +101,7 @@ func _ready() -> void:
 	WideFrame.install(get_tree())
 	# スマホなどで、タッチで遊べるようにする（さわったときだけ出る）。
 	TouchControls.install(get_tree())
+	TouchTexts.install(get_tree())
 	_start_button.pressed.connect(_on_start_button_pressed)
 	_continue_button.pressed.connect(_on_continue_button_pressed)
 	_extra_button.pressed.connect(_on_extra_button_pressed)
