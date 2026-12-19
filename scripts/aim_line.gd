@@ -26,10 +26,17 @@ func _draw() -> void:
 		return
 	var size: Vector2 = Vector2(dot_size, dot_size)
 	var dots: PackedVector2Array = get_dot_positions(
-			muzzle.global_position, get_global_mouse_position(), muzzle.global_transform.x)
+			muzzle.global_position, _target_position(), muzzle.global_transform.x)
 	for dot: Vector2 in dots:
 		# top_level なので、グローバル座標をそのまま自分の座標に直して描く。
 		draw_rect(Rect2(to_local(dot) - size / 2.0, size), dot_color)
+
+
+## 線の行き先。ふだんはマウスカーソル、タッチで遊んでいるときは撃つための指（TouchControls）。
+func _target_position() -> Vector2:
+	if TouchControls.active:
+		return TouchControls.aim_world(get_viewport())
+	return get_global_mouse_position()
 
 
 ## from（砲口）から to（カーソル）へ、dot_spacing ごとに並べた点の中心（グローバル座標）を返す。

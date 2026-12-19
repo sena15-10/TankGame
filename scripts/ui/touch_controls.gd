@@ -1,0 +1,191 @@
+class_name TouchControls
+extends CanvasLayer
+## スマホなどのタッチ画面で 1P を動かす部品（仕様書 4-1）。
+## 左がわのスティックで動く。それ以外の所をさわると、自機からさわった所への向きに砲台を向け、指を離したときに
+## 撃つ（指を置いている間は、ねらいの線が指までのびるので、跳ね返りをねらうときは指をずらして角度を合わせる）。
+## 右がわの「地雷」ボタンで地雷を置き、左上の「II」ボタンは Esc と同じ（本編は一時停止）。
+## 画面がタッチされたら出し、マウスやキーが使われたら隠す（タッチ画面つきの PC でも困らないように）。
+## 指の中身は static の変数に入れておき、PlayerInput が 1P の操作として読む（自機はこれまでどおり PlayerInput だけを見る）。
+## 使い方: タイトル画面の _ready で install を1回呼ぶ。
+
+## 部品を描く層。ゲームの絵や文字より上にする。
+const LAYER_INDEX: int = 50
+## スティックをこれより小さく倒したときは、倒していないことにする（指の小さなぶれで動かないように）。
+const STICK_DEADZONE: float = 0.15
+## 指を離してから、この時間（秒）の間は撃つのを待つ（間隔や弾の数で今は撃てなくても、すぐあとに撃てれば撃つ。
+## 自機の撃つ間隔 0.22 秒より少し長くして、すばやく続けてさわっても、1回さわれば1発出るようにする）。
+const FIRE_BUFFER_SECONDS: float = 0.25
+## 一時停止ボタンが出す Esc の、機器の番号。自分で出した Esc で「キーが使われた」と思って隠さないための目印。
+const PAUSE_KEY_DEVICE: int = -100
+const NO_FINGER: int = -1
+
+## いまタッチで遊んでいるか（最後にさわった・使ったのがタッチか）。
+static var active: bool = false
+## スティックで進む向き（長さ1以下）。
+static var move: Vector2 = Vector2.ZERO
+## 撃つための指を置いているか（置いている間は、ねらいの線を指まで出す）。
+static var aiming: bool = false
+## 撃つための指の場所（画面の座標）。指を離したあとも、撃ち終わるまで残す。
+static var aim_screen: Vector2 = Vector2.ZERO
+static var _fire_until_msec: int = -1
+static var _mine_pending: bool = false
+static var _current: TouchControls = null
+
+var _stick_finger: int = NO_FINGER
+var _stick_center: Vector2 = Vector2.ZERO
+var _aim_finger: int = NO_FINGER
+var _view: TouchControlsView = null
+
+
+static func install(tree: SceneTree) -> void:
+	if is_instance_valid(_current):
+		return
+	_current = TouchControls.new()
+	_current.name = "TouchControls"
+	tree.root.add_child.call_deferred(_current)
+
+
+## 撃つための指の場所（世界の座標）。カメラで動いた分も直す。
+static func aim_world(viewport: Viewport) -> Vector2:
+	return viewport.get_canvas_transform().affine_inverse() * aim_screen
+
+
+## 砲台を指へ向けるか（指を置いている間と、離してから撃ち終わるまで）。
+static func has_aim() -> bool:
+	return aiming or _fire_until_msec >= 0
+
+
+## 撃つか。指を離したあと、撃てるようになった最初のフレームで1回だけ true（1回さわって1発）。
+static func take_fire(can_fire_now: bool) -> bool:
+	if _fire_until_msec < 0:
+		return false
+	if Time.get_ticks_msec() > _fire_until_msec:
+		_fire_until_msec = -1
+		return false
+	if not can_fire_now:
+		return false
+	_fire_until_msec = -1
+	return true
+
+
+## 地雷のボタンが押されたか（押されたあと、最初に読んだ1回だけ true）。
+static func take_mine() -> bool:
+	var pressed: bool = _mine_pending
+	_mine_pending = false
+	return pressed
+
+
+func _ready() -> void:
+	layer = LAYER_INDEX
+	# 一時停止の間は止める（メニューのボタンは、ふつうのタップで押せる）。
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	_view = TouchControlsView.new()
+	_view.name = "View"
+	add_child(_view)
+	_view.hide()
+
+
+func _process(_delta: float) -> void:
+	_view.visible = active and _has_player()
+	if _view.visible:
+		_view.stick_held = _stick_finger != NO_FINGER
+		_view.stick_center = _stick_center
+		_view.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	# 止めている間に離した指は知らせが来ないので、止める前と後で指を忘れる（動きっぱなしにならないように）。
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_UNPAUSED:
+		_release_all()
+
+
+func _input(event: InputEvent) -> void:
+	var touch: InputEventScreenTouch = event as InputEventScreenTouch
+	if touch != null:
+		active = true
+		if touch.pressed:
+			_on_finger_down(touch.index, touch.position)
+		else:
+			_on_finger_up(touch.index, touch.position)
+		return
+	var drag: InputEventScreenDrag = event as InputEventScreenDrag
+	if drag != null:
+		_on_finger_moved(drag.index, drag.position)
+		return
+	if active and _is_other_device(event):
+		active = false
+		_release_all()
+
+
+func _on_finger_down(finger: int, at: Vector2) -> void:
+	if not _has_player():
+		return
+	if at.distance_to(_view.pause_center()) <= TouchControlsView.PAUSE_BUTTON_RADIUS + TouchControlsView.BUTTON_MARGIN:
+		_send_escape()
+	elif at.distance_to(_view.mine_center()) <= TouchControlsView.MINE_BUTTON_RADIUS:
+		_mine_pending = true
+	elif _view.stick_area().has_point(at):
+		_stick_finger = finger
+		_stick_center = at
+		move = Vector2.ZERO
+	else:
+		_aim_finger = finger
+		aiming = true
+		aim_screen = at
+
+
+func _on_finger_moved(finger: int, at: Vector2) -> void:
+	if finger == _stick_finger:
+		var tilt: Vector2 = ((at - _stick_center) / TouchControlsView.STICK_RADIUS).limit_length(1.0)
+		move = tilt if tilt.length() >= STICK_DEADZONE else Vector2.ZERO
+	elif finger == _aim_finger:
+		aim_screen = at
+
+
+func _on_finger_up(finger: int, at: Vector2) -> void:
+	if finger == _stick_finger:
+		_stick_finger = NO_FINGER
+		move = Vector2.ZERO
+	elif finger == _aim_finger:
+		_aim_finger = NO_FINGER
+		aiming = false
+		aim_screen = at
+		_fire_until_msec = Time.get_ticks_msec() + int(FIRE_BUFFER_SECONDS * 1000.0)
+
+
+func _release_all() -> void:
+	_stick_finger = NO_FINGER
+	_aim_finger = NO_FINGER
+	move = Vector2.ZERO
+	aiming = false
+	_fire_until_msec = -1
+	_mine_pending = false
+
+
+## マウス（タッチから作られたものではない）やキー、パッドが使われたか。
+func _is_other_device(event: InputEvent) -> bool:
+	if event.device == InputEvent.DEVICE_ID_EMULATION or event.device == PAUSE_KEY_DEVICE:
+		return false
+	var motion: InputEventMouseMotion = event as InputEventMouseMotion
+	if motion != null:
+		return not motion.relative.is_zero_approx()
+	return (event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton) \
+			and event.is_pressed()
+
+
+## Esc を押して離したことにする（本編は一時停止、あそびかたとテストプレイは終わる。キーの Esc と同じ）。
+func _send_escape() -> void:
+	for pressed: bool in [true, false]:
+		var key: InputEventKey = InputEventKey.new()
+		key.keycode = KEY_ESCAPE
+		key.physical_keycode = KEY_ESCAPE
+		key.pressed = pressed
+		key.device = PAUSE_KEY_DEVICE
+		Input.parse_input_event(key)
+
+
+func _has_player() -> bool:
+	for tank: Node in get_tree().get_nodes_in_group(Tank.GROUP):
+		if tank is Player:
+			return true
+	return false

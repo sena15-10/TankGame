@@ -5,7 +5,7 @@ extends RefCounted
 ## 操作を読むところを自機から切りはなしておくのは、人数が増えても自機のスクリプトを同じにしたいのと、
 ## あとでオンラインにするとき、ネットから届いた操作をこの中身に入れれば、自機をそのまま動かせるようにするため。
 ##
-## 1P はキーボード＋マウス、2P からはゲームパッド（仕様書 8-1）。
+## 1P はキーボード＋マウス、2P からはゲームパッド（仕様書 8-1）。スマホなどでは、1P はタッチ（TouchControls）でも動かせる。
 ## 例: 2人なら、1P は WASD とマウス、2P はつないである1台目のパッドで動かす。
 ## 1人で遊ぶときの 1P は、キーボード＋マウスと1台目のパッドの両方で動かせる（仕様書 4-1。切りかえはいらない）。
 ## 例: 右スティックを倒すと砲台がその向きを向き、マウスを動かすとまたカーソルを向く。
@@ -56,8 +56,13 @@ static func for_player(player_number: int, player_count: int = 2) -> PlayerInput
 
 
 ## いま、マウスカーソルで狙っているか。エイム線（カーソルまでの点線）を出すかを決めるのに使う。
+## タッチで遊んでいるときは、指を置いている間だけ（線は指までのびる。AimLine）。
 func is_aiming_with_mouse() -> bool:
-	return device == KEYBOARD_MOUSE and _aims_with_mouse
+	if device != KEYBOARD_MOUSE:
+		return false
+	if TouchControls.active:
+		return TouchControls.aiming
+	return _aims_with_mouse
 
 
 ## いまの操作を読みこむ。毎フレーム、自機の _physics_process から呼ぶ。
@@ -66,7 +71,10 @@ func read(tank: Node2D) -> void:
 	if device != KEYBOARD_MOUSE:
 		_read_gamepad(device)
 		return
-	_read_keyboard_mouse(tank)
+	if TouchControls.active:
+		_read_touch(tank)
+	else:
+		_read_keyboard_mouse(tank)
 	if extra_pad != NO_PAD:
 		_add_gamepad(tank)
 
@@ -77,6 +85,19 @@ func _read_keyboard_mouse(tank: Node2D) -> void:
 	aim_direction = tank.get_global_mouse_position() - tank.global_position
 	fire_held = Input.is_action_pressed(&"fire")
 	mine_pressed = Input.is_action_just_pressed(&"place_mine")
+
+
+## タッチの操作を読む。指を離したら1発だけ撃つので、撃てるときに撃つかを TouchControls にたずねる
+## （撃てないフレームに「撃つ」を出すと、その1発が消えてしまうため）。
+func _read_touch(tank: Node2D) -> void:
+	move = TouchControls.move
+	var shooter: Tank = tank as Tank
+	fire_held = TouchControls.take_fire(shooter != null and shooter.can_fire())
+	mine_pressed = TouchControls.take_mine()
+	if TouchControls.has_aim():
+		aim_direction = TouchControls.aim_world(tank.get_viewport()) - tank.global_position
+	else:
+		aim_direction = Vector2.ZERO
 
 
 func _read_gamepad(pad: int) -> void:
