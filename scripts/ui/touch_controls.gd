@@ -3,7 +3,7 @@ extends CanvasLayer
 ## スマホなどのタッチ画面で 1P を動かす部品（仕様書 4-1）。
 ## 左がわのスティックで動く。それ以外の所をさわると、自機からさわった所への向きに砲台を向け、指を離したときに
 ## 撃つ（指を置いている間は、ねらいの線が指までのびるので、跳ね返りをねらうときは指をずらして角度を合わせる）。
-## 右がわの「地雷」ボタンで地雷を置き、左上の「II」ボタンは Esc と同じ（本編は一時停止）。
+## 右がわの「地雷」ボタン（地雷の絵と、置ける数）で地雷を置き、左上の「II」ボタンは Esc と同じ（本編は一時停止）。
 ## 画面がタッチされたら出し、マウスやキーが使われたら隠す（タッチ画面つきの PC でも困らないように）。
 ## 指の中身は static の変数に入れておき、PlayerInput が 1P の操作として読む（自機はこれまでどおり PlayerInput だけを見る）。
 ## 使い方: タイトル画面の _ready で install を1回呼ぶ。
@@ -29,6 +29,8 @@ static var move: Vector2 = Vector2.ZERO
 static var aiming: bool = false
 ## 撃つための指の場所（画面の座標）。指を離したあとも、撃ち終わるまで残す。
 static var aim_screen: Vector2 = Vector2.ZERO
+## 1P がいま置ける地雷の数（地雷ボタンに出す）。まだ分からなければ -1。PlayerInput が毎フレーム入れる。
+static var mines_left: int = -1
 static var _fire_until_msec: int = -1
 static var _mine_pending: bool = false
 static var _current: TouchControls = null

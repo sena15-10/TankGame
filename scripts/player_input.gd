@@ -96,6 +96,8 @@ func _read_touch(tank: Node2D) -> void:
 	var can_fire_now: bool = tank.has_method(&"can_fire") and bool(tank.call(&"can_fire"))
 	fire_held = TouchControls.take_fire(can_fire_now)
 	mine_pressed = TouchControls.take_mine()
+	if tank.has_method(&"get_mines_available"):
+		TouchControls.mines_left = int(tank.call(&"get_mines_available"))
 	if TouchControls.has_aim():
 		aim_direction = TouchControls.aim_world(tank.get_viewport()) - tank.global_position
 	else:
