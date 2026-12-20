@@ -31,6 +31,13 @@ const LOCKED_ALPHA: float = 0.5
 
 ## ボタンの見た目・大きさ・選んでいる印。画面は look.enlarge などで、タッチのときの大きさを渡す。
 var look: TouchMenuLook = TouchMenuLook.new()
+## 画面ごとに変えてよい値（画面の _ready で入れる）: 押せない時間（リザルトは長め）・幕の濃さ（一時停止はうすめ）・
+## 「もどる」の字と下の説明・「もどる」を出すか（もどる先のない画面や、上に別の画面を重ねている間は false。いつ変えてもよい）。
+var lock_seconds: float = LOCK_SECONDS
+var dim_alpha: float = DIM_ALPHA
+var back_text: String = BACK_TEXT
+var back_caption: String = BACK_CAPTION
+var back_shown: bool = true
 var _host: Control = null
 var _back: Callable
 var _fade_target: CanvasItem = null
@@ -65,14 +72,14 @@ func _make_controls() -> void:
 	_back_button = Button.new()
 	_back_button.name = "TouchBackButton"
 	_back_button.theme = TouchMenuLook.get_theme()
-	_back_button.text = BACK_TEXT
+	_back_button.text = back_text
 	_back_button.add_theme_font_size_override("font_size", BACK_FONT_SIZE)
 	_back_button.size = BACK_SIZE
 	_back_button.focus_mode = Control.FOCUS_NONE
 	_back_button.pressed.connect(func() -> void: _back.call())
 	_back_caption = Label.new()
 	_back_caption.name = "TouchBackCaption"
-	_back_caption.text = BACK_CAPTION
+	_back_caption.text = back_caption
 	_back_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_back_caption.add_theme_font_size_override("font_size", CAPTION_FONT_SIZE)
 	_back_caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -94,15 +101,18 @@ func _process(delta: float) -> void:
 		else:
 			_restore()
 		touch_changed.emit(touch)
+	if _back_button != null:
+		_back_button.visible = _touch and back_shown
+		_back_caption.visible = _back_button.visible
 	if _touch and _host.visible and not _host_was_visible:
-		_lock()
+		lock()
 	_host_was_visible = _host.visible
 	if _lock_left > 0.0:
 		_lock_left -= delta
 		if _lock_left <= 0.0:
 			_unlock()
 		else:
-			_set_fade(lerpf(1.0, LOCKED_ALPHA, _lock_left / LOCK_SECONDS))
+			_set_fade(lerpf(1.0, LOCKED_ALPHA, _lock_left / lock_seconds))
 
 
 ## タッチかどうか（画面が、タッチのときだけの並べ方にするのに使う）。
@@ -121,10 +131,8 @@ func _apply() -> void:
 	_host.theme = TouchMenuLook.get_theme()
 	if _dimmer != null:
 		_saved_dim_color = _dimmer.color
-		_dimmer.color.a = maxf(_dimmer.color.a, DIM_ALPHA)
+		_dimmer.color.a = maxf(_dimmer.color.a, dim_alpha)
 	look.apply()
-	_back_button.show()
-	_back_caption.show()
 	_place()
 
 
@@ -140,8 +148,11 @@ func _restore() -> void:
 		_back_caption.hide()
 
 
-func _lock() -> void:
-	_lock_left = LOCK_SECONDS
+## 押せない時間を始める（出したままの画面でも、上に重ねた画面を閉じたときなどに呼ぶ）。タッチでないときは何もしない。
+func lock() -> void:
+	if not _touch:
+		return
+	_lock_left = lock_seconds
 	_set_fade(LOCKED_ALPHA)
 	_blocker.show()
 	_host.move_child(_blocker, -1)

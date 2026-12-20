@@ -36,6 +36,9 @@ static var _mine_pending: bool = false
 static var _current: TouchControls = null
 ## PlayerInput が最後に 1P の操作を読んだ時刻（ミリ秒）。まだなら -1。
 static var _player_read_msec: int = -1
+## 部品の上に出ている画面（一時停止・リザルト）のインスタンスの番号。出ている間は部品を隠し、さわっても動かさない
+## （画面のボタンと、スティックや II が重ならないように）。画面のクラスをここから見ないのは、参照を輪にしないため。
+static var _covers: Dictionary[int, bool] = {}
 
 var _stick_finger: int = NO_FINGER
 var _stick_center: Vector2 = Vector2.ZERO
@@ -49,6 +52,18 @@ static func install(tree: SceneTree) -> void:
 	_current = TouchControls.new()
 	_current.name = "TouchControls"
 	tree.root.add_child.call_deferred(_current)
+
+
+## screen が部品の上に出た（true）・消えた（false）。止めている間は _process が呼ばれないので、隠すのはその場で行う
+## （出しなおすのは、動き出してからの _process）。
+static func set_covered(screen: Object, covered: bool) -> void:
+	if not covered:
+		_covers.erase(screen.get_instance_id())
+		return
+	_covers[screen.get_instance_id()] = true
+	if is_instance_valid(_current) and _current._view != null:
+		_current._view.hide()
+		_current._release_all()
 
 
 ## 1P の操作を読んだことを知らせる。PlayerInput が毎フレーム呼ぶ（自機がいる間だけ部品を出すため）。
@@ -97,7 +112,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_view.visible = active and _has_player()
+	_view.visible = active and _has_player() and _covers.is_empty()
 	if _view.visible:
 		_view.stick_held = _stick_finger != NO_FINGER
 		_view.stick_center = _stick_center
@@ -129,7 +144,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_finger_down(finger: int, at: Vector2) -> void:
-	if not _has_player():
+	if not _has_player() or not _covers.is_empty():
 		return
 	if at.distance_to(_view.pause_center()) <= TouchControlsView.PAUSE_BUTTON_RADIUS + TouchControlsView.BUTTON_MARGIN:
 		_send_escape()
