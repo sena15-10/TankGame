@@ -101,7 +101,10 @@ func _check_menu() -> bool:
 	# 書きこむのは、確かめる間だけ使う設定のファイル。
 	settings.close()
 	await _frames(2)
-	var button_back: bool = menu_button.visible
+	# 閉じた直後は、まだ ≡ を出さない（同じ場所の「もどる」の2回押しで、≡ まで開かないように）。少しして出る。
+	var held: bool = not menu_button.visible
+	await get_tree().create_timer(TitleTouchLayout.MENU_BUTTON_DELAY + 0.15).timeout
+	var button_back: bool = held and menu_button.visible
 	menu_button.pressed.emit()
 	await _frames(1)
 	(drawer.find_child("CloseButton", true, false) as Button).pressed.emit()

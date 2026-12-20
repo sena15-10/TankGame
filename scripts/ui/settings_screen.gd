@@ -5,6 +5,8 @@ extends Control
 ## その操作に割り当たる（Esc でやめる）。ほかの操作と同じキーなら、2つを入れかえる（scripts/key_bindings.gd）。
 ## スライダーを動かすと、すぐに音量が変わる。保存は「もどる」か Esc で閉じるときに 1 回だけ行う
 ## （動かしている間に、何度もファイルへ書かないため）。
+## ただしタッチのときは SettingsTouch が、指で変えるたびにその場で保存する
+## （スマホでは「もどる」を押さずにアプリを閉じることがあるため。scripts/ui/settings_touch.gd）。
 ## タイトル画面と一時停止の画面の両方の上に重ねて出すので、閉じたことはシグナルで知らせるだけにする。
 
 ## 画面を閉じた（設定はもう保存してある）。
@@ -69,6 +71,8 @@ func _ready() -> void:
 	_preview_player.stream = PREVIEW_SOUND
 	_preview_player.bus = GameSettings.BUS_SFX
 	add_child(_preview_player)
+	# タッチで遊ぶとき（スマホなど）の並べ方は、別のスクリプトにまかせる（このスクリプトを長くしないため）。
+	add_child(SettingsTouch.new(self))
 
 
 ## キーを待っている間は、押されたキー・マウスのボタンを、ほかのどこよりも先に受け取る
@@ -120,6 +124,11 @@ func open(settings: GameSettings) -> void:
 	_update_key_buttons()
 	show()
 	_bgm_slider.grab_focus()
+
+
+## いま開いている設定（タッチの並べ方が、いまの値を出したり、その場で保存したりするのに使う）。開く前は null。
+func get_settings() -> GameSettings:
+	return _settings
 
 
 ## 設定を保存して、画面を閉じる。

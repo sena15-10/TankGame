@@ -36,6 +36,8 @@ const MENU_CAPTION_HEIGHT: float = 26.0
 const EDGE_MARGIN: float = 16.0
 ## メダルを右の帯に入れるとき、ここまでは小さくしてよい（これより小さいと星が見えにくいので、元の場所に残す）。
 const MEDAL_MIN_SCALE: float = 0.75
+## 重ねた画面を閉じてから ≡ を出すまでの時間（秒）。同じ場所の「もどる」をすばやく2回押して、≡ まで開かないように。
+const MENU_BUTTON_DELAY: float = 0.32
 ## ≡ の3本線の色・太さ・長さ（ボタンの大きさに対する割合）。
 const LINE_COLOR: Color = Color(0.25, 0.14, 0.07)
 const LINE_WIDTH: float = 7.0
@@ -47,6 +49,8 @@ const OVERLAYS: Array[String] = ["PlayerSelect", "RideSelect", "DifficultySelect
 var _title: Control = null
 ## いまタッチの並べ方にしてあるか。
 var _touch: bool = false
+## 重ねた画面を閉じてから、≡ を出すまでの残りの時間（秒）。
+var _menu_wait: float = 0.0
 ## 元にもどすために覚えておく値。
 var _saved_visible: Dictionary[CanvasItem, bool] = {}
 ## ボタン → [custom_minimum_size, 文字の大きさを上書きしていたか, 文字の大きさ]
@@ -89,7 +93,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_place)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var touch: bool = TouchTexts.prefers_touch()
 	if touch != _touch:
 		_touch = touch
@@ -105,8 +109,9 @@ func _process(_delta: float) -> void:
 	var covered: bool = false
 	for path: String in OVERLAYS:
 		covered = covered or (_title.get_node(path) as CanvasItem).visible
-	_menu_button.visible = not covered
-	_menu_caption.visible = not covered
+	_menu_wait = MENU_BUTTON_DELAY if covered else maxf(_menu_wait - delta, 0.0)
+	_menu_button.visible = _menu_wait <= 0.0
+	_menu_caption.visible = _menu_button.visible
 
 
 func _apply() -> void:

@@ -42,15 +42,24 @@ class RunInfo:
 @onready var _retry_button: Button = %RetryButton
 @onready var _title_button: Button = %TitleButton
 
+## タッチで遊ぶときの並べ方（ResultScreenTouch）。
+var _touch: ResultScreenTouch = null
+
 
 func _ready() -> void:
 	_retry_button.pressed.connect(retry_selected.emit)
 	_title_button.pressed.connect(title_selected.emit)
+	_touch = ResultScreenTouch.new(self)
+	add_child(_touch)
+	# この画面を出している間は、タッチのスティックやボタンを隠す（画面のボタンと重ならないように）。
+	visibility_changed.connect(func() -> void: TouchControls.set_covered(self, is_visible_in_tree()))
+	tree_exiting.connect(func() -> void: TouchControls.set_covered(self, false))
 
 
 ## stats の記録を表示して、画面を出す。run_info が無い（確認用シーンなど）ときは、称号の行を出さない。
 ## stage_label は、たどり着いた面の呼び方（エクストラなら「EX-3」。空なら「STAGE 23」のように出す）。
-func show_result(stats: GameStats, run_info: RunInfo = null, stage_label: String = "") -> void:
+## retry_from は、「やり直す」で始める面の呼び方（タッチのときだけ、ボタンに書く。空なら書かない）。
+func show_result(stats: GameStats, run_info: RunInfo = null, stage_label: String = "", retry_from: String = "") -> void:
 	_heading_label.text = HEADING_ALL_CLEAR if stats.cleared_all else HEADING_GAME_OVER
 	_stage_value.text = stage_label if not stage_label.is_empty() else "STAGE %d" % stats.reached_stage
 	_kills_value.text = "%d 台" % stats.enemies_destroyed
@@ -58,9 +67,12 @@ func show_result(stats: GameStats, run_info: RunInfo = null, stage_label: String
 	_play_time_value.text = GameStats.format_time(stats.play_seconds)
 	_total_time_value.text = GameStats.format_time(stats.total_seconds)
 	_show_run_info(run_info)
+	_touch.set_retry_from(retry_from)
 	show()
 	# マウスを使わなくても Enter ですぐ選べるよう、「やり直す」を選んでおく。
 	_retry_button.grab_focus()
+	# 戦っていた指で、そのままボタンを押さないよう、タッチでは少しの間は押せなくする。
+	_touch.kit.lock()
 
 
 func _show_run_info(run_info: RunInfo) -> void:
@@ -78,3 +90,8 @@ func _show_run_info(run_info: RunInfo) -> void:
 	var note: String = "\n".join(lines)
 	_run_note_label.text = note
 	_run_note_label.visible = not note.is_empty()
+	# タッチでは、メダルのお知らせを、メダルの絵といっしょに出しなおす。
+	var medal_news: Array[String] = []
+	if counted:
+		medal_news = run_info.medal_news
+	_touch.set_medal_news(medal_news)

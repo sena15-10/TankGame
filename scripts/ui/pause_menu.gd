@@ -14,6 +14,12 @@ signal settings_toggled(is_open: bool)
 
 ## 音量の設定のファイル。確認用シーンでは、本物の設定を書きかえないよう別のファイルにする。
 var settings_path: String = GameSettings.DEFAULT_PATH
+## いまタイトルへもどったら「つづきから」で始まる面の呼び方（例: 「STAGE 12」）。空なら、セーブしない遊び方。
+## game.gd が止めるときに入れる（タッチの「タイトルへ」の下に、やめると何がなくなるかを出すのに使う）。
+var continue_label: String = ""
+
+## タッチで遊ぶときの並べ方と、「タイトルへ」の2回押し。
+var _touch: PauseMenuTouch = null
 
 @onready var _resume_button: Button = %ResumeButton
 @onready var _settings_button: Button = %SettingsButton
@@ -24,10 +30,15 @@ var settings_path: String = GameSettings.DEFAULT_PATH
 func _ready() -> void:
 	_resume_button.pressed.connect(resume_selected.emit)
 	_settings_button.pressed.connect(_on_settings_button_pressed)
-	_title_button.pressed.connect(title_selected.emit)
+	_title_button.pressed.connect(_on_title_button_pressed)
 	# 設定画面を閉じたら、選択を「設定」に戻す。
 	_settings_screen.closed.connect(_settings_button.grab_focus)
 	_settings_screen.closed.connect(settings_toggled.emit.bind(false))
+	_touch = PauseMenuTouch.new(self, resume_selected.emit)
+	add_child(_touch)
+	# この画面を出している間は、タッチのスティックやボタンを隠す（画面のボタンと重ならないように）。
+	visibility_changed.connect(func() -> void: TouchControls.set_covered(self, is_visible_in_tree()))
+	tree_exiting.connect(func() -> void: TouchControls.set_covered(self, false))
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -49,11 +60,19 @@ func open() -> void:
 	show()
 	# マウスを使わなくても Enter ですぐ戻れるよう、「つづける」を選んでおく。
 	_resume_button.grab_focus()
+	# 「II」を押した指で、そのまま「つづける」まで押さないよう、タッチでは少しの間は押せなくする。
+	_touch.kit.lock()
 
 
 ## 一時停止の画面を消す。
 func close() -> void:
 	hide()
+
+
+## タッチでは2回押してはじめてタイトルへもどる（PauseMenuTouch）。PC は1回で。
+func _on_title_button_pressed() -> void:
+	if _touch.confirm_title(continue_label):
+		title_selected.emit()
 
 
 func _on_settings_button_pressed() -> void:
