@@ -430,12 +430,14 @@ func _pause() -> void:
 
 ## いまタイトルへもどったら「つづきから」で始まる面の呼び方（例: 「STAGE 12」）。セーブしない遊び方なら空。
 ## セーブは面をクリアしたときだけなので、面のとちゅうでやめると、その面のはじめからになる（タッチの一時停止で、
-## 「タイトルへ」の下に出す）。
+## 「タイトルへ」の下に出す）。まだ1面もクリアしていなければ、タイトルの「つづきから」は押せないので空にする。
 func _continue_label() -> String:
 	if not GameStart.saves_progress():
 		return ""
 	var save: SaveData = SaveData.new(save_path)
 	save.read()
+	if not save.can_continue():
+		return ""
 	return CourseStages.label(GameStart.course, save.continue_stage(_stage_count))
 
 

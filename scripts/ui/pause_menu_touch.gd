@@ -31,7 +31,7 @@ const ARMED_SECONDS: float = 5.0
 ## 「タイトルへ」の下に出す、やめると何がなくなるか。セーブは面をクリアしたときだけなので、面のとちゅうの進みと
 ## 残機は残らず、「つづきから」はその面のはじめから。%s に、つづきから始まる面（例: 「STAGE 12」）が入る。
 const NOTE_CONTINUE: String = "つづきからは %s のはじめから"
-## セーブしない遊び方（エクストラ・スペシャル・面えらび）のとき。
+## セーブしない遊び方（エクストラ・スペシャル・面えらび）と、まだ「つづきから」で始められないとき。
 const NOTE_NO_SAVE: String = "ここまでの進みは残りません"
 const NOTE_FONT_SIZE: int = 22
 const NOTE_HEIGHT: float = 30.0
@@ -51,6 +51,8 @@ var _gap: Control = null
 var _note: Label = null
 ## 「タイトルへ」を1回押してから、たった時間（秒）。押していなければ -1。
 var _armed_seconds: float = -1.0
+## 1回目を押したフレームか（そのフレームの delta は押す前にたった時間なので、数えない）。
+var _armed_this_frame: bool = false
 var _title_text: String = ""
 
 
@@ -112,6 +114,9 @@ func disarm() -> void:
 func _process(delta: float) -> void:
 	if _armed_seconds < 0.0:
 		return
+	if _armed_this_frame:
+		_armed_this_frame = false
+		return
 	_armed_seconds += delta
 	if _armed_seconds >= ARMED_SECONDS:
 		disarm()
@@ -119,6 +124,7 @@ func _process(delta: float) -> void:
 
 func _arm(continue_label: String) -> void:
 	_armed_seconds = 0.0
+	_armed_this_frame = true
 	_title_text = _title_button.text
 	_title_button.text = ARMED_TEXT
 	TouchMenuLook.paint(_title_button, ARMED_COLOR, ARMED_BORDER_WIDTH)

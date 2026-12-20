@@ -6,12 +6,16 @@ extends Node
 ## ・▶ でつづける: 左上の「▶」を押すと、画面が消えて動き出す
 ## ・2回押し: 「タイトルへ」の1回目は、オレンジの「もう一度押すとタイトルへ」と、下にやめると何がなくなるかを出すだけ。
 ## 　0.4 秒より早い2回目は数えず、そのあとの2回目でタイトルへ（title_selected）。セーブする遊び方では面の名前を出す
-## ・5 秒でもどる: 1回目から 5 秒たつと元にもどる（4.7 秒ではまだ）。ほかのボタン（設定）を押しても元にもどる
+## ・つづきの面: 本編が渡す面の名前は、まだ1面もクリアしていない（「つづきから」が押せない）ときは空、クリアしたあとは
+## 　セーブしてある面
+## ・5 秒でもどる: 1回目から 5 秒たつと元にもどる（4.7 秒ではまだ）。ほかのボタン（設定）を押しても、一時停止を閉じても
+## 　元にもどる
 ## ・設定のあと: 設定を開いている間は「▶」を隠し、閉じると少しの間は押せない
 ## ・部品を隠す: 一時停止とリザルトを出している間は、スティック・地雷・II を隠し、閉じたらまた出す
 ## ・リザルト: 並びが PC と同じ（やり直すが左）。高さ 76 以上・文字 30・間 40 以上。「やり直す（STAGE 1 から）」で黄色。
 ## 　「もどる」は出さない。出てから 0.8 秒は押せず、そのあと押すとやり直す
 ## ・メダル: お知らせの1行ずつに、メダルの絵（種類と形）が付き、字は 22。中身はゲームの画面の箱に収まる
+## ・16:9: 帯の狭い窓（1920×1080）でも、▶ が見出しやボタンに重ならず、一時停止とリザルトが箱に収まる
 ## ・PC: マウスやキーを使ったことにすると、2つの画面の並べ方・見た目・字が、タッチにする前とまったく同じにもどる
 ## タッチかどうかは、画面をさわったときと同じく TouchControls.active で切りかえる。自機が操作を読んでいることは、
 ## この確認用シーンが毎フレーム知らせる（部品が隠れるのは、自機がいないからではなく、画面が重なったからだと確かめるため）。
@@ -22,6 +26,8 @@ const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 ## 横長のスマホ（左右の帯が広い）。
 const WIDE_WINDOW: Vector2i = Vector2i(2340, 1080)
+## 16:9 のスマホ（帯が狭く、▶ はゲームの画面の左上に入る）。
+const NARROW_WINDOW: Vector2i = Vector2i(1920, 1080)
 ## 本物の記録と設定を書きかえないよう、確かめる間だけ使うファイル。
 const SAVE_PATH: String = "user://test_touch_pause_result_save.cfg"
 const RECORD_PATH: String = "user://test_touch_pause_result_records.cfg"
@@ -47,6 +53,8 @@ const WAIT_TIMEOUT: float = 4.0
 const TOUCH_PARTS: Array[String] = ["TouchBackButton", "TouchBackCaption", "TouchLockBlocker", "TouchTitleGap",
 		"TouchQuitNote", "TouchMedalNews"]
 const SAMPLE_STAGE_LABEL: String = "STAGE 1"
+## 1面をクリアしたことにするとき、セーブに書く面。
+const SAVED_STAGE: int = 3
 
 var _label: Label = null
 var _main: Node2D = null
@@ -98,16 +106,19 @@ func _ready() -> void:
 	var look: Check = _result_of(await _check_pause_look(), "見た目")
 	var resume: Check = _result_of(await _check_resume(), "▶ でつづける")
 	var confirm: Check = _result_of(await _check_confirm(), "2回押し")
+	var label: Check = _result_of(_check_continue_label(), "つづきの面")
 	var revert: Check = _result_of(await _check_revert(), "5 秒でもどる")
 	var settings: Check = _result_of(await _check_settings(), "設定のあと")
 	var result: Check = _result_of(await _check_result(), "リザルト")
 	var medals: Check = _result_of(await _check_medals(), "メダル")
 	var hidden: Check = _result_of(await _check_controls_back(), "部品を隠す")
+	var narrow: Check = _result_of(await _check_narrow(), "16:9")
 	var pc: Check = _result_of(await _check_pc(before), "PC")
-	_label.text = ("タッチの一時停止とリザルトの確認: 見た目 %s / ▶ でつづける %s / 2回押し %s / 5 秒でもどる %s / "
-			+ "設定のあと %s / リザルト %s / メダル %s / 部品を隠す %s / PC %s") % [CHECK_PLAIN[look],
-			CHECK_PLAIN[resume], CHECK_PLAIN[confirm], CHECK_PLAIN[revert], CHECK_PLAIN[settings], CHECK_PLAIN[result],
-			CHECK_PLAIN[medals], CHECK_PLAIN[hidden], CHECK_PLAIN[pc]]
+	_label.text = ("タッチの一時停止とリザルトの確認: 見た目 %s / ▶ でつづける %s / 2回押し %s / つづきの面 %s / "
+			+ "5 秒でもどる %s / 設定のあと %s / リザルト %s / メダル %s / 部品を隠す %s / 16:9 %s / PC %s") % [
+			CHECK_PLAIN[look], CHECK_PLAIN[resume], CHECK_PLAIN[confirm], CHECK_PLAIN[label], CHECK_PLAIN[revert],
+			CHECK_PLAIN[settings], CHECK_PLAIN[result], CHECK_PLAIN[medals], CHECK_PLAIN[hidden], CHECK_PLAIN[narrow],
+			CHECK_PLAIN[pc]]
 	print(_label.text)
 	for path: String in [SAVE_PATH, RECORD_PATH, SETTINGS_PATH]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -203,6 +214,28 @@ func _check_confirm() -> bool:
 	return armed and quick_ignored and confirmed and save_note
 
 
+## 本編が「タイトルへ」の下に渡す面の名前。セーブする遊び方でも、まだ1面もクリアしていなければ空（タイトルの
+## 「つづきから」は押せないので）。クリアしてあれば、セーブしてある面。
+func _check_continue_label() -> bool:
+	var saved_mode: GameStart.Mode = GameStart.mode
+	var saved_course: RunRecord.Course = GameStart.course
+	GameStart.mode = GameStart.Mode.NEW_GAME
+	GameStart.course = RunRecord.Course.MAIN
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	var fresh: String = _main.call("_continue_label")
+	var save: SaveData = SaveData.new(SAVE_PATH)
+	save.reached_stage = SAVED_STAGE
+	save.write()
+	var cleared: String = _main.call("_continue_label")
+	GameStart.mode = saved_mode
+	GameStart.course = saved_course
+	var expected: String = CourseStages.label(RunRecord.Course.MAIN, SAVED_STAGE)
+	var ok: bool = fresh.is_empty() and cleared == expected
+	if not ok:
+		print("  つづきの面: まだクリアしていない「%s」・クリアしたあと「%s」（「%s」のはず）" % [fresh, cleared, expected])
+	return ok
+
+
 ## 1回目から 5 秒で元にもどる（長く待つので早送りにする）。ほかのボタンでも元にもどる。
 func _check_revert() -> bool:
 	var title_button: Button = _pause_buttons()[2]
@@ -224,7 +257,7 @@ func _check_revert() -> bool:
 	return still and reverted and by_other
 
 
-## 設定を開いている間は「▶」を隠し、閉じたら少しの間は押せない。
+## 設定を開いている間は「▶」を隠し、閉じたら少しの間は押せない。構えたまま「▶」で閉じても、次に止めたときは元にもどっている。
 func _check_settings() -> bool:
 	var settings: SettingsScreen = _pause.get_node("SettingsScreen") as SettingsScreen
 	await _frames(2)
@@ -236,10 +269,21 @@ func _check_settings() -> bool:
 	await _wait(AFTER_PAUSE_LOCK)
 	await _tap(_pause_buttons()[0])
 	var resumed: bool = not _pause.visible and not get_tree().paused
-	if not (hidden_while_open and locked and resumed):
-		print("  設定のあと: 開いている間は ▶ を隠す %s・閉じたら押せない %s・つづける %s" % [hidden_while_open, locked,
-				resumed])
-	return hidden_while_open and locked and resumed
+	await _open_pause()
+	await _wait(AFTER_PAUSE_LOCK)
+	var title_button: Button = _pause_buttons()[2]
+	await _tap(title_button)
+	var armed: bool = _touch_part().is_armed()
+	await _tap(_pause.get_node("TouchBackButton") as Control)
+	await _open_pause()
+	var disarmed: bool = armed and not _touch_part().is_armed() and title_button.text == "タイトルへ" and _titles == 1
+	await _wait(AFTER_PAUSE_LOCK)
+	await _tap(_pause_buttons()[0])
+	resumed = resumed and not _pause.visible and not get_tree().paused
+	if not (hidden_while_open and locked and resumed and disarmed):
+		print("  設定のあと: 開いている間は ▶ を隠す %s・閉じたら押せない %s・つづける %s・閉じると構えを外す %s"
+				% [hidden_while_open, locked, resumed, disarmed])
+	return hidden_while_open and locked and resumed and disarmed
 
 
 ## 本編のリザルト。並び・大きさ・「やり直す」の字と色・もどるなし・押せない時間・部品を隠す。
@@ -294,7 +338,7 @@ func _check_medals() -> bool:
 				and icons.size.x > 0.0 and text != null and text.get_theme_font_size("font_size") >= MIN_NEWS_FONT_SIZE
 	var note_ok: bool = note.visible and note.text == ResultScreen.NEW_RECORD_TEXT
 	var content: Control = _result.get_node("Content") as Control
-	var inside: bool = Rect2(Vector2.ZERO, WideFrame.GAME_SIZE).grow(0.5).encloses(Rect2(content.position, content.size))
+	var inside: bool = _inside_box(content)
 	if not (rows_ok and note_ok and inside):
 		print("  メダル: 絵つきの行 %s・記録更新の行 %s（%s）・箱に収まる %s（%s）" % [rows_ok, note_ok, note.text, inside,
 				Rect2(content.position, content.size)])
@@ -312,6 +356,44 @@ func _check_controls_back() -> bool:
 	if not (retried and closed and shown_again):
 		print("  部品を隠す: やり直す %s・リザルトが消える %s・部品がまた出る %s" % [retried, closed, shown_again])
 	return retried and closed and shown_again
+
+
+## 16:9 の窓では、▶ と「つづける」が、見出しの字やボタンに重ならず、一時停止とリザルトの中身が箱に収まる。
+func _check_narrow() -> bool:
+	get_window().size = NARROW_WINDOW
+	await _frames(3)
+	await _open_pause()
+	var back: Control = _pause.get_node("TouchBackButton") as Control
+	var caption: Control = _pause.get_node("TouchBackCaption") as Control
+	var back_rect: Rect2 = back.get_global_rect().merge(caption.get_global_rect())
+	var heading: Label = _pause.get_node("Content/HeadingLabel") as Label
+	var text_width: float = heading.get_theme_font("font").get_string_size(heading.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+			heading.get_theme_font_size("font_size")).x
+	var heading_rect: Rect2 = Rect2(heading.global_position + Vector2((heading.size.x - text_width) * 0.5, 0.0),
+			Vector2(text_width, heading.size.y))
+	var clear: bool = back.visible and not back_rect.intersects(heading_rect)
+	for button: Button in _pause_buttons():
+		clear = clear and not back_rect.intersects(button.get_global_rect())
+	var in_box: bool = back_rect.position.x >= 0.0 and _inside_box(_pause.get_node("Content") as Control)
+	await _wait(AFTER_PAUSE_LOCK)
+	await _tap(back)
+	var resumed: bool = not _pause.visible
+	_result.show_result(_sample_stats(), _sample_info(), "", SAMPLE_STAGE_LABEL)
+	await _frames(3)
+	var result_in_box: bool = _inside_box(_result.get_node("Content") as Control)
+	_result.hide()
+	get_window().size = WIDE_WINDOW
+	await _frames(3)
+	var ok: bool = clear and in_box and resumed and result_in_box
+	if not ok:
+		print("  16:9: ▶ が重ならない %s・一時停止が箱に収まる %s・つづける %s・リザルトが箱に収まる %s"
+				% [clear, in_box, resumed, result_in_box])
+	return ok
+
+
+## 中身が、ゲームの画面の箱（832×576）に収まっているか。
+static func _inside_box(content: Control) -> bool:
+	return Rect2(Vector2.ZERO, WideFrame.GAME_SIZE).grow(0.5).encloses(Rect2(content.position, content.size))
 
 
 ## マウスを使ったことにすると、2つの画面が、タッチにする前とまったく同じにもどる。足した部品は隠れる。

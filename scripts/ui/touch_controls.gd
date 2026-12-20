@@ -36,8 +36,8 @@ static var _mine_pending: bool = false
 static var _current: TouchControls = null
 ## PlayerInput が最後に 1P の操作を読んだ時刻（ミリ秒）。まだなら -1。
 static var _player_read_msec: int = -1
-## 部品の上に出ている画面（一時停止・リザルト）のインスタンスの番号。出ている間は部品を隠し、さわっても動かさない
-## （画面のボタンと、スティックや II が重ならないように）。画面のクラスをここから見ないのは、参照を輪にしないため。
+## 部品の上に出ている画面（一時停止・リザルト）の番号。出ている間は部品を隠し、さわっても動かさない（ボタンと重ならない
+## ように）。画面のクラスを見ないのは、参照を輪にしないため。
 static var _covers: Dictionary[int, bool] = {}
 
 var _stick_finger: int = NO_FINGER
@@ -57,8 +57,8 @@ static func install(tree: SceneTree) -> void:
 ## screen が部品の上に出た（true）・消えた（false）。止めている間は _process が呼ばれないので、隠すのはその場で行う
 ## （出しなおすのは、動き出してからの _process）。
 static func set_covered(screen: Object, covered: bool) -> void:
+	_covers.erase(screen.get_instance_id())
 	if not covered:
-		_covers.erase(screen.get_instance_id())
 		return
 	_covers[screen.get_instance_id()] = true
 	if is_instance_valid(_current) and _current._view != null:
