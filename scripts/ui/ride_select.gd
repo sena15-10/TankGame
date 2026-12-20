@@ -48,6 +48,10 @@ var _type: String = ""
 var _unlocks: StageMakerUnlocks = null
 ## 色の名前 → そのボタン。
 var _color_buttons: Dictionary[String, Button] = {}
+## open で渡された、前に乗った色（いまも乗れるときだけ）。タッチのとき、その色のマスに「前回」と出す。
+var _previous_type: String = ""
+## タッチで遊ぶときの並べ方（大きな色のマス・性能の欄・相手のカード）。PC の並べ方は、このシーンのまま。
+var _touch: RideSelectTouch = null
 
 @onready var _heading_label: Label = %HeadingLabel
 @onready var _color_grid: GridContainer = %ColorGrid
@@ -68,6 +72,8 @@ func _ready() -> void:
 	_random_button.focus_entered.connect(_show_detail.bind(RANDOM_DETAIL, DETAIL_COLOR))
 	_back_button.pressed.connect(_go_back)
 	_link_grid_focus()
+	_touch = RideSelectTouch.new(self, _on_color_pressed, _on_opponent_pressed, _go_back)
+	add_child(_touch)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -90,6 +96,7 @@ func open(type: String = "", at_opponent: bool = false) -> void:
 	for button_type: String in _color_buttons:
 		_color_buttons[button_type].modulate = LOCKED_MODULATE if locked.has(button_type) else Color.WHITE
 	_type = type if _color_buttons.has(type) and not locked.has(type) else Constants.ENEMY_ORDER[0]
+	_previous_type = type if type == _type else ""
 	show()
 	_show_step(Step.OPPONENT if at_opponent else Step.COLOR)
 
@@ -130,6 +137,7 @@ func _show_step(step: Step) -> void:
 		_link_back_button(_random_button, _stages_button)
 		_stages_button.grab_focus()
 		_show_detail(STAGES_DETAIL, DETAIL_COLOR)
+	_touch.show_step(is_color, _type, _previous_type, _unlocks)
 
 
 func _on_color_focused(type: String) -> void:
