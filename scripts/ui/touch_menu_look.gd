@@ -5,6 +5,7 @@ extends RefCounted
 ## 　明るい字にする（読める明るさの差を保つ）
 ## ・enlarge・spread・hide_in_touch で渡したものを、タッチのときだけ大きく・広く・隠し、PC にもどすと元の値にもどす
 ## ・mark で選んだボタンに、太いふちと ✓ を付ける（色あいだけに頼らず、形と明るさで分かるように）
+## ・primary で渡した、先へ進むボタン（画面に1つだけ）を黄色にする
 
 const TITLE_THEME: Theme = preload("res://scenes/ui/title_theme.tres")
 const PRESSED_COLOR: Color = Color(0.78, 0.6, 0.3)
@@ -17,6 +18,10 @@ const MARK_BORDER_WIDTH: float = 6.0
 const MARK_LINE_WIDTH: float = 6.0
 const MARK_INSET: float = 22.0
 const MARK_NOTE_FONT_SIZE: int = 22
+## 先へ進むボタンの地の色（タイトルの、選んでいるボタンと同じ黄色）。
+const PRIMARY_COLOR: Color = Color(1.0, 0.82, 0.3)
+## paint でぬる見た目（ふだんと、指やマウスが乗ったとき。押した瞬間は、テーマの暗い色のまま）。
+const PAINTED_STATES: Array[StringName] = [&"normal", &"hover"]
 
 ## タッチ用のボタンの見た目（作るのは1回だけ）。
 static var _theme: Theme = null
@@ -34,6 +39,8 @@ var _saved_spread: Dictionary[BoxContainer, Array] = {}
 var _marks: Dictionary[Button, String] = {}
 ## 印を描くつなぎをしたボタン（同じボタンに2回つながないように）。
 var _hooked: Dictionary[Button, bool] = {}
+## タッチのとき黄色にするボタン。
+var _primary: Array[Button] = []
 
 
 func hide_in_touch(items: Array[CanvasItem]) -> void:
@@ -49,6 +56,13 @@ func enlarge(buttons: Array[Button], size: Vector2, font_size: int) -> void:
 
 func spread(container: BoxContainer, separation: int) -> void:
 	_spread[container] = separation
+
+
+## button を、タッチのときだけ黄色にする（どれを押せば先へ進むかが、ひと目で分かるように）。
+func primary(button: Button) -> void:
+	_primary.append(button)
+	if touch:
+		paint(button, PRIMARY_COLOR)
 
 
 func mark(button: Button, note: String) -> void:
@@ -76,6 +90,8 @@ func apply() -> void:
 		_saved_spread[container] = [container.has_theme_constant_override("separation"),
 				container.get_theme_constant("separation")]
 		container.add_theme_constant_override("separation", _spread[container])
+	for button: Button in _primary:
+		paint(button, PRIMARY_COLOR)
 	_redraw_marks()
 
 
@@ -98,6 +114,8 @@ func restore() -> void:
 		else:
 			container.remove_theme_constant_override("separation")
 	_saved_spread.clear()
+	for button: Button in _primary:
+		unpaint(button)
 	_redraw_marks()
 
 
@@ -131,6 +149,23 @@ func _draw_mark(button: Button) -> void:
 	var baseline: float = (h + font.get_ascent(MARK_NOTE_FONT_SIZE) - font.get_descent(MARK_NOTE_FONT_SIZE)) * 0.5
 	button.draw_string(font, Vector2(size.x - MARK_INSET - width, baseline), note, HORIZONTAL_ALIGNMENT_LEFT, -1,
 			MARK_NOTE_FONT_SIZE, MARK_COLOR)
+
+
+## button の地の色を color にする。border が 0 より大きければ、ふちもその太さにする（色だけでなく形でも分かるように）。
+## PC のシーンで、見た目（normal・hover）を上書きしていないボタンに使う（unpaint で上書きを外すため）。
+static func paint(button: Button, color: Color, border: int = 0) -> void:
+	var style: StyleBoxFlat = get_theme().get_stylebox(&"normal", &"Button").duplicate() as StyleBoxFlat
+	style.bg_color = color
+	if border > 0:
+		style.set_border_width_all(border)
+	for state: StringName in PAINTED_STATES:
+		button.add_theme_stylebox_override(state, style)
+
+
+## paint でぬった色を外す。
+static func unpaint(button: Button) -> void:
+	for state: StringName in PAINTED_STATES:
+		button.remove_theme_stylebox_override(state)
 
 
 static func get_theme() -> Theme:

@@ -371,8 +371,10 @@ func _show_result() -> void:
 	# ボタンをクリックしたときに、後ろの自機が弾を撃ったり動いたりしないよう、面を止める。
 	if _world != null:
 		_world.process_mode = Node.PROCESS_MODE_DISABLED
+	# タッチの「やり直す」には、どの面からやり直すかも書く（_start_new_game と同じ決め方）。
 	_result_screen.show_result(_stats, _record_run(),
-			CourseStages.label(GameStart.course, _stats.reached_stage))
+			CourseStages.label(GameStart.course, _stats.reached_stage),
+			CourseStages.label(GameStart.course, _first_stage()))
 
 
 ## このゲームを通しの記録に入れて、リザルト画面に出す称号とお知らせを返す。
@@ -422,7 +424,21 @@ func _pause() -> void:
 		return
 	get_viewport().set_input_as_handled()
 	get_tree().paused = true
+	_pause_menu.continue_label = _continue_label()
 	_pause_menu.open()
+
+
+## いまタイトルへもどったら「つづきから」で始まる面の呼び方（例: 「STAGE 12」）。セーブしない遊び方なら空。
+## セーブは面をクリアしたときだけなので、面のとちゅうでやめると、その面のはじめからになる（タッチの一時停止で、
+## 「タイトルへ」の下に出す）。まだ1面もクリアしていなければ、タイトルの「つづきから」は押せないので空にする。
+func _continue_label() -> String:
+	if not GameStart.saves_progress():
+		return ""
+	var save: SaveData = SaveData.new(save_path)
+	save.read()
+	if not save.can_continue():
+		return ""
+	return CourseStages.label(GameStart.course, save.continue_stage(_stage_count))
 
 
 func _resume() -> void:
