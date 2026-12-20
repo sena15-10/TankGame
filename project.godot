@@ -14,6 +14,7 @@ config/name="Tank"
 run/main_scene="res://scenes/ui/title.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.svg"
+config/quit_on_go_back=false
 
 [display]
 
@@ -74,4 +75,6 @@ place_mine={
 [rendering]
 
 textures/canvas_textures/default_texture_filter=0
+textures/vram_compression/import_etc2_astc=true
+renderer/rendering_method.mobile="gl_compatibility"
 rendering_device/driver.windows="d3d12"

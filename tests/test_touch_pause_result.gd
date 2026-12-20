@@ -50,6 +50,8 @@ const AFTER_REVERT: float = 0.5
 const FAST_TIME_SCALE: float = 4.0
 const WAIT_TIMEOUT: float = 4.0
 ## タッチのときにだけ足す部品（PC にもどしたら隠れていること。くらべるときは外す）。
+## タッチのときだけ足す部品の、名前の始まり。
+const TOUCH_PART_PREFIX: String = "Touch"
 const TOUCH_PARTS: Array[String] = ["TouchBackButton", "TouchBackCaption", "TouchLockBlocker", "TouchTitleGap",
 		"TouchQuitNote", "TouchMedalNews"]
 const SAMPLE_STAGE_LABEL: String = "STAGE 1"
@@ -449,7 +451,8 @@ func _snapshot() -> Array:
 func _is_touch_part(node: Node, host: Node) -> bool:
 	var current: Node = node
 	while current != null and current != host:
-		if String(current.name) in TOUCH_PARTS:
+		# 中の設定の画面がタッチのときに足す部品（名前が Touch で始まる）も、くらべる中身から外す。
+		if String(current.name) in TOUCH_PARTS or String(current.name).begins_with(TOUCH_PART_PREFIX):
 			return true
 		current = current.get_parent()
 	return false

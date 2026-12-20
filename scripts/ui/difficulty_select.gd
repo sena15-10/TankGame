@@ -28,6 +28,8 @@ static var _chosen: bool = false
 ## 難易度 → そのボタン。
 var _level_buttons: Dictionary[Difficulty.Level, Button] = {}
 var _touch_kit: TouchMenuKit = null
+## 難易度を決めた知らせを出しているさいちゅうか（タイトルが、画面がふさがるまで出しなおすときに、印を変えないため）。
+var _deciding: bool = false
 
 @onready var _level_list: VBoxContainer = %LevelList
 @onready var _back_button: Button = %BackButton
@@ -76,6 +78,8 @@ func open(level: Difficulty.Level) -> void:
 	show()
 	var button: Button = _level_buttons.get(level, _level_buttons[Difficulty.DEFAULT_LEVEL])
 	button.grab_focus()
+	if _deciding:
+		return
 	_touch_kit.look.clear_marks()
 	if _chosen:
 		_touch_kit.look.mark(button, PREVIOUS_NOTE)
@@ -84,7 +88,9 @@ func open(level: Difficulty.Level) -> void:
 func _on_level_button_pressed(level: Difficulty.Level) -> void:
 	_chosen = true
 	hide()
+	_deciding = true
 	difficulty_selected.emit(level)
+	_deciding = false
 
 
 func _cancel() -> void:

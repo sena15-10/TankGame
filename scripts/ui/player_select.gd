@@ -128,6 +128,8 @@ func _show_count_step() -> void:
 	_update_count_buttons()
 	_update_pad_label()
 	_count_buttons[_count].grab_focus()
+	# 段が変わったあとも少しの間は押せなくする（同じ場所のボタンを、すばやい2回押しで決めてしまわないように）。
+	_touch_kit.lock()
 
 
 func _show_mode_step() -> void:
@@ -139,6 +141,7 @@ func _show_mode_step() -> void:
 	DifficultySelect._link_focus([_coop_button, _back_button] as Array[Control])
 	_update_pad_label()
 	_coop_button.grab_focus()
+	_touch_kit.lock()
 
 
 func _on_count_pressed(count: int) -> void:
