@@ -228,14 +228,16 @@ func _check_recommended() -> bool:
 	var low: float = float(GameSettings.VOLUME_STEP * 3)
 	slider.value = low
 	await _tap_at(slider, Vector2(look.recommended_x(), slider.size.y * 0.5))
-	var jumped: bool = settings.bgm_volume == GameSettings.DEFAULT_BGM_VOLUME
+	# みぞを押して指を離したら、その場でファイルにも入る（つまみを離したときの保存の道を確かめる）。
+	var jumped: bool = settings.bgm_volume == GameSettings.DEFAULT_BGM_VOLUME \
+			and _read_saved().bgm_volume == GameSettings.DEFAULT_BGM_VOLUME
 	slider.value = low
 	var note_y: float = look.track_bottom() + SettingsTouchSlider.TICK_LENGTH + SettingsTouchSlider.NOTE_FONT_SIZE * 0.5
 	await _tap_at(slider, Vector2(look.recommended_x(), note_y))
 	var stayed: bool = settings.bgm_volume == int(low) and note_y > slider.size.y
 	slider.value = float(GameSettings.DEFAULT_BGM_VOLUME)
 	if not (placed and jumped and stayed):
-		print("  おすすめ: 印の場所 %s（%.1f・%.1f）・みぞを押すと 70%% %s・字を押しても変わらない %s" % [placed,
+		print("  おすすめ: 印の場所 %s（%.1f・%.1f）・みぞを押すと 70%% で保存 %s・字を押しても変わらない %s" % [placed,
 				look.recommended_x(), expected, jumped, stayed])
 	return placed and jumped and stayed
 
