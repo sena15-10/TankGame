@@ -69,6 +69,8 @@ func _ready() -> void:
 	_preview_player.stream = PREVIEW_SOUND
 	_preview_player.bus = GameSettings.BUS_SFX
 	add_child(_preview_player)
+	# タッチで遊ぶとき（スマホなど）の並べ方は、別のスクリプトにまかせる（このスクリプトを長くしないため）。
+	add_child(SettingsTouch.new(self))
 
 
 ## キーを待っている間は、押されたキー・マウスのボタンを、ほかのどこよりも先に受け取る
@@ -120,6 +122,11 @@ func open(settings: GameSettings) -> void:
 	_update_key_buttons()
 	show()
 	_bgm_slider.grab_focus()
+
+
+## いま開いている設定（タッチの並べ方が、いまの値を出したり、その場で保存したりするのに使う）。開く前は null。
+func get_settings() -> GameSettings:
+	return _settings
 
 
 ## 設定を保存して、画面を閉じる。
