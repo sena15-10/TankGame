@@ -48,7 +48,7 @@ var _type: String = ""
 var _unlocks: StageMakerUnlocks = null
 ## 色の名前 → そのボタン。
 var _color_buttons: Dictionary[String, Button] = {}
-## open で渡された、前に乗った色（いまも乗れるときだけ）。タッチのとき、その色のマスに「前回」と出す。
+## open で渡された、前に決めた色（いまも乗れるときだけ）。タッチのとき、その色のマスに「前回」と出す。
 var _previous_type: String = ""
 ## タッチで遊ぶときの並べ方（大きな色のマス・性能の欄・相手のカード）。PC の並べ方は、このシーンのまま。
 var _touch: RideSelectTouch = null
@@ -96,7 +96,8 @@ func open(type: String = "", at_opponent: bool = false) -> void:
 	for button_type: String in _color_buttons:
 		_color_buttons[button_type].modulate = LOCKED_MODULATE if locked.has(button_type) else Color.WHITE
 	_type = type if _color_buttons.has(type) and not locked.has(type) else Constants.ENEMY_ORDER[0]
-	_previous_type = type if type == _type else ""
+	# 難易度の画面からもどって相手の段で開くときは、いま選んだばかりの色なので「前回」は変えない。
+	_previous_type = _previous_type if at_opponent else (type if type == _type else "")
 	show()
 	_show_step(Step.OPPONENT if at_opponent else Step.COLOR)
 

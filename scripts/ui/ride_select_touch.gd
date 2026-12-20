@@ -89,6 +89,7 @@ func _on_touch_changed(touch: bool) -> void:
 	if not touch:
 		if _view != null:
 			_view.hide()
+		_refocus_pc()
 		return
 	if _view == null:
 		var titles: Array[String] = [(_host.get_node(^"%StagesButton") as Button).text,
@@ -103,6 +104,21 @@ func _on_touch_changed(touch: bool) -> void:
 		_host.move_child(_view, dimmer.get_index() + 1 if dimmer != null else 0)
 	_view.show()
 	_refresh()
+
+
+## タッチの間は PC の中身を隠すので、Godot がキーの選択（フォーカス）を外してしまう。画面を出したまま
+## キーやマウスにもどったとき、何も選ばれていないと矢印キーと Enter が効かないので、PC のボタンを選び直す。
+## 色の段は、タッチで選んでいた色のボタン（選ばれると、PC の説明もその色に変わる）。相手の段は「50面にいどむ」。
+func _refocus_pc() -> void:
+	if not _host.is_visible_in_tree():
+		return
+	var button: Button = null
+	if _is_color:
+		button = _host.get_node_or_null(NodePath("%%ColorGrid/%s" % (RideSelect.COLOR_BUTTON_NAME % _selected))) as Button
+	else:
+		button = _host.get_node(^"%StagesButton") as Button
+	if button != null:
+		button.grab_focus()
 
 
 func _refresh() -> void:

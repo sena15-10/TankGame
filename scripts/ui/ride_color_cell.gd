@@ -2,7 +2,7 @@ class_name RideColorCell
 extends Button
 ## スペシャルの「乗る戦車をえらぶ」画面で、タッチのときに並べる色のマス（RideSelectTouch が作る。仕様書 4-1）。
 ## ・乗れる色: クリーム色のマスに、その色の戦車の絵（ステージの開始表示と同じ StageIntro.TankIcon）と、色の名前
-## ・まだ乗れない色: 暗い灰色のマスに、明るい色の錠前と、乗れるようになる面（例: 9 面）と、色の名前
+## ・まだ乗れない色: 暗い灰色のマスに、明るい色の錠前（RideLockIcon）と、乗れるようになる面（例: 9 面）と、色の名前
 ## ・選んでいる色: 太いふちと、左上のかどの ✓（TouchMenuLook の印と同じ色・太さ。暗い灰色のマスでは明るい色にする）
 ## ・前に乗った色: 右上のかどに「前回」の札（選んでいる印とは別にして、ほかの色を選んでも、どれが前回かが分かるように）
 ## マスが小さいので、印は字や絵にかからない、かどに描く。印は戦車の絵より手前に出したいので、絵のあとに足した
@@ -22,18 +22,12 @@ const LOCKED_COLOR: Color = Color(0.24, 0.24, 0.26)
 const LOCKED_PRESSED_COLOR: Color = Color(0.17, 0.17, 0.19)
 const LOCKED_BORDER_COLOR: Color = Color(0.52, 0.52, 0.56)
 const LOCKED_TEXT_COLOR: Color = Color(0.9, 0.9, 0.88)
-## 錠前: 本体の大きさ・つる（上が丸い U の字）の幅と高さと太さ・本体と字のすきま（px）。高さはつると本体で 33。
-const LOCK_BODY_SIZE: Vector2 = Vector2(26.0, 20.0)
-const LOCK_SHACKLE_SIZE: Vector2 = Vector2(18.0, 13.0)
-const LOCK_SHACKLE_WIDTH: float = 4.0
-const LOCK_TEXT_GAP: float = 8.0
-const KEYHOLE_RADIUS: float = 3.5
-const KEYHOLE_SLOT: Vector2 = Vector2(3.0, 7.0)
-const ARC_POINTS: int = 12
 ## ✓ の丸（左上のかど）の中心と半径・線の太さ。
 const CHECK_CENTER: Vector2 = Vector2(10.0, 10.0)
 const CHECK_RADIUS: float = 15.0
 const CHECK_LINE_WIDTH: float = 4.0
+## ✓ の折れ線の3点（左はし・下の折れ目・右上はし）。丸の中心からの位置を、丸の半径を 1 とした割合で書く。
+const CHECK_POINTS: Array[Vector2] = [Vector2(-0.5, 0.0), Vector2(-0.12, 0.38), Vector2(0.5, -0.35)]
 ## 「前回」の札: 字のまわりのすきま・マスの上はしからの位置（すきま 20 の中へ少しはみ出す）・右はしからの位置・
 ## まわりの明るいふち（暗い幕の上にはみ出した所も見えるように）。
 const NOTE_PADDING: Vector2 = Vector2(7.0, 0.0)
@@ -130,23 +124,13 @@ func _draw_marks() -> void:
 
 ## 上の段に、錠前と、乗れるようになる面を並べて、まん中にそろえる。
 func _draw_lock_row(font: Font) -> void:
-	var lock_height: float = LOCK_SHACKLE_SIZE.y + LOCK_BODY_SIZE.y
-	var left: float = (size.x - LOCK_BODY_SIZE.x - LOCK_TEXT_GAP - text_width(unlock_text)) * 0.5
-	var top: float = (TOP_ROW_HEIGHT - lock_height) * 0.5
-	var body: Rect2 = Rect2(Vector2(left, top + LOCK_SHACKLE_SIZE.y), LOCK_BODY_SIZE)
-	var radius: float = (LOCK_SHACKLE_SIZE.x - LOCK_SHACKLE_WIDTH) * 0.5
-	var center: Vector2 = Vector2(body.get_center().x, top + LOCK_SHACKLE_WIDTH * 0.5 + radius)
-	draw_arc(center, radius, PI, TAU, ARC_POINTS, LOCKED_TEXT_COLOR, LOCK_SHACKLE_WIDTH)
-	for side: float in [-radius, radius] as Array[float]:
-		draw_line(center + Vector2(side, 0.0), Vector2(center.x + side, body.position.y + 1.0), LOCKED_TEXT_COLOR,
-				LOCK_SHACKLE_WIDTH)
-	draw_rect(body, LOCKED_TEXT_COLOR)
+	var lock_size: Vector2 = RideLockIcon.size()
+	var left: float = (size.x - lock_size.x - RideLockIcon.TEXT_GAP - text_width(unlock_text)) * 0.5
+	var top: float = (TOP_ROW_HEIGHT - lock_size.y) * 0.5
 	# かぎ穴は、マスの色でぬいて描く（明るい四角だけだと、錠前に見えにくいため）。
-	var hole: Vector2 = body.get_center() - Vector2(0.0, KEYHOLE_RADIUS * 0.5)
-	draw_circle(hole, KEYHOLE_RADIUS, LOCKED_COLOR)
-	draw_rect(Rect2(hole - Vector2(KEYHOLE_SLOT.x * 0.5, 0.0), KEYHOLE_SLOT), LOCKED_COLOR)
-	_draw_text(self, font, unlock_text, Vector2(body.end.x + LOCK_TEXT_GAP, _baseline(font, 0.0, TOP_ROW_HEIGHT)),
-			LOCKED_TEXT_COLOR)
+	RideLockIcon.draw(self, Vector2(left, top), LOCKED_TEXT_COLOR, LOCKED_COLOR)
+	_draw_text(self, font, unlock_text, Vector2(left + lock_size.x + RideLockIcon.TEXT_GAP,
+			_baseline(font, 0.0, TOP_ROW_HEIGHT)), LOCKED_TEXT_COLOR)
 
 
 ## 太いふちと、左上のかどの丸に ✓。
@@ -160,8 +144,9 @@ func _draw_check() -> void:
 	border.border_color = mark_color
 	_marks.draw_style_box(border, Rect2(Vector2.ZERO, size))
 	_marks.draw_circle(CHECK_CENTER, CHECK_RADIUS, mark_color)
-	var check: PackedVector2Array = [CHECK_CENTER + Vector2(-0.5, 0.0) * CHECK_RADIUS,
-			CHECK_CENTER + Vector2(-0.12, 0.38) * CHECK_RADIUS, CHECK_CENTER + Vector2(0.5, -0.35) * CHECK_RADIUS]
+	var check: PackedVector2Array = PackedVector2Array()
+	for point: Vector2 in CHECK_POINTS:
+		check.append(CHECK_CENTER + point * CHECK_RADIUS)
 	_marks.draw_polyline(check, check_color, CHECK_LINE_WIDTH)
 
 

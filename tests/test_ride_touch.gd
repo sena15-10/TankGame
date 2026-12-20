@@ -12,7 +12,10 @@ extends Node
 ## ・カード: 相手のカードの説明が、PC の説明と同じ文で、文の切れ目で改行してカードの中に収まる（それ以上は
 ## 　折り返さない）。どちらも黄色ではない。タップで決まる
 ## ・前回: 前に乗った色が、開いたときに選ばれていて「前回」の札が付く。1回タップしても決まらない
+## ・前回のまま: 別の色を決めて、難易度の画面から「もどる」で相手の段→色の段へもどっても、「前回」の札は前に
+## 　決めた色のまま（いま決めたばかりの色に付けかえない）
 ## ・16:9: 帯が狭い窓でも、マス・欄・カード・見出しがゲームの画面に入り、左上の「もどる」に重ならない
+## ・キーにもどす: 画面を出したまま、タッチからキーにもどすと、タッチで選んでいた色の PC のボタンが選ばれている
 ## ・PC にもどす: マウスを使ったことにすると、PC の並べ方がタッチにする前とまったく同じにもどる
 ## タッチかどうかは、画面をさわったときと同じく TouchControls.active で切りかえる。
 
@@ -20,7 +23,7 @@ enum Check { WAITING, OK, NG }
 
 const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 const CHECK_NAMES: Array[String] = ["並び", "1回目", "すぐの2回目", "ゆっくり2回目", "もどる", "これにする", "乗れない色",
-		"カード", "前回", "16:9", "PC にもどす"]
+		"カード", "前回", "前回のまま", "16:9", "キーにもどす", "PC にもどす"]
 const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
 const WIDE_WINDOW: Vector2i = Vector2i(2340, 1080)
 const NARROW_WINDOW: Vector2i = Vector2i(1920, 1080)
@@ -31,6 +34,9 @@ const RECORD_PATH: String = "user://test_ride_touch_records.cfg"
 const REACHED_STAGE: int = 12
 const PICK_TYPE: String = "brown"
 const LOCKED_TYPE: String = "darkred"
+## 「前回のまま」と「キーにもどす」で選ぶ、乗れる色（PICK_TYPE とは別の色）。
+const OTHER_TYPE: String = "blue"
+const FOCUS_TYPE: String = "yellow"
 const LABEL_POSITION: Vector2 = Vector2(8.0, 8.0)
 const AFTER_LOCK_SECONDS: float = TouchMenuKit.LOCK_SECONDS + 0.15
 const SLOW_SECOND_TAP: float = RideSelectTouch.SECOND_TAP_MIN_SECONDS + 0.05
@@ -87,8 +93,10 @@ func _ready() -> void:
 	checks.append(_result(await _check_locked(), 6))
 	checks.append(_result(await _check_cards(), 7))
 	checks.append(_result(await _check_previous(), 8))
-	checks.append(_result(await _check_narrow(), 9))
-	checks.append(_result(await _check_pc(before), 10))
+	checks.append(_result(await _check_previous_kept(), 9))
+	checks.append(_result(await _check_narrow(), 10))
+	checks.append(_result(await _check_key_focus(), 11))
+	checks.append(_result(await _check_pc(before), 12))
 	var parts: PackedStringArray = PackedStringArray()
 	for index: int in CHECK_NAMES.size():
 		parts.append("%s %s" % [CHECK_NAMES[index], CHECK_PLAIN[checks[index]]])
@@ -234,6 +242,48 @@ func _check_previous() -> bool:
 	if not (marked and stays):
 		print("  前回: 印 %s（%s）・1回では決まらない %s" % [marked, notes, stays])
 	return marked and stays
+
+
+## いまは色の段（前回 = PICK_TYPE）。別の色を決めて相手も決め、難易度の画面の「もどる」で相手の段から開き直し、
+## 色の段へもどる。終わったら色の段を出したままにする（次の確認がそこから始まるため）。
+func _check_previous_kept() -> bool:
+	await _tap(_cell(OTHER_TYPE))
+	await _tap(_view().panel.decide_button())
+	await _wait(AFTER_LOCK_SECONDS)
+	await _tap(_view().cards[0])
+	await _frames(2)
+	var difficulty: Control = _title.get_node("DifficultySelect") as Control
+	var went_on: bool = difficulty.visible and GameStart.ride_type == OTHER_TYPE
+	difficulty.hide()
+	_title._on_difficulty_select_cancelled()
+	await _wait(AFTER_LOCK_SECONDS)
+	await _tap(_back_button())
+	await _wait(AFTER_LOCK_SECONDS)
+	var notes: Dictionary[String, String] = _notes()
+	var kept: bool = _at_colors() and notes.size() == 1 and notes.get(PICK_TYPE, "") == "前回" \
+			and _cell(OTHER_TYPE).selected
+	if not (went_on and kept):
+		print("  前回のまま: 難易度の画面へ進む %s・札 %s・%s を選んだまま %s" % [went_on, notes, OTHER_TYPE,
+				_cell(OTHER_TYPE).selected])
+	return went_on and kept
+
+
+## タッチで画面を出して色を選び、出したままキーにもどす。その色の PC のボタンが、見えていて選ばれていること。
+func _check_key_focus() -> bool:
+	_title._on_special_button_pressed()
+	await _wait(AFTER_LOCK_SECONDS)
+	await _tap(_cell(FOCUS_TYPE))
+	TouchControls.active = false
+	await _frames(3)
+	var focused: Control = get_viewport().gui_get_focus_owner()
+	var expected: Node = _ride.get_node("%ColorGrid/" + RideSelect.COLOR_BUTTON_NAME % FOCUS_TYPE)
+	var ok: bool = focused == expected and focused.is_visible_in_tree()
+	if not ok:
+		print("  キーにもどす: 選ばれているのは %s（%s のはず）" % [focused, expected])
+	_ride._go_back()
+	TouchControls.active = true
+	await _frames(3)
+	return ok and not _ride.visible
 
 
 func _check_narrow() -> bool:
