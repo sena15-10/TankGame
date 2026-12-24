@@ -2,7 +2,7 @@ extends Node
 ## スマホなど、タッチで遊ぶときの言葉の切りかえ（TouchTexts）の確認用。始まるとすぐ、次のことを自動で調べて OK / NG を出す:
 ## ・言葉: タッチにすると、タイトル・難易度・人数・乗る色・設定の説明がタッチの文になり、マウスにもどすと PC の文にもどる
 ## ・あとから出た画面: タッチにしたあとに出した一時停止の画面も、タッチの文になる
-## ・PC だけ: タッチのときは「ステージメイク」が押せず、設定のキーの割り当てが隠れる。PC にもどすと元どおり
+## ・PC だけ: タッチのときは、設定のキーの割り当てが隠れる（「ステージメイク」は、タッチでも押せる）。PC にもどすと元どおり
 ## ・人数: タッチでパッドがないときは、人数の画面を出さずに1人で進む。PC なら画面が出て 2人〜4人 も押せる
 ## ・練習: 遊び方の説明と最後の文が、タッチの文になる（キーの名前が出ない段は PC と同じ文）
 ## ・縦向き: タッチで縦長の窓にすると「横向きにしてください」が出て止まる。横にもどすと消えて動く。PC では出さない
@@ -95,8 +95,8 @@ func _check_pc_only() -> bool:
 	var keys: Control = _title.get_node("SettingsScreen/Content/Keys") as Control
 	var pc_text: String = button.text
 	await _set_touch(true)
-	var touch_ok: bool = button.disabled and button.text == TouchTexts.PC_ONLY["res://scenes/ui/title.tscn"]["StageMakeButton"] \
-			and button.focus_mode == Control.FOCUS_NONE and not keys.visible
+	# ステージメイクは、タッチ用の操作ができたので、タッチでも押せて、名前も変わらない。
+	var touch_ok: bool = not button.disabled and button.text == pc_text and not keys.visible
 	await _set_touch(false)
 	var pc_ok: bool = not button.disabled and button.text == pc_text and button.focus_mode != Control.FOCUS_NONE \
 			and keys.visible

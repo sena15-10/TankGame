@@ -22,6 +22,9 @@ const COOP_STATUS_TEXT: String = "みんなで遊ぶ（協力 %d人）   敵 %d 
 ## 2P からはゲームパッドで動かすので、足りないときは上の表示に付け足す。%d に足りない台数が入る。
 ## 止めはしない（あとからつないでも動かせるため。人数をえらぶ画面と同じ考え）。
 const PAD_SHORT_TEXT: String = "   パッドが %d 台足りません"
+## タッチのときは、Esc のかわりに左上の「II」ボタンで編集にもどる（TouchControls）。
+const PC_BACK_KEY: String = "Esc:"
+const TOUCH_BACK_KEY: String = "左上の II:"
 const CLEAR_TEXT: String = "CLEAR"
 const MISS_TEXT: String = "MISS"
 
@@ -150,11 +153,16 @@ func remaining_enemy_types() -> Array[String]:
 
 func _update_status() -> void:
 	if player_count <= GameStart.MIN_PLAYERS:
-		_status_label.text = STATUS_TEXT % world.enemies_left
+		_status_label.text = _for_touch(STATUS_TEXT % world.enemies_left)
 		return
 	var text: String = COOP_STATUS_TEXT % [player_count, world.enemies_left]
 	# 1P はキーボード＋マウスなので、いるパッドは「人数 − 1」台。
 	var short: int = player_count - GameStart.MIN_PLAYERS - Input.get_connected_joypads().size()
 	if short > 0:
 		text += PAD_SHORT_TEXT % short
-	_status_label.text = text
+	_status_label.text = _for_touch(text)
+
+
+## タッチのときは、上の表示の「Esc:」を「左上の II:」にする。
+static func _for_touch(text: String) -> String:
+	return text.replace(PC_BACK_KEY, TOUCH_BACK_KEY) if TouchTexts.prefers_touch() else text

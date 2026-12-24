@@ -25,6 +25,7 @@ extends Control
 ## （欄をステージに重ねると、下になったマスが見えず、置けなくなるため）。
 ## 上の段: メニュー・保存・ステージの名前・戻す・やり直す・テストプレイ（いちばん押すので、緑で大きくする）。
 ## 部品のボタン作りは stage_maker_parts.gd、マウスの操作は stage_maker_mouse.gd、ファイルの操作は stage_maker_files.gd に分けてある。
+## タッチ（スマホなど）では、わく・十字キー・「置く」「消す」のボタンで操作する（scripts/ui/stage_maker_touch.gd。仕様書 4-1）。
 ## 左の欄: 部品を「地形」「スタート位置」「敵」に分けて並べる（scripts/ui/stage_maker_side_panel.gd）。
 ## 下の段: いま選んでいるものに合わせた操作の説明と、マウスの乗っているマスの番号。
 
@@ -72,6 +73,8 @@ var eraser_selected: bool = false
 var _parts: StageMakerParts = null
 var _files: StageMakerFiles = null
 var _mouse: StageMakerMouse = null
+## タッチ（スマホなど）のときの操作と並べ方（scripts/ui/stage_maker_touch.gd。PC の間は何もしない）。
+var _touch: StageMakerTouch = null
 ## 全部の操作とキーの表（F1）。シーンを変えずにすむよう、ここで作る。
 var _help: StageMakerHelp = null
 ## Tab で開く、敵の色の大きな一覧。シーンを変えずにすむよう、ここで作る。
@@ -111,6 +114,7 @@ var _unlock_all: bool = false
 
 func _ready() -> void:
 	_mouse = StageMakerMouse.new(self, _view, _overlay, _cell_label, _hint)
+	_touch = StageMakerTouch.new(self, _mouse)
 	_files = StageMakerFiles.new(self, _file_menu, _enemy_menu, _hint)
 	_parts = StageMakerParts.new(_side)
 	_parts.part_pressed.connect(select_part)
@@ -166,6 +170,7 @@ func _ready() -> void:
 	_title.add_theme_font_size_override(&"font_size", TITLE_FONT_SIZE)
 	_refresh()
 	_update_title()
+	add_child(_touch)
 
 
 ## マウスがステージの外（下の欄など）に出たら、マスの下見と「禁止」の印を消す。
@@ -173,7 +178,8 @@ func _ready() -> void:
 ## （そのままだと、最後に乗っていたマスに印が残ったままになるため）。
 func _input(event: InputEvent) -> void:
 	var motion_event: InputEventMouseMotion = event as InputEventMouseMotion
-	if motion_event != null:
+	# タッチの間は、わくを残す（指を離した所に、わくが残っていてほしいため）。
+	if motion_event != null and not _touch.swallows_mouse(event):
 		_mouse.leave_if_outside(motion_event.position)
 
 
@@ -191,6 +197,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				and (help_key.physical_keycode == KEY_F1 or help_key.physical_keycode == KEY_ESCAPE):
 			get_viewport().set_input_as_handled()
 			_help.close()
+		return
+	# 指の操作は、わくを動かすだけにする（さわっただけで置かないように。置くのは「置く」ボタン）。
+	if _touch.on_stage_event(event):
 		return
 	var button_event: InputEventMouseButton = event as InputEventMouseButton
 	if button_event != null:
@@ -550,7 +559,7 @@ func _update_buttons() -> void:
 	_side.show_enemy_name(_enemy_menu.last_type)
 	var selected_name: String = ("%sの敵" % Constants.ENEMY_LABELS[selected_enemy]) if enemy_selected \
 			else PART_LABELS[int(selected_part)]
-	_hint.set_guide(ERASER_GUIDE if eraser_selected else GUIDE_TEXT % selected_name)
+	_hint.set_guide(_touch.guide(ERASER_GUIDE if eraser_selected else GUIDE_TEXT % selected_name))
 	# マウスの位置に、いま置く物の色を下見で出す（敵はその色の四角、スタート位置は丸）。
 	if enemy_selected:
 		_overlay.preview_color = StageMakerOverlay.enemy_color(selected_enemy)

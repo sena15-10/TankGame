@@ -30,10 +30,8 @@ const HIDDEN: Dictionary[String, Array] = {
 	"res://scenes/ui/settings_screen.tscn": ["KeysHeading", "Keys", "ResetKeysButton"],
 }
 ## タッチのときに押せなくするボタン（場面のファイル → ノードの名前 → タッチのときの文）。
-## ステージメイクは、右クリック・マウスを乗せて出る説明・キーを使うので、指では遊べない。
-const PC_ONLY: Dictionary[String, Dictionary] = {
-	"res://scenes/ui/title.tscn": {"StageMakeButton": "ステージメイク（PC 版のみ）"},
-}
+## いまは1つもない（ステージメイクは、タッチ用の操作 StageMakerTouch ができたので、指でも使える）。
+const PC_ONLY: Dictionary[String, Dictionary] = {}
 ## 縦向きの注意の文・文字の大きさ・うしろの色。
 const PORTRAIT_TEXT: String = "横向きにしてください\n（縦向きでは、ステージがとても小さくなるため）"
 const PORTRAIT_FONT_SIZE: int = 28

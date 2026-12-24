@@ -11,7 +11,7 @@ const MOVED: Dictionary[String, String] = {
 	"%HowToPlayButton": "あそびかた",
 	"%SettingsButton": "設定",
 	"%StageSelectButton": "面をえらぶ（テスト用）",
-	"%StageMakeButton": "ステージメイク（PC 版のみ）",
+	"%StageMakeButton": "ステージメイク",
 	"HintLabel": "",
 }
 ## 大きくして残すボタン。
@@ -88,7 +88,7 @@ func _ready() -> void:
 	for path: String in MOVED:
 		var target: Button = _title.get_node(path) as Button
 		if target != null and not MOVED[path].is_empty():
-			var row: Button = _menu.add_row(MOVED[path], target, path != "%StageMakeButton")
+			var row: Button = _menu.add_row(MOVED[path], target)
 			# 面をえらぶ（テスト用）は、PC 版と同じく、エディターで動かしたときだけ出す。
 			row.visible = path != "%StageSelectButton" or target.visible
 	for node: Control in [_menu_button, _menu_caption, _menu] as Array[Control]:
