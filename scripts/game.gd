@@ -58,6 +58,9 @@ var _invincible: bool = false
 ## このゲームを通しの記録（称号）に入れるか。「はじめから」で最初の面から始めたときだけ入れ、
 ## 確認用の面の切り替え（PageUp / PageDown）で面を飛ばしたら、入れない。
 var _counts_as_run: bool = false
+## このゲームのとちゅう（スマホでアプリを離れたとき）に、もう記録した分のお知らせ。リザルトでまとめて出すために覚えておく。
+var _saved_new_record: bool = false
+var _saved_medal_news: Array[String] = []
 ## 「ランダムな敵」（スペシャルモード）のくじのもと。ゲームを始めるたびに引き直す（RandomEnemies）。
 var _random_seed: int = 0
 ## タッチで遊ぶときの表示（戦っている間は上の列を隠し、始まり・ミス・敵を倒したときだけ出す。仕様書 4-1）。
@@ -112,9 +115,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## 遊んでいる途中で窓を閉じたときも、そこまでの通しの記録を残す。
+## スマホでアプリを離れたとき（電話に出た、ホームにもどったなど）は、もどったときにすぐ戦いが始まらないよう、一時停止にする。
+## そのままアプリが消されると窓を閉じる知らせは来ないので、記録も先に残しておく。
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_record_run()
+	elif what == NOTIFICATION_APPLICATION_PAUSED and is_node_ready():
+		_save_run_so_far()
+		# もう止まっているとき（一時停止・縦向きの注意）は、開いている画面をそのままにする。
+		if not get_tree().paused:
+			_pause()
 
 
 func _process(delta: float) -> void:
@@ -132,6 +142,8 @@ func _start_new_game() -> void:
 	_random_seed = RandomEnemies.make_run_seed()
 	var first_stage: int = _first_stage()
 	_counts_as_run = GameStart.mode == GameStart.Mode.NEW_GAME and first_stage == GameStart.FIRST_STAGE
+	_saved_new_record = false
+	_saved_medal_news.clear()
 	_start_stage(first_stage)
 
 
@@ -392,11 +404,22 @@ func _record_run() -> ResultScreen.RunInfo:
 	info.counted = true
 	var cleared_stages: int = RunRecord.cleared_count(reached_stage, _stats.cleared_all)
 	info.title_name = RunTitles.name_for(cleared_stages, _stats.cleared_all)
-	info.new_record = record.record_run(_difficulty, reached_stage, _stats.cleared_all)
-	info.medal_news = _award_medals(cleared_stages)
+	info.new_record = record.record_run(_difficulty, reached_stage, _stats.cleared_all) or _saved_new_record
+	info.medal_news = _saved_medal_news + _award_medals(cleared_stages)
 	# 「やり直す」で同じゲームをもう一度記録しないよう、一度記録したら外す（やり直すと、また入れる）。
 	_counts_as_run = false
 	return info
+
+
+## 通しを続けたまま、そこまでの記録を残す。もどってきて先へ進めば、リザルトなどでもう一度記録する
+## （例: 12 面で電話に出て、そのあと 15 面で終わる → 15 面の記録になり、「記録更新！」も出る）。
+func _save_run_so_far() -> void:
+	if not _counts_as_run:
+		return
+	var info: ResultScreen.RunInfo = _record_run()
+	_saved_new_record = info.new_record
+	_saved_medal_news = info.medal_news
+	_counts_as_run = true
 
 
 ## この通し（cleared_stages 面クリア）で条件に合ったメダルを記録して、新しくもらったか星が増えたメダルのお知らせを返す
