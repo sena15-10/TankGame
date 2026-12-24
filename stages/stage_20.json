@@ -20,7 +20,41 @@
   ]
  ],
  "enemies": {
+  "easy": [
+   {
+    "type": "black",
+    "x": 22,
+    "y": 10
+   },
+   {
+    "type": "white",
+    "x": 22,
+    "y": 8
+   }
+  ],
   "normal": [
+   {
+    "type": "white",
+    "x": 22,
+    "y": 10
+   },
+   {
+    "type": "white",
+    "x": 22,
+    "y": 5
+   },
+   {
+    "type": "black",
+    "x": 23,
+    "y": 9
+   },
+   {
+    "type": "black",
+    "x": 23,
+    "y": 6
+   }
+  ],
+  "hard": [
    {
     "type": "white",
     "x": 22,

@@ -20,6 +20,18 @@
   ]
  ],
  "enemies": {
+  "easy": [
+   {
+    "type": "orange",
+    "x": 24,
+    "y": 9
+   },
+   {
+    "type": "orange",
+    "x": 21,
+    "y": 9
+   }
+  ],
   "normal": [
    {
     "type": "orange",
@@ -33,8 +45,20 @@
    },
    {
     "type": "orange",
-    "x": 21,
+    "x": 24,
     "y": 9
+   }
+  ],
+  "hard": [
+   {
+    "type": "orange",
+    "x": 24,
+    "y": 1
+   },
+   {
+    "type": "orange",
+    "x": 24,
+    "y": 15
    },
    {
     "type": "orange",

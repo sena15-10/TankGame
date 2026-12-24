@@ -22,14 +22,14 @@
  "enemies": {
   "easy": [
    {
+    "type": "yellow",
+    "x": 10,
+    "y": 7
+   },
+   {
     "type": "lime",
     "x": 2,
     "y": 8
-   },
-   {
-    "type": "yellow",
-    "x": 10,
-    "y": 10
    },
    {
     "type": "cyan",
@@ -38,7 +38,7 @@
    },
    {
     "type": "white",
-    "x": 17,
+    "x": 13,
     "y": 14
    },
    {
