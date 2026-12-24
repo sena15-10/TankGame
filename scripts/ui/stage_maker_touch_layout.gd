@@ -60,9 +60,8 @@ var _menu: PopupMenu = null
 var _saved_menu_texts: PackedStringArray = PackedStringArray()
 var _palette_title: Label = null
 var _title: StageMakerTitle = null
-## PC の、ボタンにマウスを乗せたときの説明と、確かめの窓の文（PC にもどすときに使う）。
+## PC の、ボタンにマウスを乗せたときの説明（PC にもどすときに使う）。
 var _saved_tooltips: Dictionary[Control, String] = {}
-var _saved_dialog_texts: Dictionary[AcceptDialog, String] = {}
 var _saved_top: float = 0.0
 var _saved_view: Transform2D = Transform2D.IDENTITY
 
@@ -104,10 +103,7 @@ func apply() -> void:
 	for window: Window in _windows():
 		_saved_themes[window] = window.theme
 		window.theme = _get_window_theme()
-		var dialog: AcceptDialog = window as AcceptDialog
-		if dialog != null and TouchTexts.TEXTS.has(dialog.dialog_text):
-			_saved_dialog_texts[dialog] = dialog.dialog_text
-			dialog.dialog_text = TouchTexts.TEXTS[dialog.dialog_text]
+	_set_clear_text(TouchTexts.TEXTS[StageMakerParts.CLEAR_DIALOG_TEXT])
 	for path: String in TOP_WIDTHS:
 		# 説明には「（Ctrl+S）」などのキーの名前が入っていて、指を置いたままにすると出ることがあるので、出さない。
 		var button: Control = _maker.get_node(path) as Control
@@ -133,9 +129,7 @@ func restore() -> void:
 	for window: Window in _saved_themes:
 		window.theme = _saved_themes[window]
 	_saved_themes.clear()
-	for dialog: AcceptDialog in _saved_dialog_texts:
-		dialog.dialog_text = _saved_dialog_texts[dialog]
-	_saved_dialog_texts.clear()
+	_set_clear_text(StageMakerParts.CLEAR_DIALOG_TEXT)
 	for button: Control in _saved_tooltips:
 		button.tooltip_text = _saved_tooltips[button]
 	_saved_tooltips.clear()
@@ -143,6 +137,12 @@ func restore() -> void:
 	_palette_title.text = StageMakerPalette.TITLE_TEXT
 	for index: int in _saved_menu_texts.size():
 		_menu.set_item_text(index, _saved_menu_texts[index])
+
+
+## 「全部消す」の確かめの窓の文を変える。いま出ている文を覚えておいてもどすのではなく、決まった文を入れる
+## （タッチのまま編集画面を開くと、TouchTexts が先に入れかえていて、PC の文を覚えられないため）。
+func _set_clear_text(text: String) -> void:
+	(_maker.get_node(^"ClearDialog") as AcceptDialog).dialog_text = text
 
 
 ## 作った部品を片づける（編集画面が消えるとき。上の段から外してある「<」が残らないように）。

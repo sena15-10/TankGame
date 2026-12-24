@@ -41,6 +41,8 @@ var _hold_finger: int = NO_FINGER
 var _repeat_finger: int = NO_FINGER
 var _repeat_left: float = 0.0
 var _stage_finger: int = NO_FINGER
+## 上の段か「置くもの」のボタンを押している指。
+var _button_fingers: Array[int] = []
 ## 前のフレームに、一覧・メニュー・窓のどれかが出ていたか。
 var _was_covered: bool = false
 ## 部品を置いたときの窓の形（変わったら置き直す）。
@@ -148,14 +150,21 @@ func _input(event: InputEvent) -> void:
 	var touch: InputEventScreenTouch = event as InputEventScreenTouch
 	if touch == null:
 		return
+	var began_on_button: bool = _button_fingers.has(touch.index)
+	_button_fingers.erase(touch.index)
 	if not touch.pressed:
 		_release(touch.index)
+		# ボタンの仕事は指を離したときなので、先にボタンを押し、離す前に「置く」を押したときも、ここで終わりにする
+		# （「戻す」のあとに、記録のないまま置き続けないように）。この _input は、ボタンが動くより先に来る。
+		if began_on_button and not touch.canceled and _is_on_button(touch.position):
+			_release_keys()
 		return
 	if not _touch or not _pad.is_visible_in_tree() or _layout.is_window_open():
 		return
-	# ボタンの仕事は指を離したときなので、押したここで終わりにしておけば、いつも続けて置くのが先に終わる。
+	# 続けて置くのは、ボタンを押したここで終わりにする。ステージをなぞっている指は、そのまま使える。
 	if _is_on_button(touch.position):
-		_release_all()
+		_button_fingers.append(touch.index)
+		_release_keys()
 		return
 	var at: Vector2 = _pad.get_global_transform_with_canvas().affine_inverse() * touch.position
 	var key: StageMakerTouchPad.PadKey = _pad.key_at(at)
@@ -199,9 +208,14 @@ func _release(finger: int) -> void:
 		_mouse.touch_hold(false, false)
 
 
-func _release_all() -> void:
+## 十字キー・「置く」「消す」を押している指だけを、離したことにする。
+func _release_keys() -> void:
 	for finger: int in _keys.keys():
 		_release(finger)
+
+
+func _release_all() -> void:
+	_release_keys()
 	_stage_finger = NO_FINGER
 
 

@@ -1,6 +1,8 @@
 extends Node
 ## タッチのステージメイクの仕上げ（仕様書 4-1）の確認用。指の操作をプログラムから送って、自動で調べて OK / NG を出す:
 ## ・2本目の指: 「置く」を押したまま、別の指で「戻す」を押すと、いま続けて置いた分だけが、1回でまとめてもどる
+## ・先にボタン: 「戻す」を押し、離す前に「置く」を押しても、「戻す」が動いたら続けて置くのは終わる（記録なしで置かない）
+## ・なぞる: ステージをなぞっている間に、別の指で「戻す」を押しても、わくは指についてくる
 ## ・どのボタンも: 「置く」「消す」・十字キーを押したまま、上の段の6つと「置くもの」が、別の指で1回だけ動く
 ## ・1本目の指: ボタンがマウスとして受け取る指でも、1回だけ動く（2回動かない）。続けて置くのも終わる
 ## ・やめる: ボタンの外で離す・取り消された指・押せないボタンでは、何も起きない
@@ -66,6 +68,8 @@ func _ready() -> void:
 	await _frames(3)
 	var parts: PackedStringArray = PackedStringArray()
 	parts.append(_word("2本目の指", await _check_undo()))
+	parts.append(_word("先にボタン", await _check_button_first()))
+	parts.append(_word("なぞる", await _check_trace()))
 	parts.append(_word("どのボタンも", await _check_all_buttons(WIDE_WINDOW) and await _check_all_buttons(PLAIN_WINDOW)))
 	parts.append(_word("1本目の指", await _check_first_finger()))
 	parts.append(_word("やめる", await _check_cancel()))
@@ -100,6 +104,48 @@ func _check_undo() -> bool:
 	await _finger(0, _key(StageMakerTouchPad.PadKey.PLACE), false)
 	return _report("2本目の指", [placed, waits, undone, kept, ended, redone],
 			"続けて置く %s・離すまで動かない %s・まとめてもどる %s・その前の分は残る %s・もう置かない %s・やり直す %s")
+
+
+func _check_button_first() -> bool:
+	_maker.select_part(StageEdit.Part.WALL)
+	var ok: bool = true
+	for path: String in ["%UndoButton", "%RedoButton"]:
+		_maker.clear_all()
+		await _move_to(FIRST_CELL)
+		await _tap(0, _key(StageMakerTouchPad.PadKey.PLACE))
+		await _move_to(RUN_CELL)
+		await _finger(1, _center(path), true)
+		await _finger(0, _key(StageMakerTouchPad.PadKey.PLACE), true)
+		var held: bool = _count_run() == 1
+		var fired: int = await _count_fired(path, _finger.bind(1, _center(path), false))
+		# 「戻す」なら、いま置いた1つがもどる。どちらも、このあと動かしても、もう置かない。
+		var left: int = 0 if path == "%UndoButton" else 1
+		for step: int in RUN_STEPS:
+			await _tap(1, _key(StageMakerTouchPad.PadKey.RIGHT))
+		var ended: bool = _count_run() == left
+		await _finger(0, _key(StageMakerTouchPad.PadKey.PLACE), false)
+		ok = _report("先にボタン " + path, [held, fired == 1, ended, _is_wall(FIRST_CELL)],
+				"押している間は置ける %s・1回だけ %s・もう置かない %s・その前の分は残る %s") and ok
+	# ボタンの外で離して、やめたときは、続けて置ける。
+	await _move_to(RUN_CELL + Vector2i.DOWN)
+	await _finger(1, _center("%UndoButton"), true)
+	await _finger(0, _key(StageMakerTouchPad.PadKey.PLACE), true)
+	await _drag(1, _maker.cell_to_screen(FIRST_CELL))
+	await _finger(1, _maker.cell_to_screen(FIRST_CELL), false)
+	await _tap(1, _key(StageMakerTouchPad.PadKey.RIGHT))
+	await _finger(0, _key(StageMakerTouchPad.PadKey.PLACE), false)
+	return _report("先にボタン（やめる）", [_is_wall(RUN_CELL + Vector2i.ONE)], "続けて置ける %s") and ok
+
+
+func _check_trace() -> bool:
+	await _finger(0, _maker.cell_to_screen(FIRST_CELL), true)
+	await _drag(0, _maker.cell_to_screen(FIRST_CELL + Vector2i.RIGHT))
+	var before: bool = _overlay.hover_cell == FIRST_CELL + Vector2i.RIGHT
+	await _tap(1, _center("%UndoButton"))
+	await _drag(0, _maker.cell_to_screen(RUN_CELL))
+	var after: bool = _overlay.hover_cell == RUN_CELL
+	await _finger(0, _maker.cell_to_screen(RUN_CELL), false)
+	return _report("なぞる", [before, after], "ボタンの前 %s・ボタンのあと %s")
 
 
 func _check_all_buttons(window: Vector2i) -> bool:
