@@ -123,6 +123,9 @@ func _notification(what: int) -> void:
 	# 止めている間に離した指は知らせが来ないので、止める前と後で指を忘れる（動きっぱなしにならないように）。
 	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_UNPAUSED:
 		_release_all()
+	# Android の「戻る」は Esc と同じにする（戦っている間は一時停止、重ねた画面では1つ前へ）。タイトルでは何も起きない。
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_send_escape()
 
 
 func _input(event: InputEvent) -> void:
@@ -199,7 +202,7 @@ func _is_other_device(event: InputEvent) -> bool:
 			and event.is_pressed()
 
 
-## Esc を押して離したことにする（本編は一時停止、あそびかたとテストプレイは終わる。キーの Esc と同じ）。
+## Esc を押して離したことにする（「II」と Android の「戻る」。本編は一時停止、あそびかたとテストプレイは終わる。キーの Esc と同じ）。
 func _send_escape() -> void:
 	for pressed: bool in [true, false]:
 		var key: InputEventKey = InputEventKey.new()
