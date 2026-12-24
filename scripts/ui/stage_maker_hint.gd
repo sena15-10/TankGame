@@ -29,6 +29,9 @@ func _process(delta: float) -> void:
 	_time_left -= delta
 	if _time_left <= 0.0:
 		clear_problem()
+		return
+	# 出している間にタッチと PC が入れかわったら、文もその言葉にする。
+	text = TouchTexts.text(problem if note.is_empty() else note)
 
 
 ## 置けない・消せない理由を出す。
@@ -67,8 +70,9 @@ func clear_problem() -> void:
 	set_process(false)
 
 
+## problem と note には PC の文のまま覚え、画面にだけ、タッチならタッチの言葉（「戻す」で戻せます など）で出す。
 func _show(message: String, color: Color) -> void:
-	text = message
+	text = TouchTexts.text(message)
 	add_theme_color_override(&"font_color", color)
 	_time_left = problem_seconds
 	set_process(true)

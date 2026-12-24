@@ -129,7 +129,8 @@ func erase_area(rect: Rect2i) -> bool:
 	if rect.size == Vector2i.ONE:
 		_hint.clear_problem()
 	else:
-		_hint.show_note(AREA_ERASED % [rect.size.x, rect.size.y])
+		# 数を入れたあとの文は表にないので、入れる前に、タッチの言葉に入れかえる。
+		_hint.show_note(TouchTexts.text(AREA_ERASED) % [rect.size.x, rect.size.y])
 	return true
 
 

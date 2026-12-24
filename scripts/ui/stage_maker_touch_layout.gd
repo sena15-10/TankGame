@@ -7,6 +7,7 @@ extends RefCounted
 ## ・高くした上の段の分だけステージを少し縮め、左に十字キーと「置くもの」、右に「置く」「消す」の場所をあける。
 ## 　左右の帯（4-4）が広ければ帯も使う。右に場所が取れない画面（帯のない画面）では、「置く」「消す」も左に縦に並べる
 ## ・メニューや確かめの窓の文字を大きくする（項目が小さいと、指でとなりを押してしまうため）
+## ・ステージの名前を、せまい所でも最後まで読めるよう2段にし（StageMakerTitle）、キーの名前の入った文を外す
 ## スマホでは、画面の角やカメラの穴をよけた範囲（WideFrame.safe_rect）の内側にだけ置く。
 
 ## 上の段の高さと、その中のボタンの高さ・文字の大きさ（px）。下の段の高さは、シーンと同じ。
@@ -58,6 +59,10 @@ var _saved_themes: Dictionary[Window, Theme] = {}
 var _menu: PopupMenu = null
 var _saved_menu_texts: PackedStringArray = PackedStringArray()
 var _palette_title: Label = null
+var _title: StageMakerTitle = null
+## PC の、ボタンにマウスを乗せたときの説明と、確かめの窓の文（PC にもどすときに使う）。
+var _saved_tooltips: Dictionary[Control, String] = {}
+var _saved_dialog_texts: Dictionary[AcceptDialog, String] = {}
 var _saved_top: float = 0.0
 var _saved_view: Transform2D = Transform2D.IDENTITY
 
@@ -72,6 +77,7 @@ func _init(maker: StageMaker) -> void:
 	_look.enlarge([maker.get_node(^"Palette").find_child("CloseButton", true, false) as Button], CLOSE_SIZE,
 			TOP_FONT_SIZE)
 	_look.hide_in_touch([maker.get_node(^"%Side") as CanvasItem, maker.get_node(^"%HelpButton") as CanvasItem])
+	_title = _top_row.get_node(^"Title") as StageMakerTitle
 	_menu = (maker.get_node(^"%FileMenu") as MenuButton).get_popup()
 	for label: Node in maker.get_node(^"Palette").find_children("*", "Label", true, false):
 		if (label as Label).text == StageMakerPalette.TITLE_TEXT:
@@ -98,6 +104,16 @@ func apply() -> void:
 	for window: Window in _windows():
 		_saved_themes[window] = window.theme
 		window.theme = _get_window_theme()
+		var dialog: AcceptDialog = window as AcceptDialog
+		if dialog != null and TouchTexts.TEXTS.has(dialog.dialog_text):
+			_saved_dialog_texts[dialog] = dialog.dialog_text
+			dialog.dialog_text = TouchTexts.TEXTS[dialog.dialog_text]
+	for path: String in TOP_WIDTHS:
+		# 説明には「（Ctrl+S）」などのキーの名前が入っていて、指を置いたままにすると出ることがあるので、出さない。
+		var button: Control = _maker.get_node(path) as Control
+		_saved_tooltips[button] = button.tooltip_text
+		button.tooltip_text = ""
+	_title.set_touch(true)
 	_palette_title.text = PALETTE_TITLE
 	_saved_menu_texts.clear()
 	for index: int in _menu.item_count:
@@ -117,6 +133,13 @@ func restore() -> void:
 	for window: Window in _saved_themes:
 		window.theme = _saved_themes[window]
 	_saved_themes.clear()
+	for dialog: AcceptDialog in _saved_dialog_texts:
+		dialog.dialog_text = _saved_dialog_texts[dialog]
+	_saved_dialog_texts.clear()
+	for button: Control in _saved_tooltips:
+		button.tooltip_text = _saved_tooltips[button]
+	_saved_tooltips.clear()
+	_title.set_touch(false)
 	_palette_title.text = StageMakerPalette.TITLE_TEXT
 	for index: int in _saved_menu_texts.size():
 		_menu.set_item_text(index, _saved_menu_texts[index])

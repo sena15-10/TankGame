@@ -23,7 +23,8 @@ const HINT_PATHS: Array[String] = [
 const SOURCE_FILES: Array[String] = [
 	"res://scenes/ui/title.tscn", "res://scenes/ui/difficulty_select.tscn", "res://scenes/ui/player_select.tscn",
 	"res://scenes/ui/ride_select.tscn", "res://scenes/ui/settings_screen.tscn", "res://scenes/ui/pause_menu.tscn",
-	"res://scripts/ui/tutorial.gd",
+	"res://scripts/ui/tutorial.gd", "res://scripts/ui/stage_maker.gd", "res://scripts/ui/stage_maker_mouse.gd",
+	"res://scripts/ui/stage_maker_parts.gd", "res://scripts/stage_edit_problem.gd",
 ]
 const NORMAL_WINDOW: Vector2i = Vector2i(1248, 864)
 const PORTRAIT_WINDOW: Vector2i = Vector2i(600, 1000)
@@ -168,7 +169,8 @@ func _check_table() -> bool:
 		sources += FileAccess.get_file_as_string(path)
 	var ok: bool = true
 	for pc_text: String in TouchTexts.TEXTS:
-		if not sources.contains(pc_text):
+		# スクリプトの中では、改行は「\n」と書いてある。
+		if not sources.contains(pc_text.replace("\n", "\\n")):
 			print("  表: 「%s」が見つからない" % pc_text)
 			ok = false
 	return ok
