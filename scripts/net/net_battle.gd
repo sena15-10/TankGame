@@ -59,13 +59,17 @@ func start(world: World, tanks: Dictionary[int, Tank], session: int) -> void:
 	_view = NetBattleView.new(world, tanks)
 	var waiting: Array[Waiting] = _waiting
 	_waiting = []
+	# 待たせた出来事は、届いた時刻のとおりに早送りする。出来事と出来事の間の時間だけ弾と地雷を進ませるので、
+	# 途中で跳ね返った弾も、ホストの面が止まっていた時間も、そのまま合う。
+	var shown_msec: int = 0
 	for item: Waiting in waiting:
 		if item.session == session:
-			# 届いてから待たせた時間だけ、弾と地雷を進ませる。
-			_view.apply(item.event, item.values,
-					float(Time.get_ticks_msec() - item.arrived_msec) / MSEC_PER_SECOND)
+			_view.advance(float(item.arrived_msec - shown_msec) / MSEC_PER_SECOND)
+			shown_msec = item.arrived_msec
+			_view.apply(item.event, item.values)
 		elif item.session > session:
 			_waiting.append(item)
+	_view.advance(float(Time.get_ticks_msec() - shown_msec) / MSEC_PER_SECOND)
 
 
 func stop() -> void:
@@ -77,6 +81,9 @@ func stop() -> void:
 
 ## 部屋の人が入れかわったとき。番号を数え直すので、取っておいた出来事も使わない。
 func reset() -> void:
+	if _view != null:
+		# もう「消えた」の知らせは来ないので、残すと、地雷がいつまでも点滅して鳴り続けるため。
+		_view.clear()
 	stop()
 	_session = 0
 	_waiting.clear()

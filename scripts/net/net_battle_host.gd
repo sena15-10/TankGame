@@ -21,7 +21,7 @@ func _init(world: World, tanks: Dictionary[int, Tank], send: Callable) -> void:
 	for id: int in tanks:
 		_tank_ids[tanks[id].get_instance_id()] = id
 		_listen(tanks[id].muzzle_puffed, _on_effect.bind(NetBattle.Effect.MUZZLE))
-		_listen(tanks[id].fire_sounded, _on_fire_sounded.bind(tanks[id].stats.bullet_speed > Bullet.FAST_MIN_SPEED))
+		_listen(tanks[id].fire_sounded, _on_fire_sounded.bind(tanks[id]))
 	var walls: Array[BreakableWall] = list_walls(world)
 	for index: int in walls.size():
 		_listen(walls[index].broken, _on_wall_broken.bind(index, walls[index].position))
@@ -105,7 +105,8 @@ func _on_cancelled(at: Vector2) -> void:
 	_on_effect(at, Vector2.ZERO, NetBattle.Effect.CANCEL)
 
 
-func _on_fire_sounded(is_fast: bool) -> void:
+func _on_fire_sounded(tank: Tank) -> void:
+	var is_fast: bool = tank.stats.bullet_speed > Bullet.FAST_MIN_SPEED
 	_on_effect(Vector2.ZERO, Vector2.ZERO,
 			NetBattle.Effect.FIRE_FAST_SOUND if is_fast else NetBattle.Effect.FIRE_SOUND)
 

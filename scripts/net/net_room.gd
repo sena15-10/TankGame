@@ -7,6 +7,7 @@ extends Node
 ## 使い方: どの機械でも同じ場所（同じ名前）に置く（Godot は、相手の同じ場所のノードに命令を届けるため）。
 
 ## 部屋にいる人が変わった（ホストの members と、入っている人の members は同じになる）。
+## 部屋を出た・切れたときも、だれもいなくなったので出す（面を合わせるしくみが、片づけられるように）。
 signal members_changed
 ## 部屋に入れた（参加する側だけ）。
 signal joined
@@ -112,6 +113,7 @@ func leave() -> void:
 	_pending.clear()
 	multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	members_changed.emit()
 
 
 ## 自分が何P か（1 から）。部屋にいなければ 0。

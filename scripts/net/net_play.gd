@@ -79,10 +79,18 @@ func start(world: World, session: int = NEXT_SESSION) -> void:
 	for player: Player in world.players:
 		# エイム線は、自分の戦車にだけ出す。
 		player.input = reader if player.player_number == _room.my_number() else NetInput.new()
+		# 物理を止めた戦車は自分では付け直さないので、ここで。1P には、操作を入れかえる前の線が出たままになる。
+		player.update_aim_line()
 
 
 func stop() -> void:
 	_battle.stop()
+	if not _hosting:
+		# もう様子が届かないので、走っていた戦車の音が鳴り続けないように。
+		for id: int in _tanks:
+			var tank: Tank = _live_tank(id)
+			if tank != null:
+				tank.stop_move_sound()
 	_world = null
 	_tanks.clear()
 	_views.clear()
@@ -90,9 +98,9 @@ func stop() -> void:
 
 func _reset_sessions() -> void:
 	# 面もはずす。番号だけ 0 に戻すと、入り直した人の古い面と、ホストの古い面が、同じ番号でつながってしまうため。
+	_battle.reset()
 	stop()
 	_session = 0
-	_battle.reset()
 
 
 func _physics_process(delta: float) -> void:

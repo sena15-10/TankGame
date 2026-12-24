@@ -18,6 +18,9 @@ const BULLET_SCENE: PackedScene = preload("res://scenes/bullet.tscn")
 const EXPLOSION_SCENE: PackedScene = preload("res://scenes/explosion.tscn")
 const MINE_SCENE: PackedScene = preload("res://scenes/mine.tscn")
 const GROUP: StringName = &"tanks"
+## Wi-Fi で見せる戦車が、これだけ動かなければ、走行音を止める（秒）。様子は約0.03秒ごとに届くが、1通おくれる
+## たびに止めると、走っている間ずっと音が途切れて聞こえるため。
+const VIEW_STILL_SECONDS: float = 0.15
 
 @export var stats: TankStats
 
@@ -28,6 +31,7 @@ var _is_destroyed: bool = false
 var _move_sfx: AudioStreamPlayer = null
 var _last_track_pos: Vector2 = Vector2.ZERO
 var _track_pos_initialized: bool = false
+var _view_still_seconds: float = 0.0
 
 @onready var _body: Node2D = $Body
 @onready var _body_sprite: Sprite2D = $Body/BodySprite
@@ -129,9 +133,13 @@ func show_view_state(state: Vector4) -> void:
 		_last_track_pos = position
 		_track_pos_initialized = true
 	if next_position.is_equal_approx(position):
-		stop_move_sound()
-	elif _move_sfx != null and not _move_sfx.playing:
-		_move_sfx.play()
+		_view_still_seconds += get_physics_process_delta_time()
+		if _view_still_seconds >= VIEW_STILL_SECONDS:
+			stop_move_sound()
+	else:
+		_view_still_seconds = 0.0
+		if _move_sfx != null and not _move_sfx.playing:
+			_move_sfx.play()
 	position = next_position
 	_body.rotation = state.z
 	_turret.global_rotation = state.w

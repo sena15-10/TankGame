@@ -7,12 +7,25 @@ extends Bullet
 ## ずれは、跳ね返るたびに届くホストの場所で直す:
 ## ・まだそこまで飛んでいない → その角まで飛んでから曲がる（少しだけ速く飛んで、追いつく）
 ## ・もう自分で跳ね返っていた → 行き過ぎたぶんだけ遅く飛んで、待つ。道がちがっていたら、ホストの道へ移る
+## ・自分で跳ね返った壁が、ホストではその前に壊れていた → 跳ね返る前の角と向きにもどって、追いつく
 
 ## 追いつく・待つときに、速さを変える割合（0.5 なら 1.5 倍から 0.5 倍まで）。
 const CATCH_UP_RATE: float = 0.5
 ## 自分で跳ね返った場所と向きが、ホストとこれより違えば、道がちがうとみなす（px と、向きの差のラジアン）。
 const MATCH_DISTANCE: float = 2.0
 const MATCH_ANGLE: float = 0.02
+
+
+## 自分で壁に当たって曲がった1回ぶん。ホストの知らせで確かめられるまで、取り消せるように取っておく。
+class Guess extends RefCounted:
+	var wall_id: int
+	var at: Vector2
+	var old_direction: Vector2
+	## 曲がるまでに、その前の角から飛んだ長さ（px）。
+	var flown: float
+	## 曲がったあとの残り回数。
+	var bounces: int
+
 
 ## 届いたが、まだ着いていない角。x・y は場所、z・w は曲がったあとの向き。
 var _turns: Array[Vector4] = []
@@ -22,6 +35,10 @@ var _made_turns: Dictionary[int, Vector4] = {}
 var _since_turn: float = 0.0
 ## ホストの弾より、どれだけ後ろにいるか（px）。マイナスなら前にいる。
 var _behind: float = 0.0
+## まだホストに確かめられていない、自分で曲がった分（古い順）。
+var _guesses: Array[Guess] = []
+## 早送りの間は、跳ね返りの音と火花を出さない（過ぎた分が、一度に鳴らないように）。
+var _is_quiet: bool = false
 
 
 func _ready() -> void:
@@ -30,14 +47,46 @@ func _ready() -> void:
 	collision_mask = Constants.LAYER_WALL
 
 
-## seconds 秒前に撃たれたことにする（面の用意がおくれて、知らせをあとから見せるとき）。
-func start_late(seconds: float) -> void:
-	_behind = _speed * seconds
+## seconds 秒ぶん、一度に飛ばす（面の用意がおくれて、待たせた出来事をあとから見せるとき）。
+func advance(seconds: float) -> void:
+	if not can_process():
+		# 面が止まっている間は壁に当たれないので、動き出してから追いつかせる。
+		_behind += _speed * seconds
+		return
+	_is_quiet = true
+	var step: float = 1.0 / Engine.physics_ticks_per_second
+	var left: float = seconds
+	while left > 0.0:
+		_physics_process(minf(left, step))
+		left -= step
+	_is_quiet = false
+
+
+## wall は、ホストではもう壊れている。ここで跳ね返ってしまっていたら、その角へもどって、まっすぐ飛び直す。
+## ホストが先にこの壁で跳ね返っていたら、その知らせが先に届いて Guess は消えているので、もどさない。
+func undo_bounce(wall: BreakableWall) -> void:
+	var wall_id: int = wall.get_instance_id()
+	if not _guesses.any(func(guess: Guess) -> bool: return guess.wall_id == wall_id):
+		return
+	var undone_id: int = 0
+	while undone_id != wall_id:
+		var guess: Guess = _guesses.pop_back()
+		undone_id = guess.wall_id
+		# もどったぶんは、ホストの弾より後ろになる。
+		_behind += _since_turn
+		_since_turn = guess.flown
+		position = guess.at
+		direction = guess.old_direction
+		_made_turns.erase(guess.bounces)
+		_bounces_left = guess.bounces + 1
+	_sprite.rotation = direction.angle()
 
 
 ## ホストの弾が at で new_direction へ曲がり、残り bounces 回になった。
 func take_bounce(bounces: int, at: Vector2, new_direction: Vector2) -> void:
 	var turn: Vector4 = Vector4(at.x, at.y, new_direction.x, new_direction.y)
+	# ここまでの跳ね返りは、ホストで本当に起きたと分かった。
+	_guesses = _guesses.filter(func(guess: Guess) -> bool: return guess.bounces < bounces)
 	if bounces < _bounces_left - _turns.size():
 		_turns.append(turn)
 		_behind = _length_to_last_turn()
@@ -85,9 +134,13 @@ func _physics_process(delta: float) -> void:
 			return
 		if _bounces_left <= 0:
 			# ホストの弾はここで消える。その知らせが来るまでの、ほんの少しの間だけ止まって待つ。
+			# 待ったぶんも数えておく（この壁がホストでは壊れていたら、消えずに先へ飛んでいるため）。
+			_behind += collision.get_remainder().length()
 			return
 		length = collision.get_remainder().length()
 		var wall_normal: Vector2 = _snap_to_axis(collision.get_normal())
+		_since_turn += collision.get_travel().length()
+		_add_guess(collision.get_collider_id())
 		_make_turn(direction.bounce(wall_normal), wall_normal)
 
 
@@ -96,6 +149,25 @@ func _make_turn(new_direction: Vector2, wall_normal: Vector2) -> void:
 	_since_turn = 0.0
 	_made_turns[_bounces_left] = Vector4(position.x, position.y, new_direction.x, new_direction.y)
 	_turn_to(new_direction, position - wall_normal * RADIUS, wall_normal)
+
+
+## これから、wall_id の壁で自分から曲がることを書きとめる。
+func _add_guess(wall_id: int) -> void:
+	var guess: Guess = Guess.new()
+	guess.wall_id = wall_id
+	guess.at = position
+	guess.old_direction = direction
+	guess.flown = _since_turn
+	guess.bounces = _bounces_left - 1
+	_guesses.append(guess)
+
+
+func _turn_to(new_direction: Vector2, hit_position: Vector2, wall_normal: Vector2) -> void:
+	if _is_quiet:
+		direction = new_direction
+		_sprite.rotation = direction.angle()
+		return
+	super(new_direction, hit_position, wall_normal)
 
 
 func _length_to_last_turn() -> float:

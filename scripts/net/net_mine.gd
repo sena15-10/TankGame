@@ -10,9 +10,9 @@ func _ready() -> void:
 	collision_layer = 0
 
 
-## seconds 秒前に置かれたことにする（面の用意がおくれて、知らせをあとから見せるとき）。点滅をそろえるため。
-func start_late(seconds: float) -> void:
-	_elapsed = seconds
+## seconds 秒ぶん進ませる（面の用意がおくれて、待たせた出来事をあとから見せるとき）。点滅をそろえるため。
+func advance(seconds: float) -> void:
+	_elapsed += seconds
 
 
 func _physics_process(delta: float) -> void:

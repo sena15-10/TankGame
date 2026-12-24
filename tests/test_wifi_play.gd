@@ -47,9 +47,14 @@ func _ready() -> void:
 	plays[1].reader = input
 	for index: int in 2:
 		plays[index].start(worlds[index])
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	# 2P の画面のエイム線は、2P 自身の戦車にだけ出る（1P のに出すと、2P のカーソルへの線になってしまう）。
+	var own_line: bool = worlds[1].players[1]._aim_line.visible and not worlds[1].players[0]._aim_line.visible
 	var host_2p: Player = worlds[0].players[1]
 	var guest_2p: Player = worlds[1].players[1]
 	var results: PackedStringArray = PackedStringArray()
+	results.append(_result("エイム線", own_line))
 
 	var start_x: float = host_2p.position.x
 	input.move = Vector2.RIGHT
@@ -95,6 +100,10 @@ func _ready() -> void:
 	results.append(_result("切れたら止まる", host_2p.velocity.is_zero_approx()))
 	print("Wi-Fi の戦車合わせの確認: ", " / ".join(results))
 	if DisplayServer.get_name() == "headless":
+		# 走行音などが鳴ったまま終わると、終わるときに警告が出るので、先に面を片づける。
+		for world: World in worlds:
+			world.queue_free()
+		await get_tree().create_timer(MOVE_SECONDS).timeout
 		get_tree().quit()
 
 

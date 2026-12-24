@@ -2,6 +2,7 @@ extends Node
 ## Wi-Fi の2人の弾・地雷・壁合わせ（NetBattle）の確認用シーン（仕様書 8-1）。
 ## この機械の中で、ホスト（左）と 2P（右）の2つのゲームを同時に動かし、ホストで起こしたことが 2P の画面でも起きるかを見る。
 ## 確かめ終わると「出力」に1行で結果を出す。
+## おくれ・一時停止・切れたときの確認は test_wifi_late（このスクリプトの続き）にある。
 
 const LOCAL: String = "127.0.0.1"
 const TEST_PORT: int = NetRoom.PORT + 103
@@ -10,6 +11,9 @@ const SETTLE_SECONDS: float = 0.3
 ## 2つの画面の弾の差の上限（弾が進む時間で数える。3フレームぶん）と、弾がホストの道からそれてよい幅（px）。
 const MAX_GAP_SECONDS: float = 0.05
 const MAX_OFF_PATH: float = 1.0
+## 2P がおくれて始めたときの、差の上限（秒）。待った時間は時計で測るので、面を作った直後の重いフレームで
+## ホストの面が時計よりおくれるぶん、少し広くとる。
+const MAX_LATE_GAP_SECONDS: float = 0.12
 const FAST_SPEED: float = 384.0
 const TEST_BOUNCES: int = 3
 ## わざと通信をおくらせるときの、弾の知らせごとのおくれ（秒）。出る・跳ね返り3回・消えるの順。
@@ -63,7 +67,16 @@ func _ready() -> void:
 	for index: int in 2:
 		_plays[index].start(_worlds[index])
 	await _wait(SETTLE_SECONDS)
+	await _run_checks()
+	if DisplayServer.get_name() == "headless":
+		# 音が鳴ったまま終わると、終わるときに警告が出るので、先に面を片づけて鳴り終わるのを待つ。
+		for world: World in _worlds:
+			world.queue_free()
+		await _wait(1.0)
+		get_tree().quit()
 
+
+func _run_checks() -> void:
 	await _check_bounce("弾", Bullet.SPEED)
 	await _check_bounce("高速弾", FAST_SPEED)
 	await _check_cancel()
@@ -76,12 +89,25 @@ func _ready() -> void:
 	await _check_bad_values()
 	await _check_next_stage()
 	print("Wi-Fi の弾・地雷・壁合わせの確認: ", " / ".join(_results))
-	if DisplayServer.get_name() == "headless":
-		get_tree().quit()
 
 
-## 3回跳ね返る弾が、角を切らずに同じ道を通り、最後はどちらからも消える。
+## 3回跳ね返る弾が、角を切らずに同じ道を通り、最後はどちらからも消える。煙・発射音・最後の小爆発も1つずつ出る。
 func _check_bounce(label: String, speed: float) -> void:
+	var puffs: Array[int] = [0, 0]
+	var bursts: Array[int] = [0, 0]
+	var sounds: Array[int] = [0]
+	var fire_stream: AudioStream = Sfx.FIRE_FAST if speed > Bullet.FAST_MIN_SPEED else Sfx.FIRE
+	for index: int in 2:
+		_worlds[index].child_entered_tree.connect(func(child: Node) -> void:
+			if child is Vfx and (child as Vfx)._mode == Vfx.Mode.MUZZLE_PUFF:
+				puffs[index] += 1
+			elif child is BulletExplosion:
+				bursts[index] += 1)
+	# 音は、2つの面のぶんがどちらも、このシーンのすぐ下に出る（Sfx.play）。
+	var count_sound: Callable = func(child: Node) -> void:
+		if child is AudioStreamPlayer and (child as AudioStreamPlayer).stream == fire_stream:
+			sounds[0] += 1
+	child_entered_tree.connect(count_sound)
 	var bullet: Bullet = _fire(speed, 0.9)
 	var path: Array[Vector2] = _record_path(bullet)
 	var trail: PackedVector2Array = PackedVector2Array()
@@ -93,6 +119,9 @@ func _check_bounce(label: String, speed: float) -> void:
 		trail.append(_bullet(1).position)
 		await get_tree().physics_frame
 	await _wait(SETTLE_SECONDS)
+	child_entered_tree.disconnect(count_sound)
+	_add(label + "の絵と音", puffs == [1, 1] and bursts == [1, 1] and sounds[0] == 2,
+			"煙 %s・小爆発 %s・発射音 %d" % [puffs, bursts, sounds[0]])
 	var off_path: float = _get_off_path(trail, path)
 	_add(label, fast_look and path.size() == TEST_BOUNCES + 2 and gap <= speed * MAX_GAP_SECONDS
 			and off_path <= MAX_OFF_PATH and _count(0, "Bullet") == 0 and _count(1, "Bullet") == 0,
@@ -292,7 +321,7 @@ func _check_next_stage() -> void:
 	# 前の面の「戦車が1台もいない」様子。使うと、新しい面の戦車が全部爆発する。
 	_plays[0]._take_tanks.rpc_id(guest, old_session, PackedFloat32Array())
 	await _wait(SETTLE_SECONDS)
-	_add("次の面", kept and phase <= MAX_GAP_SECONDS and _count(1, "Bullet") == 1 and _count(1, "BreakableWall") == 2
+	_add("次の面", kept and phase <= MAX_LATE_GAP_SECONDS and _count(1, "Bullet") == 1 and _count(1, "BreakableWall") == 2
 			and _worlds[1].players.size() == 2 and _worlds[1].enemies_left == 2, "ずれ %.3f 秒" % phase)
 
 

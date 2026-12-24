@@ -26,21 +26,21 @@ func _init(world: World, tanks: Dictionary[int, Tank]) -> void:
 	_walls = NetBattleHost.list_walls(world)
 
 
-## 出来事を1つ見せる。values は NetBattle.is_valid で確かめたもの。late は、何秒前の出来事か。
-func apply(event: NetBattle.Event, values: PackedFloat32Array, late: float = 0.0) -> void:
+## 出来事を1つ見せる。values は NetBattle.is_valid で確かめたもの。
+func apply(event: NetBattle.Event, values: PackedFloat32Array) -> void:
 	if not is_instance_valid(_world) or not _world.is_inside_tree():
 		return
 	var id: int = int(values[0])
 	match event:
 		NetBattle.Event.BULLET:
-			_add_bullet(id, values, late)
+			_add_bullet(id, values)
 		NetBattle.Event.BOUNCE:
 			var bullet: NetBullet = _find(id) as NetBullet
 			var new_direction: Vector2 = Vector2(values[4], values[5])
 			if bullet != null and not new_direction.is_zero_approx():
 				bullet.take_bounce(maxi(int(values[1]), 0), Vector2(values[2], values[3]), new_direction.normalized())
 		NetBattle.Event.MINE:
-			_add_mine(id, values, late)
+			_add_mine(id, values)
 		NetBattle.Event.GONE:
 			var gone: Node2D = _find(id)
 			_shown.erase(id)
@@ -50,7 +50,7 @@ func apply(event: NetBattle.Event, values: PackedFloat32Array, late: float = 0.0
 			_explode(id)
 		NetBattle.Event.WALL:
 			if id >= 0 and id < _walls.size() and is_instance_valid(_walls[id]):
-				_walls[id].destroy(Vector2(values[1], values[2]))
+				_break_wall(_walls[id], Vector2(values[1], values[2]))
 		NetBattle.Event.EFFECT:
 			_show_effect(id, Vector2(values[1], values[2]), Vector2(values[3], values[4]))
 		NetBattle.Event.RUN:
@@ -58,6 +58,38 @@ func apply(event: NetBattle.Event, values: PackedFloat32Array, late: float = 0.0
 			for shown_id: int in _shown:
 				if _find(shown_id) != null:
 					_shown[shown_id].set_physics_process(_running)
+
+
+## 見せている弾と地雷を、seconds 秒ぶん一度に進ませる（面の用意がおくれて、待たせた出来事をあとから見せるとき）。
+func advance(seconds: float) -> void:
+	if not _running:
+		return
+	for id: int in _shown:
+		var node: Node2D = _find(id)
+		if node is NetBullet:
+			(node as NetBullet).advance(seconds)
+		elif node is NetMine:
+			(node as NetMine).advance(seconds)
+
+
+## 見せている弾と地雷を、だまって全部消す。
+func clear() -> void:
+	for id: int in _shown:
+		var node: Node2D = _find(id)
+		if node != null:
+			node.queue_free()
+	_shown.clear()
+
+
+## 壁を壊す。知らせがおくれて、もうこの壁で跳ね返ってしまった弾は、跳ね返る前にもどす。
+func _break_wall(wall: BreakableWall, blast_origin: Vector2) -> void:
+	wall.destroy(blast_origin)
+	# 消えるのはフレームの終わりなので、待たせた出来事を同じフレームで続けて見せるときも、もう当たらないようにする。
+	wall.collision_layer = 0
+	for id: int in _shown:
+		var bullet: NetBullet = _find(id) as NetBullet
+		if bullet != null:
+			bullet.undo_bounce(wall)
 
 
 ## 見せている弾か地雷。もう消えていれば null。
@@ -68,23 +100,21 @@ func _find(id: int) -> Node2D:
 	return node as Node2D
 
 
-func _add_bullet(id: int, values: PackedFloat32Array, late: float) -> void:
+func _add_bullet(id: int, values: PackedFloat32Array) -> void:
 	var direction: Vector2 = Vector2(values[3], values[4])
 	if _shown.has(id) or direction.is_zero_approx() or values[5] <= 0.0:
 		return
 	var bullet: NetBullet = BULLET_SCENE.instantiate() as NetBullet
 	bullet.setup(Vector2(values[1], values[2]), direction, clampi(int(values[6]), 0, MAX_BOUNCES),
 			minf(values[5], MAX_SPEED))
-	bullet.start_late(late)
 	_show(id, bullet)
 
 
-func _add_mine(id: int, values: PackedFloat32Array, late: float) -> void:
+func _add_mine(id: int, values: PackedFloat32Array) -> void:
 	if _shown.has(id):
 		return
 	var mine: NetMine = MINE_SCENE.instantiate() as NetMine
 	mine.position = Vector2(values[2], values[3])
-	mine.start_late(late)
 	var placer: Variant = _tanks.get(int(values[1]))
 	if is_instance_valid(placer):
 		mine.setup(placer as Tank)
