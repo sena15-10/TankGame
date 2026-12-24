@@ -4,7 +4,7 @@ extends Node
 ## ・並び: タッチにすると、あそびかた・設定・ステージメイクなどが真ん中から消え、はじめから などが大きくなる。
 ## 　≡ は左の帯に、メダルは右の帯に出る
 ## ・メニュー: ≡ で引き出しが開き、「設定」の行で設定画面が開く（引き出しは閉じる）。設定画面の間は ≡ を隠す。
-## 　ステージメイクの行は押せない。「×」と暗い所で閉じる
+## 　ステージメイクの行も押せる（タッチ用の操作があるため）。「×」と暗い所で閉じる
 ## ・狭い帯: 帯が狭い窓（16:9）では、≡ はゲームの画面の左上に、メダルは元の場所に出る
 ## ・PC にもどす: マウスを使ったことにすると、並べ方・大きさ・場所が、タッチにする前とまったく同じにもどる
 ## タッチかどうかは、画面をさわったときと同じく TouchControls.active で切りかえる。
@@ -93,7 +93,8 @@ func _check_menu() -> bool:
 	menu_button.pressed.emit()
 	await _frames(2)
 	var opened: bool = drawer.visible
-	var maker_locked: bool = (drawer.find_child("StageMakeButtonRow", true, false) as Button).disabled
+	var maker_row: Button = drawer.find_child("StageMakeButtonRow", true, false) as Button
+	var maker_open: bool = not maker_row.disabled and maker_row.text.strip_edges() == "ステージメイク"
 	(drawer.find_child("SettingsButtonRow", true, false) as Button).pressed.emit()
 	await _frames(2)
 	var to_settings: bool = settings.visible and not drawer.visible and not menu_button.visible
@@ -118,11 +119,11 @@ func _check_menu() -> bool:
 	(drawer.get_child(0) as Control).gui_input.emit(tap)
 	await _frames(1)
 	var closed_by_dim: bool = not drawer.visible
-	var ok: bool = closed_first and opened and maker_locked and to_settings and button_back and closed_by_x \
+	var ok: bool = closed_first and opened and maker_open and to_settings and button_back and closed_by_x \
 			and closed_by_dim
 	if not ok:
-		print("  メニュー: 最初は閉じている %s・開く %s・ステージメイクは押せない %s・設定へ %s・≡ がもどる %s・× %s・暗い所 %s" % [
-				closed_first, opened, maker_locked, to_settings, button_back, closed_by_x, closed_by_dim])
+		print("  メニュー: 最初は閉じている %s・開く %s・ステージメイクも押せる %s・設定へ %s・≡ がもどる %s・× %s・暗い所 %s" % [
+				closed_first, opened, maker_open, to_settings, button_back, closed_by_x, closed_by_dim])
 	return ok
 
 

@@ -148,6 +148,31 @@ func on_motion(event: InputEventMouseMotion) -> void:
 	update_blocked()
 
 
+## タッチ: わく（下見のマス）を cell へ動かす。「置く」「消す」を押している間なら、通ったマスにも置く（消す）。
+## jumped が true（指でさわって、はなれたマスへ飛んだ）なら、前のマスとの間はつながない。
+func touch_move(cell: Vector2i, jumped: bool) -> void:
+	_overlay.hover_cell = cell
+	_cell_label.text = CELL_TEXT % [cell.x, cell.y]
+	if _placing or _erasing:
+		if jumped:
+			_last_cell = NO_CELL
+		_apply_to(cell)
+	update_blocked()
+
+
+## タッチ: 「置く」（erase なら「消す」）のボタンを押した・離した。押したら、わくのマスに置き（消し）、
+## 離すまでを1回分にする（マウスの、押してから離すまでと同じ。「戻す」1回で、まとめて元にもどる）。
+func touch_hold(pressed: bool, erase: bool) -> void:
+	_placing = pressed and not erase
+	_erasing = pressed and erase
+	_overlay.erasing = _erasing or _maker.eraser_selected
+	if pressed:
+		_stroke_before = StageEditHistory.copy(_maker.data)
+		_last_cell = NO_CELL
+		_apply_to(_overlay.hover_cell)
+	update_blocked()
+
+
 ## マウスが乗っているマスに、いまの操作（置く・消す）ができないなら、Overlay に「禁止」の印を出させる。
 ## 理由は、クリックしたときに下の行に出すものと同じ（StageEditProblem）。
 func update_blocked() -> void:
