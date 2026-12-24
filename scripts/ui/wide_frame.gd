@@ -28,7 +28,15 @@ const BORDER_LIGHT_COLOR: Color = Color(0.55, 0.62, 0.72)
 const BORDER_SHADOW_COLOR: Color = Color(0.06, 0.07, 0.10)
 const BORDER_LINE_WIDTH: float = 1.0
 
+## スマホの、カメラの穴などをよけた範囲を調べ直す間（ミリ秒）。毎フレーム機械にたずねないように、少しの間は覚えておく
+## （スマホを逆の横向きにすると、窓の大きさは同じまま、穴のある側だけが変わるので、ときどき調べ直す）。
+const SAFE_AREA_REFRESH_MSEC: int = 500
+
+## 確認用: 入れておくと、機械にたずねるかわりに、この範囲（窓の座標）を使う。
+static var test_safe_area: Rect2 = Rect2()
 static var _current: WideFrame = null
+static var _safe_area: Rect2 = Rect2()
+static var _safe_area_msec: int = -SAFE_AREA_REFRESH_MSEC
 
 var _painter: Control = null
 
@@ -48,6 +56,26 @@ static func install(tree: SceneTree) -> void:
 static func game_rect(viewport: Viewport) -> Rect2:
 	var view_size: Vector2 = viewport.get_visible_rect().size
 	return Rect2((view_size - GAME_SIZE) * 0.5, GAME_SIZE)
+
+
+## カメラの穴などをよけた範囲（画面の座標）。スマホのアプリでだけ調べ、PC やブラウザでは画面ぜんぶ。
+static func safe_rect(viewport: Viewport) -> Rect2:
+	var view: Vector2 = viewport.get_visible_rect().size
+	var whole: Rect2 = Rect2(Vector2.ZERO, view)
+	var safe: Rect2 = test_safe_area
+	if not safe.has_area():
+		if not OS.has_feature("mobile"):
+			return whole
+		var now: int = Time.get_ticks_msec()
+		if now - _safe_area_msec >= SAFE_AREA_REFRESH_MSEC:
+			_safe_area_msec = now
+			_safe_area = Rect2(DisplayServer.get_display_safe_area())
+		safe = _safe_area
+	var window: Vector2 = Vector2(viewport.get_window().size)
+	if window.x <= 0.0 or window.y <= 0.0 or not safe.has_area():
+		return whole
+	var ratio: Vector2 = view / window
+	return Rect2(safe.position * ratio, safe.size * ratio).intersection(whole)
 
 
 ## control を、画面いっぱいではなく、真ん中の 832×576 の箱に合わせて置く。もとの置き方（アンカー a と

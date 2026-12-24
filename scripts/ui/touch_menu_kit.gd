@@ -38,6 +38,8 @@ var _host: Control = null
 var _back: Callable
 var _fade_target: CanvasItem = null
 var _touch: bool = false
+## 部品を置いたときの、カメラの穴などをよけた範囲（変わったら置き直す）。
+var _placed_safe: Rect2 = Rect2()
 var _host_was_visible: bool = false
 var _lock_left: float = 0.0
 var _back_button: Button = null
@@ -95,6 +97,8 @@ func _process(delta: float) -> void:
 		else:
 			_restore()
 		touch_changed.emit(touch)
+	if _touch and _host.visible and WideFrame.safe_rect(get_viewport()) != _placed_safe:
+		_place()
 	if _back_button != null:
 		_back_button.visible = _touch and back_shown
 		_back_caption.visible = _back_button.visible
@@ -183,25 +187,11 @@ func _place() -> void:
 	var x: float = EDGE_MARGIN
 	if band >= BACK_SIZE.x + EDGE_MARGIN * 2.0:
 		x = -band + (band - BACK_SIZE.x) * 0.5
-	var safe: Rect2 = _safe_rect(game)
-	_back_button.position = Vector2(maxf(x, safe.position.x + SAFE_MARGIN),
-			maxf(EDGE_MARGIN, safe.position.y + SAFE_MARGIN))
+	_placed_safe = WideFrame.safe_rect(get_viewport())
+	var safe_corner: Vector2 = _placed_safe.position - game.position + Vector2.ONE * SAFE_MARGIN
+	_back_button.position = Vector2(maxf(x, safe_corner.x), maxf(EDGE_MARGIN, safe_corner.y))
 	_back_caption.position = _back_button.position + Vector2(-EDGE_MARGIN, BACK_SIZE.y)
 	_back_caption.size = Vector2(BACK_SIZE.x + EDGE_MARGIN * 2.0, CAPTION_HEIGHT)
-
-
-## 画面の角やカメラの穴をよけた範囲（ゲームの画面の座標）。スマホのアプリでだけ調べ、PC やブラウザでは窓ぜんぶ。
-func _safe_rect(game: Rect2) -> Rect2:
-	var view: Vector2 = get_viewport().get_visible_rect().size
-	var whole: Rect2 = Rect2(-game.position, view)
-	if not OS.has_feature("mobile"):
-		return whole
-	var window: Vector2 = Vector2(get_window().size)
-	var safe: Rect2 = Rect2(DisplayServer.get_display_safe_area())
-	if window.x <= 0.0 or window.y <= 0.0 or safe.size.x <= 0.0:
-		return whole
-	var ratio: Vector2 = view / window
-	return Rect2(safe.position * ratio - game.position, safe.size * ratio)
 
 
 ## control を、ゲームの画面の箱から margin だけはみ出させる（0 なら箱ぴったり）。

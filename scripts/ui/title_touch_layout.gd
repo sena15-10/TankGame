@@ -34,6 +34,8 @@ const MENU_CAPTION_FONT_SIZE: int = 18
 const MENU_CAPTION_HEIGHT: float = 26.0
 ## 帯やゲームの画面のはしから、部品までのすきま（px）。
 const EDGE_MARGIN: float = 16.0
+## カメラの穴などから、≡ を離すすきま（px）。
+const SAFE_MARGIN: float = 4.0
 ## メダルを右の帯に入れるとき、ここまでは小さくしてよい（これより小さいと星が見えにくいので、元の場所に残す）。
 const MEDAL_MIN_SCALE: float = 0.75
 ## 重ねた画面を閉じてから ≡ を出すまでの時間（秒）。同じ場所の「もどる」をすばやく2回押して、≡ まで開かないように。
@@ -51,6 +53,8 @@ var _title: Control = null
 var _touch: bool = false
 ## 重ねた画面を閉じてから、≡ を出すまでの残りの時間（秒）。
 var _menu_wait: float = 0.0
+## ≡ を置いたときの、カメラの穴などをよけた範囲（変わったら置き直す）。
+var _placed_safe: Rect2 = Rect2()
 ## 元にもどすために覚えておく値。
 var _saved_visible: Dictionary[CanvasItem, bool] = {}
 ## ボタン → [custom_minimum_size, 文字の大きさを上書きしていたか, 文字の大きさ]
@@ -103,6 +107,8 @@ func _process(delta: float) -> void:
 			_restore()
 	if not _touch:
 		return
+	if WideFrame.safe_rect(get_viewport()) != _placed_safe:
+		_place()
 	# タイトル画面が、面えらびを閉じたときなどに出しなおすことがあるので、毎フレーム隠しておく。
 	for path: String in MOVED:
 		(_title.get_node(path) as CanvasItem).hide()
@@ -172,8 +178,11 @@ func _place() -> void:
 	var x: float = EDGE_MARGIN
 	if band >= MENU_BUTTON_SIZE.x + EDGE_MARGIN * 2.0:
 		x = -band + (band - MENU_BUTTON_SIZE.x) * 0.5
-	_menu_button.position = Vector2(x, EDGE_MARGIN)
-	_menu_caption.position = Vector2(x - EDGE_MARGIN, EDGE_MARGIN + MENU_BUTTON_SIZE.y)
+	# スマホでは、カメラの穴などをよけた範囲の内側に入れる。
+	_placed_safe = WideFrame.safe_rect(get_viewport())
+	var safe_corner: Vector2 = _placed_safe.position - game.position + Vector2.ONE * SAFE_MARGIN
+	_menu_button.position = Vector2(maxf(x, safe_corner.x), maxf(EDGE_MARGIN, safe_corner.y))
+	_menu_caption.position = _menu_button.position + Vector2(-EDGE_MARGIN, MENU_BUTTON_SIZE.y)
 	_menu_caption.size = Vector2(MENU_BUTTON_SIZE.x + EDGE_MARGIN * 2.0, MENU_CAPTION_HEIGHT)
 	_menu.place(Rect2(-game.position, view_size))
 	var medals: Control = _title.get_node("MedalPanel") as Control

@@ -16,6 +16,8 @@ const CONTROL_HEIGHT_RATIO: float = 0.7
 const MINE_BUTTON_RADIUS: float = 36.0
 const PAUSE_BUTTON_RADIUS: float = 22.0
 const BUTTON_MARGIN: float = 12.0
+## 「II」は画面の角に置くので、丸い角のスマホでも欠けないよう、ほかより大きく離す（px）。
+const PAUSE_MARGIN: float = 20.0
 const FILL_COLOR: Color = Color(1.0, 1.0, 1.0, 0.12)
 const LINE_COLOR: Color = Color(1.0, 1.0, 1.0, 0.45)
 const KNOB_COLOR: Color = Color(1.0, 1.0, 1.0, 0.5)
@@ -67,23 +69,32 @@ func stick_area() -> Rect2:
 	return Rect2(0.0, 0.0, width, view.y)
 
 
+## さわっていないときにスティックを出しておく所。カメラの穴などをよけた残りの、横の真ん中
+## （スティックの場所の外へは出さない。出すと、絵の真ん中をさわったのに撃ってしまうため）。
+func stick_idle_center() -> Vector2:
+	var area: Rect2 = stick_area()
+	var left: float = minf(WideFrame.safe_rect(get_viewport()).position.x, area.end.x)
+	return Vector2((left + area.end.x) * 0.5, area.size.y * CONTROL_HEIGHT_RATIO)
+
+
 func pause_center() -> Vector2:
-	return Vector2.ONE * (BUTTON_MARGIN + PAUSE_BUTTON_RADIUS)
+	return WideFrame.safe_rect(get_viewport()).position + Vector2.ONE * (PAUSE_MARGIN + PAUSE_BUTTON_RADIUS)
 
 
-## 地雷ボタンの中心。帯が広ければ右の帯の真ん中、狭ければ画面の右下。
+## 地雷ボタンの中心。帯が広ければ右の帯の真ん中、狭ければ画面の右下。どちらも、カメラの穴などをよける。
 func mine_center() -> Vector2:
 	var view: Vector2 = get_viewport().get_visible_rect().size
+	var safe: Rect2 = WideFrame.safe_rect(get_viewport())
 	if has_wide_bands():
 		var game: Rect2 = WideFrame.game_rect(get_viewport())
-		return Vector2((game.end.x + view.x) * 0.5, view.y * CONTROL_HEIGHT_RATIO)
-	return view - Vector2.ONE * (BUTTON_MARGIN + MINE_BUTTON_RADIUS)
+		# よけると帯に入りきらないときは、穴にかかるより、少しゲームの画面にかかるほうを選ぶ。
+		return Vector2(minf((game.end.x + safe.end.x) * 0.5, safe.end.x - MINE_BUTTON_RADIUS),
+				view.y * CONTROL_HEIGHT_RATIO)
+	return safe.end - Vector2.ONE * (BUTTON_MARGIN + MINE_BUTTON_RADIUS)
 
 
 func _draw() -> void:
-	var area: Rect2 = stick_area()
-	var idle_center: Vector2 = Vector2(area.get_center().x, area.size.y * CONTROL_HEIGHT_RATIO)
-	var base: Vector2 = stick_center if stick_held else idle_center
+	var base: Vector2 = stick_center if stick_held else stick_idle_center()
 	draw_circle(base, STICK_RADIUS, FILL_COLOR)
 	draw_arc(base, STICK_RADIUS, 0.0, TAU, ARC_POINTS, LINE_COLOR, LINE_WIDTH)
 	draw_circle(base + TouchControls.move * STICK_RADIUS, STICK_KNOB_RADIUS, KNOB_COLOR)
