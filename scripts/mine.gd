@@ -8,6 +8,9 @@ extends StaticBody2D
 ## 爆風は BLAST_RADIUS の円で、かかった戦車（置いた本人もふくむ）を撃破し、
 ## 弾を消し、ほかの地雷を誘爆させ、壊れる壁を壊す。壁では防げない。
 
+## 爆発が始まったときに出す（爆発せずに消えたときは出さない）。Wi-Fi で相手の画面でも爆発させるため。
+signal exploded
+
 ## 置いてから自動で爆発するまでの時間（秒）。
 const FUSE_SECONDS: float = 10.0
 ## 置いてから、戦車が近づいても反応しない時間（秒）。置いた本人が逃げるため。
@@ -65,6 +68,11 @@ func _physics_process(delta: float) -> void:
 	if _elapsed >= ARM_SECONDS and _is_tank_near():
 		explode()
 		return
+	_update_lamp()
+
+
+## ランプの点滅を描き直し、ついた瞬間に音を鳴らす。
+func _update_lamp() -> void:
 	var lamp_on: bool = _is_lamp_on()
 	if lamp_on and not _lamp_was_on:
 		Sfx.play(self, Sfx.MINE_BEEP, 0.0, 0.0)
@@ -77,12 +85,8 @@ func explode() -> void:
 	if _exploded:
 		return
 	_exploded = true
-	Sfx.play(self, Sfx.MINE_EXPLODE, 4.0, 0.03)
-
-	var explosion: Explosion = EXPLOSION_SCENE.instantiate() as Explosion
-	explosion.position = position
-	explosion.setup_mine()
-	get_parent().add_child(explosion)
+	_show_explosion()
+	exploded.emit()
 
 	var circle: CircleShape2D = CircleShape2D.new()
 	circle.radius = BLAST_RADIUS
@@ -106,6 +110,15 @@ func explode() -> void:
 		elif collider is BreakableWall:
 			(collider as BreakableWall).destroy(global_position)
 	queue_free()
+
+
+## 爆発の音と絵だけを出す（まわりのものは壊さない）。
+func _show_explosion() -> void:
+	Sfx.play(self, Sfx.MINE_EXPLODE, 4.0, 0.03)
+	var explosion: Explosion = EXPLOSION_SCENE.instantiate() as Explosion
+	explosion.position = position
+	explosion.setup_mine()
+	get_parent().add_child(explosion)
 
 
 func _is_tank_near() -> bool:

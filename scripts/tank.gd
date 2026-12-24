@@ -6,6 +6,11 @@ extends CharacterBody2D
 
 ## 撃破されたときに出す。
 signal destroyed(tank: Tank)
+## 砲口の煙と発射音を出したときに出す。Wi-Fi で相手の画面でも同じ煙と音を出すため（NetBattleHost が聞く）。
+## 弾が出た知らせと分けるのは、砲身が相手に重なって弾を出さずに命中させたときも、煙と音は出るから。
+## 煙と音で2つに分けるのは、橙が、煙は3つ・音は1つ出すから。
+signal muzzle_puffed(at: Vector2, direction: Vector2)
+signal fire_sounded
 
 ## 車体が進む方向へ向き直る速さ（度/秒）。
 const BODY_TURN_SPEED_DEG: float = 720.0
@@ -133,6 +138,16 @@ func show_view_state(state: Vector4) -> void:
 	_emit_track_marks()
 
 
+## 姿と音の様子（x: 濃さ。1 で見え、0 で見えない。y: 使わない）。白だけが中身を変える（EnemyGhost）。
+func get_view_look() -> Vector2:
+	return Vector2(modulate.a, 0.0)
+
+
+## 届いた姿と音の様子のとおりに見せる。
+func show_view_look(look: Vector2) -> void:
+	modulate.a = look.x
+
+
 ## 弾が当たったときに呼ぶ。爆発を出して消える。
 func take_hit() -> void:
 	if _is_destroyed:
@@ -181,8 +196,8 @@ func try_fire() -> bool:
 		# 砲身が相手に重なるほど近いときは、弾を出さずにその場で命中させる
 		# （相手の体の中に弾が出て、当たり判定がおかしくなるのを防ぐ）。
 		(obstacle as Tank).take_hit()
-		Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
-		Sfx.play(self, _get_fire_sound())
+		_puff_muzzle(shoot_dir)
+		_play_fire_sound()
 		_fire_cooldown = stats.fire_interval
 		return true
 	if obstacle != null:
@@ -196,11 +211,22 @@ func try_fire() -> bool:
 	BulletPathAvoid.mark_shot(bullet, stats)
 	bullet.tree_exited.connect(_on_bullet_removed)
 	get_parent().add_child(bullet)
-	Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
-	Sfx.play(self, _get_fire_sound())
+	_puff_muzzle(shoot_dir)
+	_play_fire_sound()
 	_live_bullets += 1
 	_fire_cooldown = stats.fire_interval
 	return true
+
+
+## 砲口に煙を出す。
+func _puff_muzzle(shoot_dir: Vector2) -> void:
+	Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
+	muzzle_puffed.emit(_muzzle.global_position, shoot_dir)
+
+
+func _play_fire_sound() -> void:
+	Sfx.play(self, _get_fire_sound())
+	fire_sounded.emit()
 
 
 ## 通常弾より速い弾（高速弾）を撃つ戦車は、音で聞き分けられるように高速弾用の発射音にする。
@@ -246,11 +272,16 @@ func try_place_mine() -> bool:
 	var mine: Mine = MINE_SCENE.instantiate() as Mine
 	mine.position = position
 	mine.setup(self)
-	mine.tree_exited.connect(_on_mine_removed)
+	count_mine(mine)
 	get_parent().add_child(mine)
 	Sfx.play(self, Sfx.MINE_PLACE)
-	_live_mines += 1
 	return true
+
+
+## mine を、この戦車が置いた数に入れる（消えたら自動で減る）。Wi-Fi で届いた地雷を数えるのにも使う。
+func count_mine(mine: Mine) -> void:
+	mine.tree_exited.connect(_on_mine_removed)
+	_live_mines += 1
 
 
 func _on_mine_removed() -> void:

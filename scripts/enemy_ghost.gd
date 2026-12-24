@@ -116,6 +116,18 @@ func is_hidden() -> bool:
 	return is_zero_approx(modulate.a)
 
 
+## 相手の画面へ送る様子。y は、低いエンジン音を使っていれば 1（音で攻めか守りか分かるのも、白の手がかりのため）。
+func get_view_look() -> Vector2:
+	return Vector2(modulate.a, 1.0 if is_engine_low() else 0.0)
+
+
+## エンジン音の切りかえは _is_retreating で決まるので、それだけを合わせて、いつもの切りかえにまかせる。
+func show_view_look(look: Vector2) -> void:
+	super(look)
+	_is_retreating = look.y > 0.5
+	_update_engine_sound()
+
+
 ## いま低いエンジン音（守り）のほうを使っているか（確認用の表示に使う）。
 func is_engine_low() -> bool:
 	return _move_sfx == _engine_low

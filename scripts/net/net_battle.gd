@@ -1,0 +1,125 @@
+class_name NetBattle
+extends Node
+## Wi-Fi の2人で、弾・地雷・壊れる壁・爆発を合わせる（仕様書 8-1）。NetPlay が子に持つ。
+## ホストの面で起きた出来事（NetBattleHost が見つける）を、起きた順に送り、参加する側で見せる（NetBattleView）。
+## 戦車の位置とちがい、出来事は1つでも抜けると弾が残り続けたりするので、必ず順番どおりに届く送り方（reliable）を使う。
+## 例: ホストで弾が出る → BULLET → 参加する側で、同じ所から同じ弾が飛ぶ → ホストで消える → GONE → 消える。
+
+## 出来事の種類。右は、いっしょに送る数の並び。種類や並びを変えたら NetRoom.NET_VERSION を 1 ふやす。
+enum Event {
+	BULLET,  ## 弾が出た: 番号・x・y・向きx・向きy・速さ・跳ね返れる回数
+	BOUNCE,  ## 弾が跳ね返った: 番号・残り回数・x・y・新しい向きx・向きy
+	MINE,  ## 地雷が置かれた: 番号・置いた戦車の番号・x・y
+	GONE,  ## 弾か地雷が、そのまま消えた: 番号
+	EXPLODE,  ## 地雷が爆発した: 番号
+	WALL,  ## 壊れる壁が壊れた: 壁の番号・爆風の中心x・y
+	EFFECT,  ## その場かぎりの絵や音: 種類（Effect）・x・y・向きx・向きy
+	RUN,  ## 面が動いている（1）・止まっている（0。一時停止や、ミスが決まったとき）
+}
+enum Effect { MUZZLE, FIRE_SOUND, FIRE_FAST_SOUND, BURST, CANCEL }
+
+const VALUE_COUNTS: Dictionary[Event, int] = {
+	Event.BULLET: 7, Event.BOUNCE: 6, Event.MINE: 4, Event.GONE: 1, Event.EXPLODE: 1,
+	Event.WALL: 3, Event.EFFECT: 5, Event.RUN: 1,
+}
+## 面の用意ができるまで取っておく出来事の数の上限（こわれた相手が送り続けても、メモリを使い切らないように）。
+const MAX_WAITING: int = 1000
+const MSEC_PER_SECOND: float = 1000.0
+
+
+## 面の用意ができる前に届いた出来事。
+class Waiting extends RefCounted:
+	var session: int
+	var event: Event
+	var values: PackedFloat32Array
+	var arrived_msec: int
+
+
+var _room: NetRoom = null
+var _session: int = 0
+var _host: NetBattleHost = null
+var _view: NetBattleView = null
+var _waiting: Array[Waiting] = []
+
+
+func _init(room: NetRoom) -> void:
+	name = "NetBattle"
+	_room = room
+	# 一時停止の間も動かして、面が止まったことを相手に知らせる。
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+## 面を合わせ始める。session は面の通し番号で、両方の機械で同じ。前の面の出来事が、おくれて届いたと分かるように使う。
+func start(world: World, tanks: Dictionary[int, Tank], session: int) -> void:
+	stop()
+	_session = session
+	if _room.state == NetRoom.State.HOSTING:
+		_host = NetBattleHost.new(world, tanks, send)
+		return
+	_view = NetBattleView.new(world, tanks)
+	var waiting: Array[Waiting] = _waiting
+	_waiting = []
+	for item: Waiting in waiting:
+		if item.session == session:
+			# 届いてから待たせた時間だけ、弾と地雷を進ませる。
+			_view.apply(item.event, item.values,
+					float(Time.get_ticks_msec() - item.arrived_msec) / MSEC_PER_SECOND)
+		elif item.session > session:
+			_waiting.append(item)
+
+
+func stop() -> void:
+	if _host != null:
+		_host.stop()
+	_host = null
+	_view = null
+
+
+## 部屋の人が入れかわったとき。番号を数え直すので、取っておいた出来事も使わない。
+func reset() -> void:
+	stop()
+	_session = 0
+	_waiting.clear()
+
+
+func _physics_process(_delta: float) -> void:
+	if _host != null:
+		_host.check_running()
+
+
+## ホスト: 参加する側へ送る。
+func send(event: Event, values: PackedFloat32Array) -> void:
+	# 面を片づける途中（木から外れたあと）や、相手がいないときは送れない。
+	if is_inside_tree() and _room.state == NetRoom.State.HOSTING and _room.is_full():
+		_take_event.rpc_id(_room.members[NetPlay.GUEST_NUMBER - 1], _session, event, values)
+
+
+## 数の並びが、その種類の決まりどおりか。値の中身（番号があるかなど）は NetBattleView が確かめる。
+static func is_valid(event: int, values: PackedFloat32Array) -> bool:
+	return VALUE_COUNTS.has(event) and values.size() == VALUE_COUNTS[event as Event] and are_finite(values)
+
+
+static func are_finite(values: PackedFloat32Array) -> bool:
+	for value: float in values:
+		if not is_finite(value):
+			return false
+	return true
+
+
+# --- 通信の関数（中身を変えたら NetRoom.NET_VERSION を 1 ふやす）---
+
+## ホスト → 参加する側。
+@rpc("authority", "call_remote", "reliable")
+func _take_event(session: int, event: int, values: PackedFloat32Array) -> void:
+	if _room.state != NetRoom.State.JOINED or not is_valid(event, values):
+		return
+	if session == _session and _view != null:
+		_view.apply(event as Event, values)
+	elif session > _session and _waiting.size() < MAX_WAITING:
+		# ホストのほうが先に次の面を始めた。こちらの用意ができたら見せる。
+		var item: Waiting = Waiting.new()
+		item.session = session
+		item.event = event as Event
+		item.values = values
+		item.arrived_msec = Time.get_ticks_msec()
+		_waiting.append(item)

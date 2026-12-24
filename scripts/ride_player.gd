@@ -56,7 +56,7 @@ func try_fire() -> bool:
 		for other_index: int in range(index + 1, bullets.size()):
 			bullets[index].add_collision_exception_with(bullets[other_index])
 			bullets[other_index].add_collision_exception_with(bullets[index])
-	Sfx.play(self, _get_fire_sound())
+	_play_fire_sound()
 	_fire_cooldown = stats.fire_interval
 	return true
 
@@ -67,7 +67,7 @@ func _fire_fan_bullet(bullets: Array[Bullet]) -> bool:
 	var obstacle: Object = _find_muzzle_obstacle()
 	if obstacle is Tank:
 		(obstacle as Tank).take_hit()
-		Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
+		_puff_muzzle(shoot_dir)
 		return true
 	if obstacle != null:
 		return false
@@ -77,7 +77,7 @@ func _fire_fan_bullet(bullets: Array[Bullet]) -> bool:
 	BulletPathAvoid.mark_shot(bullet, stats)
 	bullet.tree_exited.connect(_on_bullet_removed)
 	get_parent().add_child(bullet)
-	Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
+	_puff_muzzle(shoot_dir)
 	_live_bullets += 1
 	bullets.append(bullet)
 	return true

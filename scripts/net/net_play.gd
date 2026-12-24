@@ -4,6 +4,7 @@ extends Node
 ## ・ホスト: 面をいつもどおり動かす。2P の自機だけ、届いた操作（NetInput）で動かす。戦車の様子を送る
 ## ・参加する側: 自分の操作を送る。戦車は自分では動かさず、届いた様子のとおりに見せる
 ## 動かすのをホストだけにするのは、敵がくじで動くので、別々に動かすと2人の画面が食いちがうため。
+## 弾・地雷・壁などの出来事は、子の NetBattle が合わせる。
 ## 例: 2P が右へ倒す → ホストの 2P が右へ動く → その位置が届いて、2P の画面でも右へ動く。
 
 ## 1秒に送る回数。間は、参加する側がなめらかにつなぐ。
@@ -11,12 +12,17 @@ const SENDS_PER_SECOND: float = 30.0
 const SEND_SECONDS: float = 1.0 / SENDS_PER_SECOND
 ## 参加する人の番号（いまは 2 人だけ）。
 const GUEST_NUMBER: int = 2
-## 1台ぶんの数: 番号・x・y・車体の向き・砲台の向き。
-const TANK_VALUES: int = 5
+## 1台ぶんの数: 番号・x・y・車体の向き・砲台の向き・姿と音の様子2つ（Tank.get_view_look）。
+const TANK_VALUES: int = 7
+## start の session を省いたときの値。前の面の次の番号にする。
+const NEXT_SESSION: int = -1
 
 ## 参加する側の、自分の操作の読み方（キーボード・パッド・タッチ）。
 var reader: PlayerInput = PlayerInput.for_player(1, 1)
 var _room: NetRoom = null
+var _battle: NetBattle = null
+## いまの面の通し番号。前の面の操作や様子がおくれて届いたら、捨てられるように、いっしょに送る。
+var _session: int = 0
 var _world: World = null
 var _hosting: bool = false
 var _guest_input: NetInput = null
@@ -34,11 +40,23 @@ var _was_firing: bool = false
 func _init(room: NetRoom) -> void:
 	name = "NetPlay"
 	_room = room
+	_battle = NetBattle.new(room)
+	add_child(_battle)
+	# 人が入れかわったら、どちらの機械も 0 から数え直す（番号がずれたままだと、何も届かなくなるため）。
+	_room.members_changed.connect(_reset_sessions)
 
 
 ## 面を合わせ始める。world は、両方で同じ面データから build したもの。
-func start(world: World) -> void:
+## session は面の通し番号で、両方で同じにする。省くと、start を呼んだ回数になる（1つの部屋で、両方が同じ回数だけ呼ぶ）。
+## 参加する側が少しおくれて呼んでもよい。それまでの出来事は、NetBattle が取っておく。
+func start(world: World, session: int = NEXT_SESSION) -> void:
+	_session = _session + 1 if session == NEXT_SESSION else session
 	_world = world
+	_send_left = 0.0
+	# 前の面で押した回数を残すと、次の面のはじめに、押していない1発が出てしまう。
+	_fire_count = 0
+	_mine_count = 0
+	_was_firing = false
 	_hosting = _room.state == NetRoom.State.HOSTING
 	_tanks.clear()
 	_views.clear()
@@ -48,6 +66,7 @@ func start(world: World) -> void:
 	for child: Node in world.get_children():
 		if child is Tank and not child is Player:
 			_tanks[_tanks.size()] = child as Tank
+	_battle.start(world, _tanks, _session)
 	if _hosting:
 		_guest_input = NetInput.new()
 		if world.players.size() >= GUEST_NUMBER:
@@ -63,9 +82,17 @@ func start(world: World) -> void:
 
 
 func stop() -> void:
+	_battle.stop()
 	_world = null
 	_tanks.clear()
 	_views.clear()
+
+
+func _reset_sessions() -> void:
+	# 面もはずす。番号だけ 0 に戻すと、入り直した人の古い面と、ホストの古い面が、同じ番号でつながってしまうため。
+	stop()
+	_session = 0
+	_battle.reset()
 
 
 func _physics_process(delta: float) -> void:
@@ -79,9 +106,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_send_left += SEND_SECONDS
 	if _hosting:
-		_take_tanks.rpc_id(_room.members[GUEST_NUMBER - 1], _pack_tanks())
+		_take_tanks.rpc_id(_room.members[GUEST_NUMBER - 1], _session, _pack_tanks())
 	else:
-		_take_input.rpc_id(NetRoom.HOST_ID, reader.move, reader.aim_direction, reader.fire_held,
+		_take_input.rpc_id(NetRoom.HOST_ID, _session, reader.move, reader.aim_direction, reader.fire_held,
 				_fire_count, _mine_count)
 
 
@@ -107,7 +134,8 @@ func _pack_tanks() -> PackedFloat32Array:
 		if tank == null:
 			continue
 		var state: Vector4 = tank.get_view_state()
-		values.append_array(PackedFloat32Array([float(id), state.x, state.y, state.z, state.w]))
+		var look: Vector2 = tank.get_view_look()
+		values.append_array(PackedFloat32Array([float(id), state.x, state.y, state.z, state.w, look.x, look.y]))
 	return values
 
 
@@ -137,16 +165,22 @@ func _live_tank(id: int) -> Tank:
 
 ## 参加する側 → ホスト。古い操作があとから届いたら捨てる（unreliable_ordered）。
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func _take_input(move: Vector2, aim: Vector2, held: bool, fire_count: int, mine_count: int) -> void:
-	# 部屋に入れていない相手の操作では、動かさない。
-	if _hosting and _guest_input != null and _room.members.has(multiplayer.get_remote_sender_id()):
+func _take_input(session: int, move: Vector2, aim: Vector2, held: bool, fire_count: int,
+		mine_count: int) -> void:
+	# 部屋に入れていない相手の操作や、前の面の操作では、動かさない。
+	if (_hosting and session == _session and _guest_input != null
+			and _room.members.has(multiplayer.get_remote_sender_id())):
 		_guest_input.receive(move, aim, held, fire_count, mine_count)
 
 
 ## ホスト → 参加する側。いる戦車ぜんぶの様子。入っていない番号の戦車は、撃破されたということ。
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _take_tanks(values: PackedFloat32Array) -> void:
-	if _hosting or not is_instance_valid(_world):
+func _take_tanks(session: int, values: PackedFloat32Array) -> void:
+	# 前の面の様子を使うと、そこで撃破されていた番号の戦車が、新しい面で爆発してしまう。
+	if _hosting or session != _session or not is_instance_valid(_world):
+		return
+	# こわれた並びも同じ。「入っていない＝撃破」と読みちがえないよう、まるごと捨てる。
+	if values.size() % TANK_VALUES != 0 or not NetBattle.are_finite(values):
 		return
 	var seen: Dictionary[int, bool] = {}
 	for start_at: int in range(0, values.size() - TANK_VALUES + 1, TANK_VALUES):
@@ -157,12 +191,18 @@ func _take_tanks(values: PackedFloat32Array) -> void:
 		var shown: Vector4 = _mix(_views[id][0], _views[id][1], _blend)
 		_views[id] = [shown, Vector4(values[start_at + 1], values[start_at + 2], values[start_at + 3],
 				values[start_at + 4])]
+		var seen_tank: Tank = _live_tank(id)
+		if seen_tank != null:
+			seen_tank.show_view_look(Vector2(clampf(values[start_at + 5], 0.0, 1.0), values[start_at + 6]))
 	_blend = 0.0
 	for id: int in _views.keys():
-		if seen.has(id):
+		# 撃破の知らせを受けたゲームが、その場で stop() を呼ぶこともあるので、まだあるかも見る。
+		if seen.has(id) or not _views.has(id):
 			continue
-		_views.erase(id)
 		var tank: Tank = _live_tank(id)
 		if tank != null:
+			# 爆発と「×」の跡が、つなぎの途中の位置でなく、最後に届いた位置に出るように。
+			tank.show_view_state(_views[id][1])
 			# 撃破の爆発・音・残りの数は、いつものしくみにまかせる。
 			tank.take_hit()
+		_views.erase(id)

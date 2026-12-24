@@ -33,7 +33,7 @@ func try_fire() -> bool:
 			_fire_fan_bullet(false, bullets)
 		_turret.global_rotation = center_angle
 		_ignore_each_other(bullets)
-		Sfx.play(self, _get_fire_sound())
+		_play_fire_sound()
 		_fire_cooldown = stats.fire_interval
 	return fired
 
@@ -84,7 +84,7 @@ func _fire_fan_bullet(is_center: bool, bullets: Array[Bullet]) -> bool:
 		if not is_center and obstacle != target:
 			return false
 		(obstacle as Tank).take_hit()
-		Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
+		_puff_muzzle(shoot_dir)
 		return true
 	if obstacle != null:
 		return false
@@ -95,7 +95,7 @@ func _fire_fan_bullet(is_center: bool, bullets: Array[Bullet]) -> bool:
 	BulletPathAvoid.mark_shot(bullet, stats)
 	bullet.tree_exited.connect(_on_bullet_removed)
 	get_parent().add_child(bullet)
-	Vfx.spawn_muzzle_puff(get_parent(), _muzzle.global_position, shoot_dir)
+	_puff_muzzle(shoot_dir)
 	_live_bullets += 1
 	bullets.append(bullet)
 	return true

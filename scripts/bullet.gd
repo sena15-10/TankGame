@@ -7,6 +7,14 @@ extends CharacterBody2D
 ## すり抜けを防ぐため、移動は move_and_collide() で行う。
 ## 通常弾より速い弾（高速弾）は、見分けられるように青白く細長くし、後ろにロケットの炎を描く。
 
+## 下の3つは、Wi-Fi で相手の画面に同じ弾を見せるための知らせ（NetBattleHost が聞く。1台で遊ぶときは、だれも聞かない）。
+## 壁で跳ね返った（position と direction は、跳ね返った場所と、そのあとの向きになっている）。
+signal bounced
+## 反射の回数を使い切って壁に当たった。
+signal burst(hit_position: Vector2, wall_normal: Vector2)
+## 弾どうしがぶつかった（ぶつかりに行った側の弾だけが出す）。
+signal cancelled(hit_position: Vector2)
+
 ## 通常弾の速度（px/秒）。仕様の 4.8 マス/秒 × 32 = 約154。setup で指定しなかったときの値。
 const SPEED: float = 154.0
 const RADIUS: float = 5.0
@@ -96,6 +104,11 @@ func get_speed() -> float:
 	return _speed
 
 
+## あと何回、壁で跳ね返れるか。
+func get_bounces_left() -> int:
+	return _bounces_left
+
+
 func _process(delta: float) -> void:
 	_flame_time += delta
 	queue_redraw()
@@ -154,6 +167,7 @@ func _physics_process(delta: float) -> void:
 		if collider is Bullet:
 			Vfx.spawn_bullet_cancel(get_parent(), collision.get_position())
 			Sfx.play(self, Sfx.BULLET_HIT, 2.0, 0.06)
+			cancelled.emit(collision.get_position())
 			(collider as Bullet).queue_free()
 			queue_free()
 			return
@@ -161,15 +175,22 @@ func _physics_process(delta: float) -> void:
 		var wall_normal: Vector2 = _snap_to_axis(collision.get_normal())
 		if _bounces_left <= 0:
 			_spawn_wall_explosion(collision.get_position(), wall_normal)
+			burst.emit(collision.get_position(), wall_normal)
 			queue_free()
 			return
 		_bounces_left -= 1
-		Sfx.play(self, Sfx.RICOCHET, 2.0, 0.08)
-		Vfx.spawn_ricochet_spark(get_parent(), collision.get_position(), wall_normal)
-		direction = direction.bounce(wall_normal)
-		_sprite.rotation = direction.angle()
+		_turn_to(direction.bounce(wall_normal), collision.get_position(), wall_normal)
+		bounced.emit()
 		# このフレームで進み残した分を、反射後の向きで進める。
 		motion = collision.get_remainder().bounce(wall_normal)
+
+
+## 跳ね返りの音と火花を出して、向きを変える。
+func _turn_to(new_direction: Vector2, hit_position: Vector2, wall_normal: Vector2) -> void:
+	Sfx.play(self, Sfx.RICOCHET, 2.0, 0.08)
+	Vfx.spawn_ricochet_spark(get_parent(), hit_position, wall_normal)
+	direction = new_direction
+	_sprite.rotation = direction.angle()
 
 
 ## 反射できる回数をすべて使い切って壁に当たった場所に、小爆発エフェクトを出す。
