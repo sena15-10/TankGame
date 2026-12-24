@@ -41,7 +41,7 @@ func _ready() -> void:
 			| Constants.LAYER_HOLE)
 	if input == null:
 		input = PlayerInput.for_player(player_number)
-	_update_aim_line()
+	update_aim_line()
 	if PLAYER_COLORS.has(player_number):
 		_body_sprite.modulate = PLAYER_COLORS[player_number]
 		_turret_sprite.modulate = PLAYER_COLORS[player_number]
@@ -51,7 +51,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	input.read(self)
-	_update_aim_line()
+	update_aim_line()
 	move_tank(input.move, delta)
 	if not input.aim_direction.is_zero_approx():
 		aim_turret_at(global_position + input.aim_direction)
@@ -65,7 +65,7 @@ func _physics_process(delta: float) -> void:
 
 ## エイム線はマウスカーソルまでのびる線なので、マウスで狙っている間だけ出す。
 ## パッドで狙っている人に出すと、その人の狙いと関係のない、カーソルへの線になってしまうため。
-func _update_aim_line() -> void:
+func update_aim_line() -> void:
 	_aim_line.visible = input.is_aiming_with_mouse()
 
 

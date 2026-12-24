@@ -112,6 +112,27 @@ func turn_turret_to_angle_at(desired_angle: float, speed_deg: float, delta: floa
 	return absf(angle_difference(_turret.global_rotation, desired_angle))
 
 
+## 見た目の様子（x・y・車体の向き・砲台の向き）。Wi-Fi で、相手の画面に同じ戦車を見せるために送る（NetPlay）。
+func get_view_state() -> Vector4:
+	return Vector4(position.x, position.y, _body.rotation, _turret.global_rotation)
+
+
+## 届いた様子のとおりに見せる。物理では動かさない（動かすのはホストだけ）。走行音とキャタピラ跡は付ける。
+func show_view_state(state: Vector4) -> void:
+	var next_position: Vector2 = Vector2(state.x, state.y)
+	if not _track_pos_initialized:
+		_last_track_pos = position
+		_track_pos_initialized = true
+	if next_position.is_equal_approx(position):
+		stop_move_sound()
+	elif _move_sfx != null and not _move_sfx.playing:
+		_move_sfx.play()
+	position = next_position
+	_body.rotation = state.z
+	_turret.global_rotation = state.w
+	_emit_track_marks()
+
+
 ## 弾が当たったときに呼ぶ。爆発を出して消える。
 func take_hit() -> void:
 	if _is_destroyed:
