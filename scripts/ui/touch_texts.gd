@@ -74,6 +74,11 @@ static func text(pc_text: String) -> String:
 	return pc_text
 
 
+## 「横向きにしてください」を出して止めているか（Wi-Fi の相手も止めるのに使う）。
+static func is_notice_shown() -> bool:
+	return is_instance_valid(_current) and _current._notice.visible
+
+
 func _init() -> void:
 	layer = LAYER_INDEX
 	# 縦向きの注意で止めている間も、向きがもどったかを見るため。

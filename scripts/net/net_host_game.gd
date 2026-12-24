@@ -6,16 +6,25 @@ extends NetGame
 ## 待つ時間がこれより長いときだけ、待っていることを出す（秒）。いつもの短い待ちで、文がちらつかないように。
 const WAIT_NOTICE_SECONDS: float = 1.0
 const TEXT_WAIT_GUEST: String = "2P の用意を待っています…"
+## 終わったあと（リザルトなど）に 2P がいなくなったときの、リザルトのお知らせ。
+const TEXT_RESULT_NOTE: String = "2P との通信が切れました。\n「やり直す」と、1人で始まります"
 
 var _is_retry: bool = false
 ## いまの面で、2P の用意を待った時間（秒）。
 var _waited: float = 0.0
+## 2P がいなくなって、1人でつづけているか。
+var _is_alone: bool = false
+## 1人になった面の番号（まだなら 0）。この面をやり直すときだけ、敵の数は2人のときのままにする。
+var _alone_stage: int = 0
+## GAME OVER かリザルトの間に 2P がいなくなったか。
+var _left_after_end: bool = false
 
 
-func _ready() -> void:
-	super()
+func _connect_flow() -> void:
 	net.flow.guest_ready.connect(_on_guest_ready)
 	net.flow.guest_lost.connect(_on_guest_lost)
+	net.pause.allows_pause = func() -> bool: return _is_game_running() and not _is_leaving
+	_notice.alone_selected.connect(_go_on_alone)
 
 
 func _process(delta: float) -> void:
@@ -33,10 +42,15 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 
 
 func _begin_intro(keep_defeated: bool) -> void:
-	if not net.flow.has_guest():
+	_is_retry = keep_defeated
+	if _is_alone:
 		super(keep_defeated)
 		return
-	_is_retry = keep_defeated
+	if not net.flow.has_guest():
+		# 画面を切りかえている間に、2P がいなくなった。
+		net.close()
+		_on_guest_lost(NetFlow.TEXT_GUEST_LEFT)
+		return
 	_waited = 0.0
 	var start: NetStart = NetStart.new()
 	start.course = GameStart.course
@@ -57,11 +71,54 @@ func _on_guest_ready() -> void:
 	super._begin_intro(_is_retry)
 
 
-## 2P がいなくなった。いまは、待っていたら待つのをやめて、そのまま続ける
-## （止めて「1人でつづける」をたずねる画面は、ここに足す）。
-func _on_guest_lost(_message: String) -> void:
+## 2P がいなくなった。遊んでいる間なら止めて、1人でつづけるかをたずねる。もう終わっていれば、リザルトで知らせるだけ。
+func _on_guest_lost(message: String) -> void:
+	if _is_leaving or _is_alone:
+		return
+	if _is_game_running():
+		_show_lost(message, true)
+		return
+	_set_alone()
+	_left_after_end = true
+	if _phase == Phase.RESULT:
+		_result_screen.set_net_note(TEXT_RESULT_NOTE)
+
+
+func _set_alone() -> void:
+	_is_alone = true
+	_alone_stage = _stage_number
+	GameStart.player_count = GameStart.MIN_PLAYERS
+
+
+## 「1人でつづける」。2P の戦車を外して、止まった所から動かす。次の面からは1人の面になる。
+func _go_on_alone() -> void:
+	_set_alone()
+	_notice.close()
+	get_tree().paused = false
+	for player: Player in _world.players.duplicate():
+		if player.player_number != GameStart.MIN_PLAYERS:
+			_world.remove_player(player)
 	if _phase == Phase.INTRO and _phase_timer.is_stopped():
+		# 2P の用意を待っていたところ。
 		super._begin_intro(_is_retry)
+	elif _phase == Phase.PLAYING and _world.players.is_empty():
+		# 1P はもう撃破されていて、動かせる戦車がない。通信が切れたのは負けではないので、残機を減らさずに、
+		# 残りの敵でこの面をやり直す。
+		_defeated_cells.append_array(_world.destroyed_enemy_cells)
+		_world.freeze()
+		ScreenWipe.run(self, _start_stage.bind(_stage_number, true))
+
+
+func _start_new_game() -> void:
+	_alone_stage = 0
+	_left_after_end = false
+	super()
+
+
+## 1人になった面をやり直すときも、2人のときに足した敵を置く。外すと、ほかの敵を先に倒していたとき、敵のいない
+## 面になって、クリアできなくなるため。
+func _players_for_enemies(stage_number: int) -> int:
+	return NetRoom.MAX_MEMBERS if stage_number == _alone_stage else super(stage_number)
 
 
 func _on_phase_timer_timeout() -> void:
@@ -97,3 +154,5 @@ func _show_result() -> void:
 			floori(_stats.play_seconds), floori(_stats.total_seconds), 1 if _stats.cleared_all else 0,
 			1 if _counts_as_run else 0])
 	super()
+	if _left_after_end:
+		_result_screen.set_net_note(TEXT_RESULT_NOTE)

@@ -172,6 +172,13 @@ func _make_player(index: int) -> Player:
 	return ride_player
 
 
+## 自機を1台、撃破ではなく外す（Wi-Fi で、その人との通信が切れたとき。ミスにも、撃破の数にも入れない）。
+func remove_player(leaving: Player) -> void:
+	players.erase(leaving)
+	leaving.queue_free()
+	retarget_enemies()
+
+
 ## position にいちばん近い、生きている自機。全員撃破されていたら null。
 func _nearest_player(from: Vector2) -> Player:
 	var nearest: Player = null

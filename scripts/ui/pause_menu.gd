@@ -66,6 +66,9 @@ func open() -> void:
 
 ## 一時停止の画面を消す。
 func close() -> void:
+	# 設定を開いている間に、Wi-Fi の相手との通信が切れたときなど。開いたままだと、次に止めたときも設定が出る。
+	if _settings_screen.visible:
+		_settings_screen.close()
 	hide()
 
 

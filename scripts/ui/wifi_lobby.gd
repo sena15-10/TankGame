@@ -6,6 +6,8 @@ extends Control
 
 ## ホストが「はじめる」を押した（2人そろっているときだけ押せる）。
 signal start_requested
+## ホストが「つづきから」を押した（同じく、2人そろっているときだけ）。
+signal continue_requested
 ## 「もどる」で閉じた。
 signal cancelled
 
@@ -33,6 +35,10 @@ const DIM_COLOR: Color = Color(0.08, 0.08, 0.08, 0.92)
 ## 並べて出す部屋の数の上限（画面からはみ出さないように）。
 const MAX_ROOM_BUTTONS: int = 2
 
+## 使う番号（確認用シーンは、遊んでいるゲームとぶつからない番号にする）。部屋さがしは、この次の番号。
+var port: int = NetRoom.PORT
+## 「つづきから」のボタンの字（例: 「つづきから（STAGE 12・ふつう）」）。空なら出さない。open の前に入れる。
+var continue_text: String = ""
 var room: NetRoom = null
 var finder: NetFinder = null
 var page: Page = Page.CHOOSE
@@ -44,6 +50,7 @@ var _make_button: Button = null
 var _search_button: Button = null
 var _connect_button: Button = null
 var _start_button: Button = null
+var _continue_button: Button = null
 var _back_button: Button = null
 var _kit: TouchMenuKit = null
 
@@ -92,11 +99,12 @@ func _ready() -> void:
 	_connect_button = _add_button(content, "ConnectButton", "この番号の部屋に入る",
 			func() -> void: _join(_address.text))
 	_start_button = _add_button(content, "StartButton", "はじめる", func() -> void: start_requested.emit())
+	_continue_button = _add_button(content, "ContinueButton", "", func() -> void: continue_requested.emit())
 	_back_button = _add_button(content, "BackButton", "もどる", back)
 	_kit = TouchMenuKit.new(self, back, content)
 	_kit.look.hide_in_touch([_back_button] as Array[CanvasItem])
-	_kit.look.enlarge([_make_button, _search_button, _connect_button, _start_button] as Array[Button],
-			DifficultySelect.TOUCH_BUTTON_SIZE, BUTTON_FONT_SIZE)
+	_kit.look.enlarge([_make_button, _search_button, _connect_button, _start_button, _continue_button]
+			as Array[Button], DifficultySelect.TOUCH_BUTTON_SIZE, BUTTON_FONT_SIZE)
 	add_child(_kit)
 	room.members_changed.connect(_refresh)
 	room.joined.connect(_show_page.bind(Page.GUEST))
@@ -115,6 +123,22 @@ func open() -> void:
 	_show_page(Page.CHOOSE)
 
 
+## 作った部屋のページを出しなおす（2P が入ったまま、難易度の画面から「もどる」で戻ったときなど）。
+func show_room() -> void:
+	show()
+	_show_page(Page.HOST)
+
+
+## いまのページの説明の上に、1行足す。
+func add_message(message: String) -> void:
+	_info.text = message + "\n" + _info.text
+
+
+## 入った部屋が終わったときのように、わけを出して、はじめのページへもどす。
+func show_closed(message: String) -> void:
+	_on_closed(message)
+
+
 ## 1つ前へもどる。部屋にいるときは、部屋を出る。
 func back() -> void:
 	room.leave()
@@ -127,13 +151,13 @@ func back() -> void:
 
 
 func _make_room() -> void:
-	if room.host_room():
-		finder.start_answering()
+	if room.host_room(port):
+		finder.start_answering(port + 1)
 		_show_page(Page.HOST)
 
 
 func _search() -> void:
-	finder.start_searching()
+	finder.start_searching(port + 1)
 	# 同じ Wi-Fi なら、アドレスは最後の番号だけちがうことが多いので、前の3つは入れておく。
 	var mine: Array[String] = NetFinder.local_addresses()
 	_address.text = "" if mine.is_empty() else mine[0].left(mine[0].rfind(".") + 1)
@@ -142,7 +166,7 @@ func _search() -> void:
 
 func _join(address: String) -> void:
 	_info.text = TEXT_CONNECTING
-	room.join_room(address.strip_edges())
+	room.join_room(address.strip_edges(), port)
 
 
 func _on_closed(message: String) -> void:
@@ -162,19 +186,32 @@ func _show_page(next: Page) -> void:
 	_address.visible = page == Page.SEARCH
 	_connect_button.visible = page == Page.SEARCH
 	_start_button.visible = page == Page.HOST
+	_continue_button.visible = page == Page.HOST and not continue_text.is_empty()
+	_continue_button.text = continue_text
 	if page == Page.GUEST:
 		finder.stop()
 	_info.text = TEXT_CHOOSE
 	_refresh()
 	_refresh_rooms()
-	var first: Control = _make_button if page == Page.CHOOSE else _back_button
+	_link_focus()
+	var first: Control = _back_button
+	if page == Page.CHOOSE:
+		first = _make_button
+	elif page == Page.HOST and room.is_full():
+		first = _start_button
 	first.grab_focus()
 	# 同じ場所のボタンを、すばやい2回押しで決めてしまわないように。
 	_kit.lock()
 
 
 func _refresh() -> void:
-	_start_button.disabled = not room.is_full()
+	if _start_button.disabled == room.is_full():
+		_start_button.disabled = not room.is_full()
+		_continue_button.disabled = _start_button.disabled
+		_link_focus()
+		if is_visible_in_tree() and page == Page.HOST:
+			# そろったら Enter ですぐ始められ、いなくなったら、押せないボタンを選んだままにしない。
+			(_back_button if _start_button.disabled else _start_button).grab_focus()
 	if page == Page.HOST:
 		var mine: Array[String] = NetFinder.local_addresses()
 		var address: String = TEXT_NO_WIFI if mine.is_empty() else " ／ ".join(PackedStringArray(mine.slice(0, 2)))
@@ -193,8 +230,20 @@ func _refresh_rooms() -> void:
 		var button: Button = _add_button(_rooms, "RoomButton", TEXT_ROOM_BUTTON % address, _join.bind(address))
 		if _kit.is_touch():
 			button.custom_minimum_size = DifficultySelect.TOUCH_BUTTON_SIZE
+	_link_focus()
 	if room.state != NetRoom.State.JOINING:
 		_info.text = TEXT_SEARCHING if finder.rooms.is_empty() else TEXT_FOUND
+
+
+## 後ろのタイトル画面のボタンへ選択が移らないよう、いま押せるものの中で選択を回す。
+func _link_focus() -> void:
+	var order: Array[Control] = [_make_button, _search_button]
+	for button: Node in _rooms.get_children():
+		order.append(button as Control)
+	order.append_array([_address, _connect_button, _start_button, _continue_button, _back_button] as Array[Control])
+	DifficultySelect._link_focus(order.filter(func(control: Control) -> bool:
+		var button: Button = control as Button
+		return control == _back_button or (control.visible and (button == null or not button.disabled))))
 
 
 func _add_label(parent: Control, font_size: int) -> Label:

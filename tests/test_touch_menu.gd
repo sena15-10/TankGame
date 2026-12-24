@@ -1,7 +1,7 @@
 extends Node
 ## タッチで遊ぶときの、重ねる画面の共通の部品（TouchMenuKit・TouchMenuLook）と、人数・難易度の画面の確認用。
 ## 始まるとすぐ、次のことを自動で調べて OK / NG を出す:
-## ・人数を飛ばす: タッチでパッドがないとき、「はじめから」で人数の画面を出さずに難易度の画面を出す。
+## ・人数を飛ばす: タッチでパッドがなく、「Wi-Fi で2人」も使えないとき（スマホのブラウザ）、「はじめから」で人数の画面を出さずに難易度の画面を出す。
 ## 　難易度の画面の「もどる」で、人数の画面も通りこしてタイトルまでもどる
 ## ・もどる: 左の帯の中に大きな「もどる」が出て、元の「もどる」とキーの操作の説明は隠れる
 ## ・大きさ: 難易度のボタンが高さ 76 以上・文字 30・すきま 22。幕が窓ぜんぶをおおい、濃い
@@ -64,11 +64,13 @@ func _ready() -> void:
 	var before: Array = _snapshot()
 	TouchControls.active = true
 	await _frames(3)
+	PlayerSelect.wifi_available = false
 	var skip: Check = _result(await _check_skip(), "人数を飛ばす")
 	var back: Check = _result(await _check_back(), "もどる")
 	var size: Check = _result(_check_size(), "大きさ")
 	var lock: Check = _result(await _check_lock(), "押せない時間")
 	var previous: Check = _result(await _check_previous(), "前回")
+	PlayerSelect.wifi_available = true
 	var pc: Check = _result(await _check_pc(before), "PC にもどす")
 	_label.text = "タッチの重ねる画面の確認: 人数を飛ばす %s / もどる %s / 大きさ %s / 押せない時間 %s / 前回 %s / PC にもどす %s" % [
 			CHECK_PLAIN[skip], CHECK_PLAIN[back], CHECK_PLAIN[size], CHECK_PLAIN[lock], CHECK_PLAIN[previous],

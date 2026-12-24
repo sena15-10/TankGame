@@ -13,6 +13,13 @@ var _is_wiping: bool = false
 
 func _ready() -> void:
 	super()
+	if net.room.state != NetRoom.State.JOINED and _notice.mode != NetNotice.Mode.LOST:
+		# この画面に切りかえている間に、ホストがいなくなった。
+		_on_host_lost(NetRoom.TEXT_HOST_LEFT)
+
+
+
+func _connect_flow() -> void:
 	net.flow.step_arrived.connect(_on_step_arrived)
 	net.flow.host_lost.connect(_on_host_lost)
 
@@ -96,6 +103,7 @@ func _show_host_result(values: PackedInt32Array) -> void:
 	_stats.cleared_all = values[5] == 1
 	var info: ResultScreen.RunInfo = ResultScreen.RunInfo.new()
 	info.waits_for_host = true
+	info.net_note = ResultScreen.WAIT_HOST_TEXT
 	info.counted = values[6] == 1
 	if info.counted:
 		info.title_name = RunTitles.name_for(
@@ -103,13 +111,19 @@ func _show_host_result(values: PackedInt32Array) -> void:
 	_result_screen.show_result(_stats, info, CourseStages.label(GameStart.course, _stats.reached_stage))
 
 
-## 続けられなくなった。いまは、面を止めてわけを出すだけ（「タイトルへ」のボタンのある画面は、ここに足す）。
+## 続けられなくなった。面を止めて、わけと「タイトルへ」を出す。リザルトは見たままにして、お知らせだけを変える。
 func _on_host_lost(message: String) -> void:
+	if _is_leaving:
+		return
+	if _result_screen.visible:
+		_result_screen.set_net_note(message)
+		return
 	if _world != null:
 		_world.freeze()
 	_stop_bgm()
 	_stage_intro.hide()
-	_show_message("", message)
+	_show_message("", "")
+	_show_lost(message, false)
 
 
 # --- 参加する側では決めないこと ---

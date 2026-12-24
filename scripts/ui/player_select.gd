@@ -7,14 +7,17 @@ extends Control
 ## （完成形の並びが今から分かるように）。作ったら、player_select.tscn で disabled と focus_mode を戻し、ここでつなぐ。
 ## 2P からはゲームパッドで動かすので（scripts/player_input.gd）、パッドが足りないときは注意を出す。
 ## 選べなくはしない。あとからパッドをつないでも動かせる作りなので（Godot はつないだ順に番号を付けるため）。
-## ただし、タッチで遊んでいてパッドが1台もないときは、1人しか選べないので、この画面は出さずに1人で進む
-## （スマホの1人用。仕様書 4-1）。
+## 「Wi-Fi で2人」は、部屋の画面（TitleWifi）へ進む。ブラウザ版では通信のしくみが使えないので出さない（仕様書 8-1）。
+## タッチで遊んでいてパッドが1台もないときは、「1人」と「Wi-Fi で2人」だけを出す。Wi-Fi も使えなければ、1人しか
+## 選べないので、この画面は出さずに1人で進む（スマホの1人用。仕様書 4-1）。
 ## 選んだ人数はシグナルで知らせるだけにして、何面からどう始めるかはタイトル画面が決める。
 
 ## 人数（とモード）が選ばれた（画面はもう閉じてある）。
 signal players_selected(count: int)
 ## 人数の段で「もどる」か Esc を押して、選ばずに閉じた。
 signal cancelled
+## 「Wi-Fi で2人」が選ばれた（画面はもう閉じてある）。
+signal wifi_selected
 
 enum Step {
 	COUNT,  ## 人数をえらぶ段。
@@ -27,6 +30,8 @@ const MODE_HEADING: String = "モードをえらぶ"
 const COUNT_TEXT: String = "%d人"
 ## 人数のボタンのノード名。%d に人数が入る（例: 2人は Players2Button）。
 const COUNT_BUTTON_NAME: String = "Players%dButton"
+const WIFI_TEXT: String = "Wi-Fi で2人"
+const WIFI_BUTTON_NAME: String = "WifiButton"
 ## 人数のボタンの大きさ（px）と文字の大きさ。難易度をえらぶ画面のボタンにそろえる。
 const COUNT_BUTTON_SIZE: Vector2 = Vector2(240.0, 46.0)
 const COUNT_BUTTON_FONT_SIZE: int = 22
@@ -40,12 +45,18 @@ const PAD_INFO_COLOR: Color = Color(0.85, 0.85, 0.85)
 const PAD_SHORT_COLOR: Color = Color(1.0, 0.65, 0.25)
 ## タッチで遊ぶときのボタンの大きさ・文字の大きさ・すきま（難易度をえらぶ画面にそろえる。仕様書 4-1）。
 const TOUCH_SEPARATION: int = DifficultySelect.TOUCH_SEPARATION
+## 人数の段は、パッドがあるとボタンが5つになるので、画面に入るようにすきまをつめる。
+const TOUCH_COUNT_SEPARATION: int = 12
+
+## Wi-Fi で遊べるか（確認用シーンで、ブラウザ版の画面を確かめるときだけ変える）。
+static var wifi_available: bool = not OS.has_feature("web")
 
 var _step: Step = Step.COUNT
 ## 人数の段で選んだ人数。モードの段から「もどる」で戻ったときも、この人数のボタンを選んでおく。
 var _count: int = GameStart.MIN_PLAYERS
 ## 人数 → そのボタン。
 var _count_buttons: Dictionary[int, Button] = {}
+var _wifi_button: Button = null
 var _touch_kit: TouchMenuKit = null
 
 @onready var _heading_label: Label = %HeadingLabel
@@ -66,6 +77,14 @@ func _ready() -> void:
 		button.pressed.connect(_on_count_pressed.bind(count))
 		_count_list.add_child(button)
 		_count_buttons[count] = button
+	_wifi_button = Button.new()
+	_wifi_button.name = WIFI_BUTTON_NAME
+	_wifi_button.text = WIFI_TEXT
+	_wifi_button.custom_minimum_size = COUNT_BUTTON_SIZE
+	_wifi_button.add_theme_font_size_override("font_size", COUNT_BUTTON_FONT_SIZE)
+	_wifi_button.pressed.connect(_on_wifi_pressed)
+	_wifi_button.visible = wifi_available
+	_count_list.add_child(_wifi_button)
 	_coop_button.pressed.connect(_finish)
 	_back_button.pressed.connect(_back)
 	# 画面を出している間にパッドを抜き差ししても、パッドの説明が今の台数になるようにする。
@@ -74,10 +93,11 @@ func _ready() -> void:
 	_touch_kit.look.hide_in_touch([_back_button, $Content/HintLabel] as Array[CanvasItem])
 	var buttons: Array[Button] = []
 	buttons.assign(_count_buttons.values())
-	buttons.append_array([_coop_button, %VersusButton as Button] as Array[Button])
+	buttons.append_array([_wifi_button, _coop_button, %VersusButton as Button] as Array[Button])
 	_touch_kit.look.enlarge(buttons, DifficultySelect.TOUCH_BUTTON_SIZE, DifficultySelect.TOUCH_FONT_SIZE)
-	_touch_kit.look.spread(_count_list, TOUCH_SEPARATION)
+	_touch_kit.look.spread(_count_list, TOUCH_COUNT_SEPARATION)
 	_touch_kit.look.spread(_mode_list, TOUCH_SEPARATION)
+	_touch_kit.touch_changed.connect(_on_touch_changed)
 	add_child(_touch_kit)
 
 
@@ -97,8 +117,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## 始められる）。at_mode が true で count が2人以上なら、モードの段から始める（難易度の画面から戻ったとき）。
 func open(count: int, at_mode: bool = false) -> void:
 	_count = clampi(count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS)
-	if _touch_solo():
-		# タッチでパッドがないときは、この画面を出さない。難易度の画面から「もどる」で戻ってきたとき（at_mode）は、
+	if _touch_solo() and not wifi_available:
+		# タッチでパッドも Wi-Fi もないときは、この画面を出さない。難易度の画面から「もどる」で戻ってきたとき（at_mode）は、
 		# この画面も通りこして、タイトルまでもどす（もどった先に、選べない画面が出ないように）。
 		_count = GameStart.MIN_PLAYERS
 		hide()
@@ -119,12 +139,6 @@ func _show_count_step() -> void:
 	_heading_label.text = COUNT_HEADING
 	_mode_list.hide()
 	_count_list.show()
-	var focus_order: Array[Control] = []
-	for count: int in _count_buttons:
-		focus_order.append(_count_buttons[count])
-	focus_order.append(_back_button)
-	# 後ろのタイトル画面のボタンへ選択が移らないよう、選択をこの画面の中で回す（難易度の画面と同じつなぎ方）。
-	DifficultySelect._link_focus(focus_order)
 	_update_count_buttons()
 	_update_pad_label()
 	_count_buttons[_count].grab_focus()
@@ -151,6 +165,11 @@ func _on_count_pressed(count: int) -> void:
 		_finish()
 	else:
 		_show_mode_step()
+
+
+func _on_wifi_pressed() -> void:
+	hide()
+	wifi_selected.emit()
 
 
 func _finish() -> void:
@@ -181,17 +200,32 @@ func _update_pad_label() -> void:
 	_pad_label.add_theme_color_override("font_color", PAD_SHORT_COLOR if short else PAD_INFO_COLOR)
 
 
-## タッチで遊んでいてパッドが1台もないときは、2人からのボタンを押せなくする（2P からはパッドで動かすため）。
+## タッチで遊んでいてパッドが1台もないときは、2人からのボタンを出さない（2P からはパッドで動かすため）。
 func _update_count_buttons() -> void:
+	_wifi_button.visible = wifi_available
 	var solo: bool = _touch_solo()
 	for count: int in _count_buttons:
-		_count_buttons[count].disabled = solo and count > GameStart.MIN_PLAYERS
+		_count_buttons[count].visible = not solo or count <= GameStart.MIN_PLAYERS
 	if solo:
 		_count = GameStart.MIN_PLAYERS
+	# 後ろのタイトル画面のボタンへ選択が移らないよう、選択をこの画面の中で回す（難易度の画面と同じつなぎ方）。
+	var focus_order: Array[Control] = []
+	for button: Button in _count_buttons.values() + [_wifi_button, _back_button]:
+		if button.visible or button == _back_button:
+			focus_order.append(button)
+	DifficultySelect._link_focus(focus_order)
 
 
 func _touch_solo() -> bool:
 	return TouchTexts.prefers_touch() and Input.get_connected_joypads().is_empty()
+
+
+## 画面を出したままマウスやキーに持ちかえたら、隠していた「2人」〜「4人」を出す。逆に、さわったときは隠さない
+## （タッチ画面つきの PC で「2人」をさわったとたんに、ボタンが消えてしまわないように）。
+func _on_touch_changed(touch: bool) -> void:
+	if not touch:
+		_update_count_buttons()
+		_update_pad_label()
 
 
 func _on_joy_connection_changed(_device: int, _connected: bool) -> void:

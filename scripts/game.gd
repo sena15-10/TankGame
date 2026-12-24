@@ -253,7 +253,7 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	# 協力プレイでは、人数に合わせて敵を足す（仕様書 8-1）。
 	# 倒れた敵を外すより先に足すのは、足した敵もミスの前に倒れたら、やり直しで出てこないようにするため
 	# （足す位置は毎回同じなので、開始マスで見分けられる）。
-	CoopEnemies.add(data, GameStart.player_count)
+	CoopEnemies.add(data, _players_for_enemies(stage_number))
 	# 「残り1台」の BGM の層は、はじめから1台の面では入れないので、倒れた敵を外す前の数を覚えておく（仕様書 11-1）。
 	_stage_enemy_count = data.enemy_types.size()
 	# 開始表示の台数と画面上部の「敵 N」も、外したあとの残りの数になる。
@@ -279,6 +279,11 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_phase = Phase.INTRO
 	_show_message(CourseStages.label(GameStart.course, stage_number), "")
 	_begin_intro(keep_defeated)
+
+
+## 面 stage_number に、何人ぶんの敵を置くか（Wi-Fi で、とちゅうから1人になった面だけ、遊ぶ人数とちがう）。
+func _players_for_enemies(_stage: int) -> int:
+	return GameStart.player_count
 
 
 ## 作った面の開始表示を始める。_start_stage と分けるのは、Wi-Fi の2人では、相手の用意ができるまで待ってから

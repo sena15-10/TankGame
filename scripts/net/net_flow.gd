@@ -40,6 +40,8 @@ const LEAVE_SECONDS: float = 0.5
 const TEXT_GUEST_LEFT: String = "2P との通信が切れました"
 const TEXT_DIFFERENT_STAGE: String = "2人のゲームの面がちがいます。\n両方を同じ版にしてください"
 
+## ホスト: 返事を待つ時間を数えない間は true を返すもの（一時停止・アプリを離れたとき。NetHolder が入れる）。
+var is_held: Callable = Callable()
 var _room: NetRoom = null
 ## いまの面の通し番号。ホストが面を始めるたびに 1 ふやす。
 var _session: int = 0
@@ -65,7 +67,7 @@ func _init(room: NetRoom) -> void:
 
 
 func _process(delta: float) -> void:
-	if _ready_left > 0.0:
+	if _ready_left > 0.0 and not (is_held.is_valid() and bool(is_held.call())):
 		_ready_left -= delta
 		if _ready_left <= 0.0:
 			# 返事がないので、切れたことにする（このあと members_changed が来る）。

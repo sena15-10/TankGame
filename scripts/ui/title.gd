@@ -10,6 +10,8 @@ extends Control
 ## 「はじめから」と「面をえらぶ（テスト用）」は、人数とモードをえらぶ画面（PlayerSelect）→ 難易度をえらぶ画面
 ## （DifficultySelect）の順に選んでから始める（仕様書 4-3 の 1）。難易度の画面の「もどる」は、人数の画面へ戻る。
 ## 「つづきから」は、セーブに人数を書いていないので、1人で始める。
+## 人数の画面の「Wi-Fi で2人」は、部屋の画面（TitleWifi）で2人そろってから、難易度をえらんで始める。セーブの面から
+## 2人で遊ぶときは、部屋の画面の「つづきから」を使う（仕様書 8-1）。
 ## タイトルの下に、通しの記録（「はじめから」で、つづきからを使わずに進めた面）の称号を出す。
 ## 右下には、集めたメダル（Medals）を並べる。上の段は本編のメダル、下の段はエクストラの勲章。
 ## 持っていないメダルは灰色の「？」になる。
@@ -70,6 +72,8 @@ var _pending_stage: int = GameStart.FIRST_STAGE
 var _pending_course: RunRecord.Course = RunRecord.Course.MAIN
 var _pending_players: int = GameStart.MIN_PLAYERS
 var _bgm_player: AudioStreamPlayer = null
+## 「Wi-Fi で2人」の、部屋からゲームへ移るまで。
+var _wifi: TitleWifi = null
 
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
@@ -123,6 +127,13 @@ func _ready() -> void:
 	_stage_select_panel.hide()
 	_player_select.players_selected.connect(_on_players_selected)
 	_player_select.cancelled.connect(_on_player_select_cancelled)
+	_player_select.wifi_selected.connect(_on_wifi_selected)
+	_wifi = TitleWifi.new(self)
+	_wifi.start_requested.connect(_on_wifi_start_requested)
+	_wifi.interrupted.connect(_difficulty_select.hide)
+	_wifi.cancelled.connect(func() -> void: _player_select.open(GameStart.player_count))
+	_wifi.leave_requested.connect(_leave_to)
+	add_child(_wifi)
 	_ride_select.save_path = save_path
 	_ride_select.record_path = record_path
 	_ride_select.ride_selected.connect(_on_ride_selected)
@@ -221,6 +232,23 @@ func _on_players_selected(count: int) -> void:
 	_difficulty_select.open(GameStart.difficulty)
 
 
+## 「はじめから」から来たときだけ、部屋の画面に「つづきから」も出す（エクストラと面えらびには、つづきからが無い）。
+func _on_wifi_selected() -> void:
+	var from_start: bool = _pending_mode == GameStart.Mode.NEW_GAME and _pending_course == RunRecord.Course.MAIN
+	_wifi.open(_continue_button.text if from_start and not _continue_button.disabled else "")
+
+
+## Wi-Fi のホストが「はじめる」か「つづきから」を押した。「つづきから」の難易度は、セーブしてあるもの。
+func _on_wifi_start_requested(continues: bool) -> void:
+	if continues:
+		GameStart.mode = GameStart.Mode.CONTINUE
+		GameStart.course = RunRecord.Course.MAIN
+		continue_selected.emit()
+		_change_to_game()
+	else:
+		_difficulty_select.open(GameStart.difficulty)
+
+
 func _on_player_select_cancelled() -> void:
 	_return_focus.grab_focus()
 
@@ -230,7 +258,9 @@ func _on_difficulty_selected(level: Difficulty.Level) -> void:
 	GameStart.stage_number = _pending_stage
 	GameStart.course = _pending_course
 	GameStart.difficulty = level
-	GameStart.player_count = _pending_players
+	# Wi-Fi の人数は、ゲームの画面（NetGame）が決める。
+	if not _wifi.is_choosing():
+		GameStart.player_count = _pending_players
 	if game_scene_path.is_empty():
 		# ゲームへ移らない確認用シーンでも続けて試せるよう、開いたボタンへ選択を戻しておく。
 		_return_focus.grab_focus()
@@ -250,13 +280,16 @@ func _on_difficulty_select_cancelled() -> void:
 	if _pending_mode == GameStart.Mode.SPECIAL:
 		_ride_select.open(GameStart.ride_type, true)
 		return
+	if _wifi.is_choosing():
+		_wifi.reopen()
+		return
 	_player_select.open(_pending_players, true)
 
 
 func _change_to_game() -> void:
 	if game_scene_path.is_empty():
 		return
-	_leave_to(game_scene_path)
+	_leave_to(_wifi.take_host_scene() if _wifi.is_choosing() else game_scene_path)
 
 
 ## ほかのシーンへ移る。BGM は、画面がふさがる間に小さくする（ぶつっと切れて聞こえないように）。

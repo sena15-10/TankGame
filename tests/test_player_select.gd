@@ -1,6 +1,6 @@
 extends Node
 ## 人数とモードをえらぶ画面（仕様書 4-3 の 1・8-1）の確認用。タイトル画面を出し、次のことを自動で調べて OK / NG を出す:
-## ・ボタン: 最初は出ていない。「はじめから」で開くと「1人」〜「4人」「もどる」が上から並び、「1人」が選ばれている
+## ・ボタン: 最初は出ていない。「はじめから」で開くと「1人」〜「4人」「Wi-Fi で2人」「もどる」が上から並び、「1人」が選ばれている
 ## ・1人: 「1人」を選ぶと、モードの段を通らずに難易度の画面が出る。難易度を選ぶと、GameStart の人数が 1 になる
 ## ・2人: 「2人」を選ぶとモードの段になり、「協力プレイ」が選ばれ、「対戦プレイ」は灰色で押せない。
 ##   パッドが足りなければ注意が出る。協力プレイ → 難易度を選ぶと、GameStart の人数が 2 になり、合図が出る
@@ -15,7 +15,7 @@ enum Check { WAITING, OK, NG }
 
 const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
-const EXPECTED_TEXTS: Array[String] = ["1人", "2人", "3人", "4人", "もどる"]
+const EXPECTED_TEXTS: Array[String] = ["1人", "2人", "3人", "4人", "Wi-Fi で2人", "もどる"]
 const COUNT_BUTTON: String = "PlayerSelect/%%CountList/Players%dButton"
 const NORMAL_LABEL: String = "ふつう"
 ## パッドが足りないときの注意に入っている言葉。

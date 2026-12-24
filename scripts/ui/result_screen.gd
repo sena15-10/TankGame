@@ -35,6 +35,8 @@ class RunInfo:
 	var medal_news: Array[String] = []
 	## Wi-Fi の 2P の画面か。「やり直す」を出さず、ホストを待っていることを知らせる。
 	var waits_for_host: bool = false
+	## Wi-Fi の相手についてのお知らせ（「ホストを待っています」など。空なら出さない）。
+	var net_note: String = ""
 
 @onready var _heading_label: Label = %HeadingLabel
 @onready var _stage_value: Label = %StageValue
@@ -50,6 +52,7 @@ class RunInfo:
 
 ## タッチで遊ぶときの並べ方（ResultScreenTouch）。
 var _touch: ResultScreenTouch = null
+var _run_info: RunInfo = null
 
 
 func _ready() -> void:
@@ -83,7 +86,14 @@ func show_result(stats: GameStats, run_info: RunInfo = null, stage_label: String
 	_touch.kit.lock()
 
 
+## 出している間に、Wi-Fi の相手についてのお知らせを変える（show_result に run_info を渡したときだけ）。
+func set_net_note(text: String) -> void:
+	_run_info.net_note = text
+	_show_run_info(_run_info)
+
+
 func _show_run_info(run_info: RunInfo) -> void:
+	_run_info = run_info
 	var counted: bool = run_info != null and run_info.counted
 	_rank_name.visible = counted
 	_rank_value.visible = counted
@@ -93,8 +103,8 @@ func _show_run_info(run_info: RunInfo) -> void:
 		lines.append(NEW_RECORD_TEXT)
 	elif run_info != null and run_info.not_counted:
 		lines.append(NOT_COUNTED_TEXT)
-	if run_info != null and run_info.waits_for_host:
-		lines.append(WAIT_HOST_TEXT)
+	if run_info != null and not run_info.net_note.is_empty():
+		lines.append(run_info.net_note)
 	if counted:
 		lines.append_array(run_info.medal_news)
 	var note: String = "\n".join(lines)

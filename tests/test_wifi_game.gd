@@ -283,15 +283,19 @@ func _check_mismatch() -> void:
 	await _wait(NetFlow.LEAVE_SECONDS + SETTLE_SECONDS)
 	_add("面がちがう", messages == [NetFlow.TEXT_DIFFERENT_STAGE, NetFlow.TEXT_DIFFERENT_STAGE]
 			and _nets[HOST].room.state == NetRoom.State.IDLE
-			and _games[GUEST]._hint_label.text == NetFlow.TEXT_DIFFERENT_STAGE and not _world(GUEST).can_process(),
+			and _both(func(index: int) -> bool:
+				return (_games[index]._notice.mode == NetNotice.Mode.LOST and get_tree().paused
+						and _games[index]._notice.message() == NetFlow.TEXT_DIFFERENT_STAGE))
+			and not _world(GUEST).can_process(),
 			str(messages).replace("\n", ""))
 
 
-## 2P から返事がないまま時間がすぎたら、切れたことにして、ホストのゲームは止まらずに進む。
+## 2P から返事がないまま時間がすぎたら、切れたことにする。「1人でつづける」で、1人の開始表示から始まる。
 func _check_no_answer() -> void:
 	for game: NetGame in _games:
 		game.queue_free()
 	await get_tree().process_frame
+	get_tree().paused = false
 	await _join()
 	var messages: Array[String] = [""]
 	_nets[HOST].flow.guest_lost.connect(func(message: String) -> void: messages[0] = message, CONNECT_ONE_SHOT)
@@ -299,8 +303,11 @@ func _check_no_answer() -> void:
 	await _wait(SETTLE_SECONDS)
 	var waiting: bool = _nets[HOST].flow.is_waiting_guest()
 	_nets[HOST].flow._ready_left = SETTLE_SECONDS
+	await _wait_until(func() -> bool: return _games[HOST]._notice.mode == NetNotice.Mode.LOST)
+	var asked: bool = _is_phase(HOST, NetGame.Phase.INTRO) and get_tree().paused
+	_games[HOST]._notice.alone_selected.emit()
 	await _wait_until(func() -> bool: return _is_phase(HOST, NetGame.Phase.PLAYING))
-	_add("返事がない", waiting and messages[0] == NetFlow.TEXT_GUEST_LEFT and _is_phase(HOST, NetGame.Phase.PLAYING)
+	_add("返事がない", waiting and asked and _world(HOST).players.size() == 1 and messages[0] == NetFlow.TEXT_GUEST_LEFT and _is_phase(HOST, NetGame.Phase.PLAYING)
 			and _nets[HOST].room.state == NetRoom.State.IDLE and _nets[GUEST].room.state == NetRoom.State.IDLE
 			and not _nets[GUEST].flow.has_start())
 	_open(GUEST)

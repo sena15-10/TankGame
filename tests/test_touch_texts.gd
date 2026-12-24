@@ -3,7 +3,7 @@ extends Node
 ## ・言葉: タッチにすると、タイトル・難易度・人数・乗る色・設定の説明がタッチの文になり、マウスにもどすと PC の文にもどる
 ## ・あとから出た画面: タッチにしたあとに出した一時停止の画面も、タッチの文になる
 ## ・PC だけ: タッチのときは、設定のキーの割り当てが隠れる（「ステージメイク」は、タッチでも押せる）。PC にもどすと元どおり
-## ・人数: タッチでパッドがないときは、人数の画面を出さずに1人で進む。PC なら画面が出て 2人〜4人 も押せる
+## ・人数: タッチでパッドがないときは「1人」と「Wi-Fi で2人」だけを出す。Wi-Fi も使えなければ、画面を出さずに1人で進む。PC なら画面が出て 2人〜4人 も押せる
 ## ・練習: 遊び方の説明と最後の文が、タッチの文になる（キーの名前が出ない段は PC と同じ文）
 ## ・縦向き: タッチで縦長の窓にすると「横向きにしてください」が出て止まる。横にもどすと消えて動く。PC では出さない
 ## ・表: 表（TouchTexts.TEXTS）の PC の文が、どれも今の画面かスクリプトにある（文を直して表を直し忘れていないか）
@@ -109,20 +109,27 @@ func _check_players() -> bool:
 	var select: PlayerSelect = _title.get_node("PlayerSelect") as PlayerSelect
 	var pad_label: Label = select.get_node("Content/PadLabel") as Label
 	await _set_touch(true)
-	# タッチでパッドがないときは、1人しか選べないので、人数の画面は出さずに1人で進む（仕様書 4-1）。
+	var two: Button = select.get_node("Content/CountList/Players2Button") as Button
+	var wifi: Button = select.get_node("Content/CountList/WifiButton") as Button
+	select.open(2)
+	await _frames(1)
+	var wifi_ok: bool = select.visible and wifi.visible and not two.visible and pad_label.text == PlayerSelect.TOUCH_SOLO_TEXT
+	select.hide()
+	# Wi-Fi も使えない（スマホのブラウザ）ときは、1人しか選べないので、人数の画面は出さずに1人で進む（仕様書 4-1）。
+	PlayerSelect.wifi_available = false
 	var counts: Array[int] = []
 	var record: Callable = func(count: int) -> void: counts.append(count)
 	select.players_selected.connect(record)
 	select.open(2)
 	await _frames(1)
 	select.players_selected.disconnect(record)
+	PlayerSelect.wifi_available = true
 	(_title.get_node("DifficultySelect") as Control).hide()
-	var two: Button = select.get_node("Content/CountList/Players2Button") as Button
-	var touch_ok: bool = not select.visible and counts.size() == 1 and counts[0] == GameStart.MIN_PLAYERS
+	var touch_ok: bool = wifi_ok and not select.visible and counts.size() == 1 and counts[0] == GameStart.MIN_PLAYERS
 	await _set_touch(false)
 	select.open(2)
 	await _frames(1)
-	var pc_ok: bool = not two.disabled and pad_label.text != PlayerSelect.TOUCH_SOLO_TEXT
+	var pc_ok: bool = two.visible and not two.disabled and pad_label.text != PlayerSelect.TOUCH_SOLO_TEXT
 	select.hide()
 	if not touch_ok or not pc_ok:
 		print("  人数: タッチ %s・PC %s（パッド %d 台）" % [touch_ok, pc_ok, Input.get_connected_joypads().size()])

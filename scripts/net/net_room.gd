@@ -17,7 +17,7 @@ signal closed(message: String)
 enum State { IDLE, HOSTING, JOINING, JOINED }
 
 ## 通信の決まりの版。通信の中身を変えたら 1 ふやす（ちがう版どうしで遊んで、画面がずれないように）。
-const NET_VERSION: int = 3
+const NET_VERSION: int = 4
 const PORT: int = 28460
 ## 部屋の人数の上限。まず 2 人で作る。
 const MAX_MEMBERS: int = 2
@@ -29,6 +29,14 @@ const JOIN_TIMEOUT: float = 6.0
 const KICK_SECONDS: float = 1.0
 const HELLO_SECONDS: float = 5.0
 const HOST_ID: int = 1
+## 急に電源が切れた・Wi-Fi から外れたとき、切れたことにするまでの時間（ミリ秒）。ENet のもとの値では 30 秒より長くかかり、
+## その間、動かない相手と戦い続けることになるため。ENet は、間を2倍ずつ延ばして送り直すときにだけ時間を見るので、
+## 気づくのは、この1〜2倍（6〜12 秒）になる。短すぎると、面を作るのに時間のかかる、おそいスマホで切れてしまう。
+const LOST_MSEC: int = 6000
+## 相手がアプリを離れている間は、これだけ待つ（ミリ秒。気づくのは、同じく1〜2倍）。
+const PATIENT_MSEC: int = 60000
+## 返事がないとき、待つ時間を何倍まで延ばしながら送り直すか（ENet のもとの値と同じ）。
+const RESEND_LIMIT: int = 32
 
 const TEXT_CANNOT_HOST: String = "部屋を作れませんでした。\nこのゲームを2つ開いていないか確かめてください"
 const TEXT_CANNOT_JOIN: String = "部屋が見つかりませんでした。\n同じ Wi-Fi か、アドレスが合っているか確かめてください"
@@ -131,6 +139,23 @@ func drop_member(id: int) -> void:
 	_send_members()
 
 
+## 送る前のものを、いますぐ送り出す（アプリを離れるときなど、次のフレームが来ないかもしれないとき）。
+func flush() -> void:
+	var peer: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if peer != null and peer.host != null:
+		peer.host.flush()
+
+
+## 返事がなくても、長く待つ（patient が true）か、ふだんどおりに切れたことにするか。
+func set_patient(patient: bool) -> void:
+	var peer: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if peer == null:
+		return
+	var msec: int = PATIENT_MSEC if patient else LOST_MSEC
+	for id: int in multiplayer.get_peers():
+		peer.get_peer(id).set_timeout(RESEND_LIMIT, msec, msec)
+
+
 func is_full() -> bool:
 	return members.size() >= MAX_MEMBERS
 
@@ -163,6 +188,7 @@ func _send_members() -> void:
 	for id: int in members:
 		if id != HOST_ID:
 			_take_members.rpc_id(id, PackedInt32Array(members))
+	set_patient(false)
 	members_changed.emit()
 
 
@@ -192,6 +218,7 @@ func _take_members(ids: PackedInt32Array) -> void:
 	members.assign(Array(ids))
 	var first: bool = state == State.JOINING
 	state = State.JOINED
+	set_patient(false)
 	if first:
 		joined.emit()
 	members_changed.emit()

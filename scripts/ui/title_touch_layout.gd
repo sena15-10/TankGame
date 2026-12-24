@@ -46,7 +46,8 @@ const LINE_WIDTH: float = 7.0
 const LINE_LENGTH_RATIO: float = 0.56
 
 ## タイトルの上に重ねて出す画面。開いている間は ≡ を隠す（帯の上に残って、重ねて開けてしまわないように）。
-const OVERLAYS: Array[String] = ["PlayerSelect", "RideSelect", "DifficultySelect", "SettingsScreen", "%StageSelectPanel"]
+const OVERLAYS: Array[String] = ["PlayerSelect", "RideSelect", "DifficultySelect", "SettingsScreen", "%StageSelectPanel",
+		"WifiLobby"]
 
 var _title: Control = null
 ## いまタッチの並べ方にしてあるか。
@@ -114,7 +115,9 @@ func _process(delta: float) -> void:
 		(_title.get_node(path) as CanvasItem).hide()
 	var covered: bool = false
 	for path: String in OVERLAYS:
-		covered = covered or (_title.get_node(path) as CanvasItem).visible
+		# Wi-Fi の部屋の画面は、開くまで作らない。
+		var overlay: CanvasItem = _title.get_node_or_null(path) as CanvasItem
+		covered = covered or (overlay != null and overlay.visible)
 	_menu_wait = MENU_BUTTON_DELAY if covered else maxf(_menu_wait - delta, 0.0)
 	_menu_button.visible = _menu_wait <= 0.0
 	_menu_caption.visible = _menu_button.visible
