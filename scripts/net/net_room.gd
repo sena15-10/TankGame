@@ -17,7 +17,7 @@ signal closed(message: String)
 enum State { IDLE, HOSTING, JOINING, JOINED }
 
 ## 通信の決まりの版。通信の中身を変えたら 1 ふやす（ちがう版どうしで遊んで、画面がずれないように）。
-const NET_VERSION: int = 2
+const NET_VERSION: int = 3
 const PORT: int = 28460
 ## 部屋の人数の上限。まず 2 人で作る。
 const MAX_MEMBERS: int = 2
@@ -119,6 +119,16 @@ func leave() -> void:
 ## 自分が何P か（1 から）。部屋にいなければ 0。
 func my_number() -> int:
 	return members.find(multiplayer.get_unique_id()) + 1 if state != State.IDLE else 0
+
+
+## ホスト: id の人を部屋から出す（返事がないときなど）。
+func drop_member(id: int) -> void:
+	if state != State.HOSTING or not members.has(id) or id == HOST_ID:
+		return
+	# 切れた知らせを待たずに外す。待つ間に、もう切った相手へ様子を送ると、エラーが出るため。
+	members.erase(id)
+	multiplayer.multiplayer_peer.disconnect_peer(id)
+	_send_members()
 
 
 func is_full() -> bool:

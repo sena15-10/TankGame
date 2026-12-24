@@ -16,6 +16,10 @@ const NEW_RECORD_TEXT: String = "記録更新！"
 const NOT_COUNTED_TEXT: String = "「つづきから」の回は、通しの記録に入りません"
 
 
+## Wi-Fi の 2P のお知らせ（「やり直す」を選べるのは、ホストだけ）。
+const WAIT_HOST_TEXT: String = "ホストを待っています"
+
+
 ## 通しの記録（称号）について、リザルト画面に出すこと。game.gd が作って渡す。
 class RunInfo:
 	extends RefCounted
@@ -29,6 +33,8 @@ class RunInfo:
 	var not_counted: bool = false
 	## 新しくもらったメダル・星が増えたメダルのお知らせ（例: 「銀メダル★★ 獲得！」）。1 つ 1 行で出す。
 	var medal_news: Array[String] = []
+	## Wi-Fi の 2P の画面か。「やり直す」を出さず、ホストを待っていることを知らせる。
+	var waits_for_host: bool = false
 
 @onready var _heading_label: Label = %HeadingLabel
 @onready var _stage_value: Label = %StageValue
@@ -70,7 +76,9 @@ func show_result(stats: GameStats, run_info: RunInfo = null, stage_label: String
 	_touch.set_retry_from(retry_from)
 	show()
 	# マウスを使わなくても Enter ですぐ選べるよう、「やり直す」を選んでおく。
-	_retry_button.grab_focus()
+	var waits_for_host: bool = run_info != null and run_info.waits_for_host
+	_retry_button.visible = not waits_for_host
+	(_title_button if waits_for_host else _retry_button).grab_focus()
 	# 戦っていた指で、そのままボタンを押さないよう、タッチでは少しの間は押せなくする。
 	_touch.kit.lock()
 
@@ -85,6 +93,8 @@ func _show_run_info(run_info: RunInfo) -> void:
 		lines.append(NEW_RECORD_TEXT)
 	elif run_info != null and run_info.not_counted:
 		lines.append(NOT_COUNTED_TEXT)
+	if run_info != null and run_info.waits_for_host:
+		lines.append(WAIT_HOST_TEXT)
 	if counted:
 		lines.append_array(run_info.medal_news)
 	var note: String = "\n".join(lines)

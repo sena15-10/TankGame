@@ -72,6 +72,13 @@ func advance(seconds: float) -> void:
 			(node as NetMine).advance(seconds)
 
 
+## こちらの面だけが止まっている間（毎フレーム呼ぶ）も、ホストの弾と地雷は進むので、その時間を数えておく。
+## 数えないと、動き出したあと、止まっていた分だけホストよりおくれたままになるため。
+func keep_up(delta: float) -> void:
+	if is_instance_valid(_world) and _world.is_inside_tree() and not _world.can_process():
+		advance(delta)
+
+
 ## 見せている弾と地雷を、だまって全部消す。
 func clear() -> void:
 	for id: int in _shown:

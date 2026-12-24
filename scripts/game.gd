@@ -1,5 +1,6 @@
 extends Node2D
 ## ゲーム全体の流れ: 開始表示 → プレイ → クリア / ミス → 次の面 / やり直し / 終了 → リザルト。
+## Wi-Fi の2人では、これを土台にした NetHostGame（ホスト）と NetGuestGame（参加する側）を使う（scripts/net/）。
 
 enum Phase {
 	INTRO,  ## 「STAGE n」と、敵の色アイコンと台数を表示中。誰も動けない。
@@ -277,11 +278,18 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 
 	_phase = Phase.INTRO
 	_show_message(CourseStages.label(GameStart.course, stage_number), "")
+	_begin_intro(keep_defeated)
+
+
+## 作った面の開始表示を始める。_start_stage と分けるのは、Wi-Fi の2人では、相手の用意ができるまで待ってから
+## 始めるため。
+func _begin_intro(keep_defeated: bool) -> void:
+	_show_message(CourseStages.label(GameStart.course, _stage_number), "")
 	# その面で初めて役に立つ知識があれば、開始表示に出す（仕様書 4-2。例: 4面の同士討ち）。ヒントは本編の面だけ。
-	var hint: String = StageHints.get_hint(stage_number) if GameStart.course == RunRecord.Course.MAIN else ""
+	var hint: String = StageHints.get_hint(_stage_number) if GameStart.course == RunRecord.Course.MAIN else ""
 	# その面で初めて出てくる敵には「NEW!」を付ける。ミスのやり直しでは、動かさずに、はじめから付けておく。
-	_stage_intro.show_enemies(data, hint,
-			NewEnemies.find(GameStart.course, stage_number, _difficulty, data), not keep_defeated)
+	_stage_intro.show_enemies(_stage_data, hint,
+			NewEnemies.find(GameStart.course, _stage_number, _difficulty, _stage_data), not keep_defeated)
 	_touch_hud.show_stage_lives(_lives.count)
 	_update_status()
 	Sfx.play(self, Sfx.STAGE_START, -3.0, 0.0)
@@ -320,10 +328,7 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 	# ミスが先に決まっていたら、その後に敵が全滅してもクリアにしない。
 	if _phase != Phase.PLAYING or enemies_left > 0:
 		return
-	# クリアが決まった後に流れ弾や地雷でミスにならないよう、弾と地雷を消す。
-	_world.remove_bullets_and_mines()
-	_stop_bgm()
-	Sfx.play(self, Sfx.STAGE_CLEAR, -3.0, 0.0)
+	_celebrate_clear()
 	if _stage_number >= _stage_count:
 		# 最後の面ではゲームが終わるので、残機は増やさない（増やしても使う面がない）。
 		_stats.cleared_all = true
@@ -335,33 +340,49 @@ func _on_enemy_destroyed(enemies_left: int) -> void:
 		var bonus_lives: int = _lives.add_clear(_stage_number)
 		# 次の面から「つづきから」で始められるよう、クリアしたその場でセーブする（仕様書 F-18）。
 		_save_progress(_stage_number + 1)
-		_phase = Phase.CLEARED
-		_show_message("CLEAR", BONUS_LIFE_TEXT % bonus_lives if bonus_lives > 0 else "")
+		_show_clear(bonus_lives)
 		# 画面をふさぐ時間もこの中に入れて、次の面が出るまでの時間を変えない。
 		_phase_timer.start(CLEAR_SECONDS - ScreenWipe.CLOSE_SECONDS)
 	_update_status()
 
 
+## クリアが決まったときの片づけと音。
+func _celebrate_clear() -> void:
+	# クリアが決まった後に流れ弾や地雷でミスにならないよう、弾と地雷を消す。
+	_world.remove_bullets_and_mines()
+	_stop_bgm()
+	Sfx.play(self, Sfx.STAGE_CLEAR, -3.0, 0.0)
+
+
+func _show_clear(bonus_lives: int) -> void:
+	_phase = Phase.CLEARED
+	_show_message("CLEAR", BONUS_LIFE_TEXT % bonus_lives if bonus_lives > 0 else "")
+
+
 func _on_player_destroyed() -> void:
 	if _phase != Phase.PLAYING:
 		return
-	# ミスが決まったら、敵・弾・地雷をその場で止める（自機の爆発だけは最後まで見せる）。
-	# 止めないと、MISS 表示の間に敵が動いたり倒れたりして、何が起きたか分かりにくいため。
-	_world.freeze()
 	# ミスが決まった時点までに倒れた敵だけを覚える。同じフレームで自機より後に倒れた敵は、やり直すと出てくる。
 	# そうしないと、そこで最後の1台が倒れたとき、敵が0台の面になってクリアできなくなるため。
 	_defeated_cells.append_array(_world.destroyed_enemy_cells)
 	_lives.lose_one()
 	_stats.misses += 1
+	_show_miss()
+	# やり直すときは、画面をふさぐ時間もこの中に入れる（GAME OVER のときは、画面を切りかえない）。
+	_phase_timer.start(MISS_SECONDS if _lives.is_empty() else MISS_SECONDS - ScreenWipe.CLOSE_SECONDS)
+
+
+## ミス表示。このあと、残機があれば同じ面をやり直し、無ければ GAME OVER になる。
+func _show_miss() -> void:
 	_phase = Phase.MISSED
-	# ミス表示。このあと、残機があれば同じ面をやり直し、無ければ GAME OVER になる。
+	# ミスが決まったら、敵・弾・地雷をその場で止める（自機の爆発だけは最後まで見せる）。
+	# 止めないと、MISS 表示の間に敵が動いたり倒れたりして、何が起きたか分かりにくいため。
+	_world.freeze()
 	_show_message(MISS_TEXT, "")
 	_touch_hud.show_miss(_lives.count, MISS_SECONDS)
 	_update_status()
 	_stop_bgm()
 	Sfx.play(self, Sfx.PLAYER_MISS, -3.0, 0.0)
-	# やり直すときは、画面をふさぐ時間もこの中に入れる（GAME OVER のときは、画面を切りかえない）。
-	_phase_timer.start(MISS_SECONDS if _lives.is_empty() else MISS_SECONDS - ScreenWipe.CLOSE_SECONDS)
 
 
 ## ゲームが終わる（GAME OVER / ALL CLEAR）前か。終わったあとの時間や、
@@ -505,10 +526,16 @@ func _show_message(message: String, hint: String) -> void:
 func _update_status() -> void:
 	var enemies_left: int = _world.enemies_left if _world != null else 0
 	var mines_available: int = 0
-	if _world != null and is_instance_valid(_world.player):
-		mines_available = _world.player.get_mines_available()
+	var own_player: Player = _own_player()
+	if own_player != null:
+		mines_available = own_player.get_mines_available()
 	# 地雷の数は 1P のもの。協力プレイで全員ぶん並べると、上部の表示が長くなりすぎるため。
 	_status_label.text = "%s    残機 %d    敵 %d    地雷 %d" % [
 			CourseStages.label(GameStart.course, _stage_number), _lives.count, enemies_left, mines_available]
 	if _invincible:
 		_status_label.text += INVINCIBLE_STATUS_TEXT
+
+
+## 画面上部の「地雷」の数を出す自機（1P）。撃破されていれば null。
+func _own_player() -> Player:
+	return _world.player if _world != null and is_instance_valid(_world.player) else null

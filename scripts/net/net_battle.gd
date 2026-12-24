@@ -89,9 +89,11 @@ func reset() -> void:
 	_waiting.clear()
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if _host != null:
 		_host.check_running()
+	elif _view != null:
+		_view.keep_up(delta)
 
 
 ## ホスト: 参加する側へ送る。

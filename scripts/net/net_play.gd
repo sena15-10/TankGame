@@ -107,7 +107,10 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_world) or _room.members.size() < GUEST_NUMBER:
 		return
 	if not _hosting:
-		_read_own_input()
+		if _world.can_process():
+			_read_own_input()
+		else:
+			_rest_input()
 		_show_tanks(delta)
 	_send_left -= delta
 	if _send_left > 0.0:
@@ -133,6 +136,14 @@ func _read_own_input() -> void:
 		_was_firing = reader.fire_held
 		if reader.mine_pressed:
 			_mine_count += 1
+
+
+## 面が止まっている間（開始表示など）に押した分は送らない。送ると、動き出したとたんに1発出てしまうため。
+func _rest_input() -> void:
+	reader.move = Vector2.ZERO
+	reader.fire_held = false
+	reader.mine_pressed = false
+	_was_firing = false
 
 
 func _pack_tanks() -> PackedFloat32Array:
@@ -213,4 +224,7 @@ func _take_tanks(session: int, values: PackedFloat32Array) -> void:
 			tank.show_view_state(_views[id][1])
 			# 撃破の爆発・音・残りの数は、いつものしくみにまかせる。
 			tank.take_hit()
+			# ミスで面が止まったあとに届いても、爆発は最後まで見せる（World.freeze と同じ決まり）。
+			if is_instance_valid(_world) and _world.process_mode == Node.PROCESS_MODE_DISABLED:
+				_world.freeze()
 		_views.erase(id)

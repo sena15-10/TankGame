@@ -37,6 +37,8 @@ var _since_turn: float = 0.0
 var _behind: float = 0.0
 ## まだホストに確かめられていない、自分で曲がった分（古い順）。
 var _guesses: Array[Guess] = []
+## 面が止まっていて進めなかった時間（秒）。動き出したときに、まとめて進む。
+var _frozen_seconds: float = 0.0
 ## 早送りの間は、跳ね返りの音と火花を出さない（過ぎた分が、一度に鳴らないように）。
 var _is_quiet: bool = false
 
@@ -50,8 +52,8 @@ func _ready() -> void:
 ## seconds 秒ぶん、一度に飛ばす（面の用意がおくれて、待たせた出来事をあとから見せるとき）。
 func advance(seconds: float) -> void:
 	if not can_process():
-		# 面が止まっている間は壁に当たれないので、動き出してから追いつかせる。
-		_behind += _speed * seconds
+		# 面が止まっている間は壁に当たれないので、動き出したときに進ませる。
+		_frozen_seconds += seconds
 		return
 	_is_quiet = true
 	var step: float = 1.0 / Engine.physics_ticks_per_second
@@ -89,6 +91,8 @@ func take_bounce(bounces: int, at: Vector2, new_direction: Vector2) -> void:
 	_guesses = _guesses.filter(func(guess: Guess) -> bool: return guess.bounces < bounces)
 	if bounces < _bounces_left - _turns.size():
 		_turns.append(turn)
+		# いまホストの弾はこの角にいる。ここまでに止まっていた時間は、下の長さに入っている。
+		_frozen_seconds = 0.0
 		_behind = _length_to_last_turn()
 		return
 	var mine: Vector4 = _made_turns.get(bounces, Vector4.INF)
@@ -99,6 +103,7 @@ func take_bounce(bounces: int, at: Vector2, new_direction: Vector2) -> void:
 		return
 	if not same:
 		_since_turn = 0.0
+	_frozen_seconds = 0.0
 	_turns.clear()
 	_bounces_left = bounces
 	direction = new_direction
@@ -110,6 +115,11 @@ func take_bounce(bounces: int, at: Vector2, new_direction: Vector2) -> void:
 func _physics_process(delta: float) -> void:
 	if is_queued_for_deletion():
 		return
+	if _frozen_seconds > 0.0:
+		var seconds: float = _frozen_seconds + maxf(_behind, 0.0) / _speed
+		_frozen_seconds = 0.0
+		_behind = minf(_behind, 0.0)
+		advance(seconds)
 	var length: float = _speed * delta
 	var change: float = clampf(_behind, -length * CATCH_UP_RATE, length * CATCH_UP_RATE)
 	_behind -= change

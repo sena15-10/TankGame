@@ -52,15 +52,17 @@ static func change_scene(host: Node, scene_path: String) -> void:
 
 ## 画面をふさぎ、swap（面の作り直しなど）を呼んで開く。ふさいでいる間に、もう一度呼ばれても何もしない。
 ## ふさがる前に host が消えたら、swap は呼ばずに開く。
-static func run(host: Node, swap: Callable) -> void:
+## 切りかえを始められたら true（false なら swap は呼ばれない。Wi-Fi の相手に合わせる側は、あとでもう一度呼ぶ）。
+static func run(host: Node, swap: Callable) -> bool:
 	if not is_instance_valid(_current):
 		_current = ScreenWipe.new()
 		host.get_tree().root.add_child(_current)
 	elif _current._state != State.OPENING:
-		return
+		return false
 	_current._host = host
 	_current._swap = swap
 	_current._state = State.CLOSING
+	return true
 
 
 func _init() -> void:
