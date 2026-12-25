@@ -50,7 +50,9 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	# 2P の画面のエイム線は、2P 自身の戦車にだけ出る（1P のに出すと、2P のカーソルへの線になってしまう）。
-	var own_line: bool = worlds[1].players[1]._aim_line.visible and not worlds[1].players[0]._aim_line.visible
+	var own_line: bool = (worlds[1].players[1]._aim_line.visible and not worlds[1].players[0]._aim_line.visible
+			and worlds[1].players[1]._aim_line.dot_color == Player.PLAYER_COLORS[2]
+			and worlds[1].players[0]._aim_line.dot_color != Player.PLAYER_COLORS[2])
 	var host_2p: Player = worlds[0].players[1]
 	var guest_2p: Player = worlds[1].players[1]
 	var results: PackedStringArray = PackedStringArray()

@@ -45,6 +45,8 @@ func _ready() -> void:
 	if PLAYER_COLORS.has(player_number):
 		_body_sprite.modulate = PLAYER_COLORS[player_number]
 		_turret_sprite.modulate = PLAYER_COLORS[player_number]
+		# Wi-Fi の 2P はマウスや指で狙うので、エイム線が出る。1P の青のままだと、自分の線に見えないため。
+		_aim_line.dot_color = PLAYER_COLORS[player_number]
 	if show_number_label:
 		_add_number_label()
 
