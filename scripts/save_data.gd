@@ -12,6 +12,7 @@ const SECTION: String = "progress"
 const KEY_REACHED_STAGE: String = "reached_stage"
 const KEY_DIFFICULTY: String = "difficulty"
 const KEY_CLEARED_ALL: String = "cleared_all"
+const KEY_EXTRA_CLEARED: String = "extra_cleared"
 
 ## たどり着いたいちばん先の面。記録がないときは 1 面で、1 面をクリアすると 2 になる。
 var reached_stage: int = GameStart.FIRST_STAGE
@@ -19,6 +20,9 @@ var reached_stage: int = GameStart.FIRST_STAGE
 var difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
 ## 最後の面をクリアしたことがあるか。
 var cleared_all: bool = false
+## エクストラの最後の面をクリアしたことがあるか（ダークレッドを使えるようにする印）。通しの記録（RunRecord）とは別に
+## 持つ。設定の「自分と味方の弾」が「当たらない」の回は記録に入らないが、クリアしたことは残すため。
+var extra_cleared: bool = false
 var _path: String = DEFAULT_PATH
 
 
@@ -33,9 +37,12 @@ func read() -> void:
 	reached_stage = GameStart.FIRST_STAGE
 	difficulty = Difficulty.DEFAULT_LEVEL
 	cleared_all = false
+	extra_cleared = false
 	var file: ConfigFile = ConfigFile.new()
 	if file.load(_path) != OK:
 		return
+	var extra_value: Variant = file.get_value(SECTION, KEY_EXTRA_CLEARED, false)
+	extra_cleared = extra_value is bool and extra_value
 	# 印を書く前のセーブ（書いていない）や、手で書きかえられて true 以外になっていたら、クリアしていないとみなす。
 	var cleared_value: Variant = file.get_value(SECTION, KEY_CLEARED_ALL, false)
 	cleared_all = cleared_value is bool and cleared_value
@@ -54,6 +61,7 @@ func write() -> Error:
 	# 番号ではなく名前で書く（難易度の並びを変えても、前のセーブを読めるように）。
 	file.set_value(SECTION, KEY_DIFFICULTY, Difficulty.KEYS.get(difficulty, Difficulty.KEY_NORMAL))
 	file.set_value(SECTION, KEY_CLEARED_ALL, cleared_all)
+	file.set_value(SECTION, KEY_EXTRA_CLEARED, extra_cleared)
 	return file.save(_path)
 
 
@@ -84,4 +92,12 @@ func record_all_clear() -> Error:
 	if cleared_all:
 		return OK
 	cleared_all = true
+	return write()
+
+
+## エクストラの最後の面をクリアしたことを記録する（先に read() しておくこと）。もう記録してあれば書かない。
+func record_extra_clear() -> Error:
+	if extra_cleared:
+		return OK
+	extra_cleared = true
 	return write()

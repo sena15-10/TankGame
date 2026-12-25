@@ -45,6 +45,8 @@ func _init(screen: SettingsScreen) -> void:
 func _ready() -> void:
 	var content: VBoxContainer = _screen.get_node("Content") as VBoxContainer
 	_kit = TouchMenuKit.new(_screen, _screen.close, content)
+	# 16:9 などで「もどる」がゲームの画面の中に入ると、下の「もどる」の字が BGM の行の名前に重なるので、字は出さない。
+	_kit.caption_in_band_only = true
 	var hidden: Array[CanvasItem] = []
 	for path: String in HIDDEN_PATHS:
 		hidden.append(_screen.get_node(path) as CanvasItem)

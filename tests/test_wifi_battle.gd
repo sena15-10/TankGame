@@ -26,6 +26,9 @@ const FREE_SPOT: Vector2 = Vector2(400.0, 432.0)
 const FAR_LIMIT_SECONDS: float = 5.0
 ## 弾の知らせの「撃った戦車の番号」に入れる、「分からない」の値（NetBattleHost と同じ）。
 const NO_SHOOTER: float = -1.0
+## 「だれの弾か」で撃つ向き（1P・2P・敵の順）。敵（灰）は右の壁のすぐそばにいるので、右へ撃つと、弾を消すのが
+## 少しおくれただけで、跳ね返った弾が灰自身に当たる。左へ撃たせる。
+const OWNER_AIMS: Array[float] = [0.0, 0.0, PI]
 const STAGE_LINES: PackedStringArray = [
 	"##########################",
 	"#........................#",
@@ -218,7 +221,7 @@ func _check_owner() -> void:
 			Player.PLAYER_COLORS[NetPlay.GUEST_NUMBER], Color.TRANSPARENT]
 	for index: int in shooters.size():
 		shooters[index]._fire_cooldown = 0.0
-		shooters[index]._turret.global_rotation = 0.0
+		shooters[index]._turret.global_rotation = OWNER_AIMS[index]
 		shooters[index].try_fire()
 		await _wait_until(func() -> bool: return _count(1, "Bullet") == 1)
 		var host_bullet: Bullet = _bullet(0)

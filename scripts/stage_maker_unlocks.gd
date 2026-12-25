@@ -42,7 +42,7 @@ func _init(stage: int = GameStart.FIRST_STAGE, all_cleared: bool = false, extra_
 static func from_save(path: String, record_path: String = RunRecord.DEFAULT_PATH) -> StageMakerUnlocks:
 	var save: SaveData = SaveData.new(path)
 	save.read()
-	return StageMakerUnlocks.new(save.reached_stage, save.cleared_all, CourseStages.is_extra_cleared(record_path))
+	return StageMakerUnlocks.new(save.reached_stage, save.cleared_all, CourseStages.is_extra_cleared(record_path, path))
 
 
 ## 何でも使えるもの（開発用の切りかえと、確認用シーンのため）。

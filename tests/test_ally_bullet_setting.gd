@@ -5,7 +5,9 @@ extends Node2D
 ## 　味方に当たらずに弾が出る（ふつうの自機と、散弾の戦車の両方）
 ## ・変わらないもの: 「当たらない」でも、自機の弾は敵に当たり、敵の弾は自機と敵に当たり、地雷の爆発は自機と味方に当たり、
 ## 　自機の弾どうしは相殺する
-## ・途中で変える: 飛んでいる弾にも、変えた設定がすぐ効く（「当たる」にもどしたときも）
+## ・途中で変える: 飛んでいる弾にも、変えた設定がすぐ効く（「当たる」にもどしたときも）。「当たらない」に変えたすぐあと、
+## 　弾がまだ気づく前のコマに、自分から弾に入ってもやられない
+## ・練習の説明: 「跳ね返った自分の弾に当たってもやられる」の注意は、「当たる」のときだけ出る
 
 enum Check { WAITING, OK, NG }
 
@@ -56,7 +58,9 @@ func _check_hit() -> bool:
 	var by_bullet: bool = _is_down(player) and not is_instance_valid(bullet)
 	await _clear()
 	var muzzle: bool = await _muzzle_hits_ally(_add_player(1, TARGET_POSITION)) == [true, 0]
-	return _expect(by_bullet, "弾が当たる") and _expect(muzzle, "砲身の先の味方に当たる")
+	var warned: bool = _ricochet_guide().contains(TutorialSteps.OWN_BULLET_WARNING)
+	return (_expect(by_bullet, "弾が当たる") and _expect(muzzle, "砲身の先の味方に当たる")
+			and _expect(warned, "練習の説明に注意が出る"))
 
 
 func _check_pass() -> bool:
@@ -84,6 +88,8 @@ func _check_pass() -> bool:
 	fan.position = TARGET_POSITION
 	add_child(fan)
 	var result: Array = await _muzzle_hits_ally(fan)
+	ok = _expect(not _ricochet_guide().contains(TutorialSteps.OWN_BULLET_WARNING)
+			and not _ricochet_guide().is_empty(), "練習の説明に注意が出ない") and ok
 	return _expect(result[0] == false and (result[1] as int) > 1, "散弾の砲身の先の味方 %s" % [result]) and ok
 
 
@@ -137,7 +143,27 @@ func _check_change() -> bool:
 		await _frames(FLY_FRAMES)
 		ok = _expect(_is_down(player) == hits, "飛んでいる弾（当たる %s に変える）" % hits) and ok
 		await _clear()
+	# 「当たらない」に変えたすぐあとは、弾がまだ気づいていない（弾の物理のコマが来ていない）。その間に自分から弾に
+	# 入っても、やられない。弾を止めたままにして、気づく前のコマを続ける。
+	Bullet.hits_allies = true
+	var runner: Player = _add_player(1, TARGET_POSITION)
+	var still: Bullet = _add_bullet(TARGET_POSITION + Vector2(SHOT_DISTANCE, 0.0), Vector2.RIGHT, false, 0.0)
+	await _frames(2)
+	runner.set_physics_process(false)
+	still.set_physics_process(false)
+	Bullet.hits_allies = false
+	for i: int in FLY_FRAMES:
+		runner.move_tank(Vector2.RIGHT, get_physics_process_delta_time())
+		await get_tree().physics_frame
+	ok = _expect(not _is_down(runner) and is_instance_valid(still) and not still.is_queued_for_deletion(),
+			"変えたすぐあとに自分から入る") and ok
+	await _clear()
 	return ok
+
+
+## 練習（あそびかた）の、跳ね返りの段の説明。
+func _ricochet_guide() -> String:
+	return TutorialSteps.guide(TutorialSteps.Step.RICOCHET)
 
 
 ## shooter のすぐ右に味方を置いて撃つ。[味方が倒れたか, 出た弾の数] を返す。

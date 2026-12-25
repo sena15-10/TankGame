@@ -189,12 +189,16 @@ func _save_progress(stage: int) -> void:
 
 ## 最後の面をクリアしたことをセーブする（ステージメイクで、敵を 12 台まで置けるようにするため）。
 ## セーブしない始め方（確認用シーンや面えらび）のときは書かない。
+## エクストラは進み具合をセーブしないが、通しで最後までクリアしたことだけは残す（ダークレッドを使えるようにする印）。
+## 設定の「自分と味方の弾」が「当たらない」で記録に入らない回でも、クリアはクリアなので残す。
 func _save_all_clear() -> void:
-	if not GameStart.saves_progress():
+	var is_extra_run: bool = GameStart.course == RunRecord.Course.EXTRA and (_counts_as_run or _passed_allies)
+	if not GameStart.saves_progress() and not is_extra_run:
 		return
 	var save: SaveData = SaveData.new(save_path)
 	save.read()
-	if save.record_all_clear() != OK:
+	var error: Error = save.record_extra_clear() if is_extra_run else save.record_all_clear()
+	if error != OK:
 		push_warning("セーブできなかった: " + save_path)
 
 
@@ -207,6 +211,7 @@ func _debug_change_stage(step: int) -> void:
 	if _lives.is_empty():
 		_lives.reset(GameStart.course)
 	_counts_as_run = false
+	_passed_allies = false
 	_start_stage(wrapi(_stage_number + step, 1, _stage_count + 1))
 
 
@@ -430,6 +435,10 @@ func _record_run() -> ResultScreen.RunInfo:
 	if not _counts_as_run:
 		info.not_counted = GameStart.mode == GameStart.Mode.CONTINUE
 		info.passed_allies = _passed_allies
+		# スマホでアプリを離れたときに残した分（_save_run_so_far）は、そのあと記録に入らなくなっても残っている。
+		# そのとき出るはずだったお知らせを、だまって捨てない。
+		info.new_record = _saved_new_record
+		info.medal_news = _saved_medal_news
 		return info
 	# 「CLEAR」の表示中にやめたときは、その面もクリアした数に入るよう、次の面に着いたことにする（セーブと同じ）。
 	var reached_stage: int = _stats.reached_stage + (1 if _phase == Phase.CLEARED else 0)

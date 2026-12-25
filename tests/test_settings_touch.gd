@@ -3,8 +3,8 @@ extends Node
 ## ・画面の行: タッチでは「画面」の行・元の「もどる」・キーの説明・キーの割り当てが隠れ、左上に大きな「もどる」が出る
 ## ・大きさ: 「−」「＋」は 76×76 以上、エイム線のボタンは高さ 76 以上（✓ と「いま」が字に重ならない幅）、
 ## 　数とおすすめの字は 22 以上。みぞのまだ入って
-## 　いない所は、幕との明るさの差が 3 倍以上。横長（帯 208）でも 16:9（帯 96）でも、「もどる」とほかの部品が重ならず、
-## 　部品はゲームの画面の箱に収まる
+## 　いない所は、幕との明るさの差が 3 倍以上。横長（帯 208）でも 16:9（帯 96）でも、「もどる」とほかの部品（BGM・効果音の
+## 　名前もふくむ）が重ならず、部品はゲームの画面の箱に収まる。「もどる」の下の字は、横長では出て、16:9 では出ない
 ## ・−＋: 指で押すと 10% ずつ変わってその場で保存し、100 と 0 で止まる（はしでは押せない見た目）。効果音も同じ
 ## ・おすすめ: 印がおすすめの音量（70%）の所にあり、みぞのその所を指で押すと 70% になる。下の字を押しても変わらない
 ## ・エイム線: いまの方にだけ印と「いま」が付き、もう一方を押すと設定が入れかわって保存され、印も移る
@@ -178,13 +178,20 @@ func _mark_clear(button: Button) -> bool:
 func _placed(screen: SettingsScreen) -> bool:
 	var touch: SettingsTouch = _touch_of(screen)
 	var game: Rect2 = WideFrame.game_rect(get_viewport()).grow(0.5)
-	var back: Rect2 = (screen.get_node("TouchBackButton") as Control).get_global_rect().merge(
-			(screen.get_node("TouchBackCaption") as Control).get_global_rect())
+	var back: Rect2 = (screen.get_node("TouchBackButton") as Control).get_global_rect()
+	# 下の「もどる」の字は、ボタンが左の帯に入るときだけ出る（ゲームの画面の中に入る 16:9 では、BGM の名前に重なるため）。
+	var caption: Control = screen.get_node("TouchBackCaption") as Control
+	var in_band: bool = back.end.x <= game.position.x
+	var ok: bool = caption.visible == in_band
+	if not ok:
+		print("    「もどる」の字 %s（帯の中 %s）" % [caption.visible, in_band])
+	if caption.visible:
+		back = back.merge(caption.get_global_rect())
 	var parts: Array[Control] = [touch.aim().on_button, touch.aim().off_button, touch.ally().on_button,
-			touch.ally().off_button, touch.ally().block]
+			touch.ally().off_button, touch.ally().block, screen.get_node("Content/Volumes/TouchBgmName") as Control,
+			screen.get_node("Content/Volumes/TouchSfxName") as Control]
 	for volume: SettingsTouchVolume in touch.volumes():
 		parts.append_array([volume.slider, volume.minus, volume.plus, volume.value_label] as Array[Control])
-	var ok: bool = true
 	for part: Control in parts:
 		var rect: Rect2 = part.get_global_rect()
 		if not game.encloses(rect) or rect.intersects(back):

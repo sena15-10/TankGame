@@ -276,7 +276,23 @@ func _check_pass_allies() -> bool:
 	(result_screen.get_node("%RetryButton") as Button).pressed.emit()
 	result_screen = await _game_over()
 	var retry: String = _result_texts(result_screen) if result_screen != null else "出ない"
-	return ok and retry == "見習い/記録更新！"
+	# スマホでアプリをはなれて、そこまでを記録したあとで「当たらない」にする → 記録した分は残り、リザルトでそう知らせる。
+	_remove_files()
+	_start_main(GameStart.Mode.NEW_GAME, Difficulty.Level.NORMAL)
+	if not await _wait_for(_is_playing):
+		return false
+	_main.call("_save_run_so_far")
+	Bullet.hits_allies = false
+	for i: int in PASS_FRAMES:
+		await get_tree().process_frame
+	Bullet.hits_allies = true
+	result_screen = await _game_over()
+	var kept: String = _result_texts(result_screen) if result_screen != null else "出ない"
+	var kept_ok: bool = (kept == "-/%s\n%s" % [ResultScreen.PASSED_ALLIES_TEXT, ResultScreen.SAVED_BEFORE_TEXT]
+			and _read(RunRecord.Course.MAIN).has_any_record())
+	if not kept_ok or retry != "見習い/記録更新！":
+		print("  弾が当たらない: やり直す %s・はなれたあと %s" % [retry, kept])
+	return ok and retry == "見習い/記録更新！" and kept_ok
 
 
 ## 本編を一時停止して「タイトルへ」を押す。画面の切り替えで、この確認用シーンまで消されないよう、
@@ -313,6 +329,9 @@ func _game_over() -> ResultScreen:
 
 
 func _start_main(mode: GameStart.Mode, level: Difficulty.Level) -> void:
+	# タイトル画面を通ると、本物の設定（user://settings.cfg）が Bullet.hits_allies に入る。本物の設定が「当たらない」でも
+	# 記録の確認が変わらないよう、ゲームを始めるたびに「当たる」にしておく。
+	Bullet.hits_allies = true
 	if _main != null:
 		remove_child(_main)
 		_main.queue_free()

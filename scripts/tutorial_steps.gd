@@ -21,6 +21,8 @@ const GUIDES: Array[String] = [
 	"%s（パッド: Aボタン）で地雷を置ける。赤い壁のそばに置いたら、2マス以上はなれよう。10秒たつか、弾を当てると爆発して、赤い壁がこわれる。こわれたら中の灰を撃とう",
 	"今度の灰は撃ってくる。1発でも当たるとやられる。壁にかくれながら撃ち返そう。飛んでくる弾は、自分の弾を当てて消すこともできる",
 ]
+## 跳ね返りの段の説明の終わりの注意。設定の「自分と味方の弾」が「当たらない」のときは、本当でなくなるので出さない。
+const OWN_BULLET_WARNING: String = "。跳ね返った自分の弾に当たってもやられるので注意"
 ## タッチで遊ぶときの説明（仕様書 4-1）。"" の段は、キーの名前が出ないので GUIDES と同じ文を使う。
 const TOUCH_GUIDES: Array[String] = [
 	"左がわのスティックで動いて、光っているマスへ 1 → 2 → 3 の順に行こう",
@@ -201,6 +203,9 @@ static func guide(step: int) -> String:
 			return GUIDES[step] % KEY_SEPARATOR.join(keys)
 		Step.SHOOT:
 			return GUIDES[step] % action_text(&"fire", ALT_SEPARATOR)
+		Step.RICOCHET:
+			if not Bullet.hits_allies:
+				return GUIDES[step].replace(OWN_BULLET_WARNING, "")
 		Step.MINE:
 			return GUIDES[step] % action_text(&"place_mine", ALT_SEPARATOR)
 	return GUIDES[step]

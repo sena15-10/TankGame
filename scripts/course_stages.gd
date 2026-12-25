@@ -60,9 +60,15 @@ static func is_extra_open(save_path: String = SaveData.DEFAULT_PATH) -> bool:
 	return save.cleared_all
 
 
-## エクストラの最後の面まで、どれかの難易度でクリアしたか（通しの記録 record_path を見る）。
-## ステージメイクでダークレッドを置けるようにするのに使う。
-static func is_extra_cleared(record_path: String = RunRecord.DEFAULT_PATH) -> bool:
+## エクストラの最後の面まで、どれかの難易度でクリアしたか。ステージメイクでダークレッドを置けるようにするのに使う。
+## 通しの記録（record_path）か、セーブ（save_path）の印の、どちらかにあればよい。記録に入らない回（設定の
+## 「自分と味方の弾」が「当たらない」）のクリアは、セーブの印にだけ残るため。
+static func is_extra_cleared(record_path: String = RunRecord.DEFAULT_PATH,
+		save_path: String = SaveData.DEFAULT_PATH) -> bool:
+	var save: SaveData = SaveData.new(save_path)
+	save.read()
+	if save.extra_cleared:
+		return true
 	var record: RunRecord = RunRecord.new(RunRecord.Course.EXTRA, record_path)
 	record.read()
 	for level: Difficulty.Level in Difficulty.KEYS:

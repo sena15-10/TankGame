@@ -34,12 +34,17 @@ var dim_alpha: float = DIM_ALPHA
 var back_text: String = BACK_TEXT
 var back_caption: String = BACK_CAPTION
 var back_shown: bool = true
+## true なら、「もどる」の下の説明を、ボタンが左の帯に入るときだけ出す。ボタンがゲームの画面の中に入る画面（16:9 など）
+## で、説明が中身に重なる画面（設定）が入れる。
+var caption_in_band_only: bool = false
 var _host: Control = null
 var _back: Callable
 var _fade_target: CanvasItem = null
 var _touch: bool = false
 ## 部品を置いたときの、カメラの穴などをよけた範囲（変わったら置き直す）。
 var _placed_safe: Rect2 = Rect2()
+## 「もどる」を、左の帯の中に置いたか（置いたときに決まる）。
+var _back_in_band: bool = false
 var _host_was_visible: bool = false
 var _lock_left: float = 0.0
 var _back_button: Button = null
@@ -101,7 +106,7 @@ func _process(delta: float) -> void:
 		_place()
 	if _back_button != null:
 		_back_button.visible = _touch and back_shown
-		_back_caption.visible = _back_button.visible
+		_back_caption.visible = _back_button.visible and (_back_in_band or not caption_in_band_only)
 		_back_button.text = back_text
 		_back_caption.text = back_caption
 	if _touch and _host.visible and not _host_was_visible:
@@ -185,7 +190,8 @@ func _place() -> void:
 	_blocker.size = get_viewport().get_visible_rect().size
 	var band: float = game.position.x
 	var x: float = EDGE_MARGIN
-	if band >= BACK_SIZE.x + EDGE_MARGIN * 2.0:
+	_back_in_band = band >= BACK_SIZE.x + EDGE_MARGIN * 2.0
+	if _back_in_band:
 		x = -band + (band - BACK_SIZE.x) * 0.5
 	_placed_safe = WideFrame.safe_rect(get_viewport())
 	var safe_corner: Vector2 = _placed_safe.position - game.position + Vector2.ONE * SAFE_MARGIN

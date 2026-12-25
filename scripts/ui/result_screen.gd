@@ -16,6 +16,8 @@ const NEW_RECORD_TEXT: String = "記録更新！"
 const NOT_COUNTED_TEXT: String = "「つづきから」の回は、通しの記録に入りません"
 ## 設定の「自分と味方の弾」を「当たらない」にして遊んだゲームのお知らせ。
 const PASSED_ALLIES_TEXT: String = "自分の弾が「当たらない」の回は、記録に入りません"
+## スマホでアプリをはなれたときに、そこまでの分をもう記録していた回に足す文（そのあとで「当たらない」にしたとき）。
+const SAVED_BEFORE_TEXT: String = "アプリをはなれたときまでの分は、記録に入っています"
 
 
 ## Wi-Fi の 2P のお知らせ（「やり直す」を選べるのは、ホストだけ）。
@@ -109,15 +111,18 @@ func _show_run_info(run_info: RunInfo) -> void:
 		lines.append(NOT_COUNTED_TEXT)
 	elif run_info != null and run_info.passed_allies:
 		lines.append(PASSED_ALLIES_TEXT)
+		# スマホでアプリを離れたときにもう記録した分があれば、それは残っていることを知らせる。
+		if run_info.new_record or not run_info.medal_news.is_empty():
+			lines.append(SAVED_BEFORE_TEXT)
 	if run_info != null and not run_info.net_note.is_empty():
 		lines.append(run_info.net_note)
-	if counted:
+	if run_info != null:
 		lines.append_array(run_info.medal_news)
 	var note: String = "\n".join(lines)
 	_run_note_label.text = note
 	_run_note_label.visible = not note.is_empty()
 	# タッチでは、メダルのお知らせを、メダルの絵といっしょに出しなおす。
 	var medal_news: Array[String] = []
-	if counted:
+	if run_info != null:
 		medal_news = run_info.medal_news
 	_touch.set_medal_news(medal_news)

@@ -7,7 +7,9 @@ extends Control
 ## ・セーブしない: エクストラで遊んでも、本編の「つづきから」のセーブは変わらない
 ## ・通しの記録: エクストラを EX-1 から EX-10 までクリアすると、記録のエクストラの欄に「全面クリア」が入る。本編の欄は変わらない
 ## ・残機: エクストラは 5 から始まり、EX-5 をクリアすると「残機 +3」が出て 8 になる。最大は 9。本編は 3 から +1 のまま
-## ・解放: ダークレッドは、本編を全部クリアしても置けず、エクストラをクリアすると置ける。鍵の文字は「EX-10クリア」
+## ・解放: ダークレッドは、本編を全部クリアしても置けず、エクストラをクリアすると置ける。鍵の文字は「EX-10クリア」。
+## 　クリアの印は、通しの記録とは別にセーブにも残る（設定の「自分と味方の弾」が「当たらない」で記録に入らない回でも
+## 　置けるように）。面を飛ばした回（確認用のキー）では残らない
 ## 本物のセーブと記録はよごさないよう、確認用のファイルを使い、終わったら消す。
 
 enum Check { WAITING, OK, NG }
@@ -17,6 +19,10 @@ const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
 const STAGE_MAKER_SCENE: PackedScene = preload("res://scenes/ui/stage_maker.tscn")
 const TEST_SAVE_PATH: String = "user://test_extra_stages_save.cfg"
 const TEST_RECORD_PATH: String = "user://test_extra_stages_records.cfg"
+## 作らないファイル（通しの記録がないときを確かめる）。
+const NO_RECORD_PATH: String = "user://test_extra_stages_no_records.cfg"
+## クリアの印が残るはずの順（記録に入る回・面を飛ばした回・「当たらない」で記録に入らない回）。
+const CLEAR_FLAGS: Array[bool] = [true, false, true]
 const EXTRA: RunRecord.Course = RunRecord.Course.EXTRA
 const EXTRA_STAGES: int = 10
 const MAX_EXTRA_ENEMIES: int = 10
@@ -44,6 +50,8 @@ var _checks: Array[Check] = []
 var _notes: Array[String] = []
 ## 通しで遊んだときに、開始表示に出た面の呼び方（EX-1〜EX-10 の順に出たかを見る）。
 var _seen_labels: PackedStringArray = PackedStringArray()
+## セーブにクリアの印が残ったか（CLEAR_FLAGS の順）。
+var _clear_flags: Array[bool] = []
 ## 通しで遊んだときの、各面の残機と、クリアしたときに「CLEAR」の下に出た文字。
 var _seen_lives: PackedInt32Array = PackedInt32Array()
 var _seen_hints: PackedStringArray = PackedStringArray()
@@ -138,6 +146,8 @@ func _play_through() -> bool:
 	GameStart.mode = GameStart.Mode.NEW_GAME
 	GameStart.player_count = GameStart.MIN_PLAYERS
 	GameStart.difficulty = Difficulty.Level.NORMAL
+	# タイトル画面を通ると、本物の設定が Bullet.hits_allies に入る。本物の設定が「当たらない」でも、記録に入る回にする。
+	Bullet.hits_allies = true
 	_main = MAIN_SCENE.instantiate() as Node2D
 	_main.set("save_path", TEST_SAVE_PATH)
 	_main.set("record_path", TEST_RECORD_PATH)
@@ -162,6 +172,15 @@ func _play_through() -> bool:
 				break
 			_seen_hints.append((_main.get_node("Hud/HintLabel") as Label).text)
 	ok = ok and await _wait_for(_extra_recorded)
+	# クリアの印（ダークレッドの解放）がセーブに残ったかを見る。続けて、面を飛ばした回と、「当たらない」で記録に
+	# 入らない回のクリアを、ゲームの中の印を入れかえて起こす（もう一度 10 面を遊ぶ代わり）。
+	_clear_flags = [_has_clear_flag()]
+	for passed_allies: bool in [false, true]:
+		_set_clear_flag(false)
+		_main.set("_counts_as_run", false)
+		_main.set("_passed_allies", passed_allies)
+		_main.call("_save_all_clear")
+		_clear_flags.append(_has_clear_flag())
 	Engine.time_scale = 1.0
 	remove_child(_main)
 	_main.queue_free()
@@ -198,9 +217,13 @@ func _check_unlock() -> bool:
 	var locked: Dictionary[String, int] = before.locked_colors()
 	var others_open: bool = before.is_unlocked("black") and before.is_unlocked("gold")
 	var lock_text: String = StageMakerUnlocks.unlock_text(locked.get(BOSS_TYPE, 0))
-	# 通しで EX-10 までクリアした記録（_play_through で書いたもの）から読む。
+	# セーブの印だけ（通しの記録がない。「当たらない」でクリアした回）でも置ける。
+	var by_flag: bool = StageMakerUnlocks.from_save(TEST_SAVE_PATH, NO_RECORD_PATH).is_unlocked(BOSS_TYPE)
+	_set_clear_flag(false)
+	var by_nothing: bool = StageMakerUnlocks.from_save(TEST_SAVE_PATH, NO_RECORD_PATH).is_unlocked(BOSS_TYPE)
+	# 通しで EX-10 までクリアした記録（_play_through で書いたもの）だけでも置ける（印を書く前の版でクリアした人）。
 	var after: StageMakerUnlocks = StageMakerUnlocks.from_save(TEST_SAVE_PATH, TEST_RECORD_PATH)
-	var opened: bool = after.is_unlocked(BOSS_TYPE)
+	var opened: bool = after.is_unlocked(BOSS_TYPE) and by_flag and not by_nothing and _clear_flags == CLEAR_FLAGS
 	# 編集画面の一覧の文字も見る。
 	var maker: StageMaker = STAGE_MAKER_SCENE.instantiate() as StageMaker
 	maker.title_scene_path = ""
@@ -215,9 +238,10 @@ func _check_unlock() -> bool:
 			palette_text += (child as Label).text
 	remove_child(maker)
 	maker.queue_free()
-	_notes[5] = "全クリア後 %s（%s）・黒と金 %s・エクストラクリア後 %s・一覧「%s」" % [
+	_notes[5] = "全クリア後 %s（%s）・黒と金 %s・エクストラクリア後 %s（印 %s・印だけ %s・何もなし %s）・一覧「%s」" % [
 			"置けない" if not before.is_unlocked(BOSS_TYPE) else "置ける", lock_text,
-			"置ける" if others_open else "置けない", "置ける" if opened else "置けない", palette_text]
+			"置ける" if others_open else "置けない", "置ける" if opened else "置けない", _clear_flags,
+			"置ける" if by_flag else "置けない", "置ける" if by_nothing else "置けない", palette_text]
 	return (not before.is_unlocked(BOSS_TYPE) and lock_text == "EX-10" and others_open and opened
 			and palette_text.contains("EX-10クリア"))
 
@@ -250,6 +274,20 @@ func _clear_until_bonus(lives: Lives) -> int:
 	for index: int in Lives.CLEARS_PER_BONUS:
 		gained += lives.add_clear()
 	return gained
+
+
+## セーブに、エクストラをクリアした印があるか。
+func _has_clear_flag() -> bool:
+	var save: SaveData = SaveData.new(TEST_SAVE_PATH)
+	save.read()
+	return save.extra_cleared
+
+
+func _set_clear_flag(cleared: bool) -> void:
+	var save: SaveData = SaveData.new(TEST_SAVE_PATH)
+	save.read()
+	save.extra_cleared = cleared
+	save.write()
 
 
 func _write_save(stage: int, cleared: bool) -> void:

@@ -140,6 +140,9 @@ func _check_players() -> bool:
 
 
 func _check_tutorial() -> bool:
+	# タイトル画面を通ると、本物の設定が Bullet.hits_allies に入る。本物の設定が「当たらない」だと、練習の文から
+	# 自分の弾の注意がぬけて「同じ文」が落ちるので、ここでは「当たる」にそろえる。
+	Bullet.hits_allies = true
 	await _set_touch(true)
 	var move_ok: bool = TutorialSteps.guide(TutorialSteps.Step.MOVE) == TutorialSteps.TOUCH_GUIDES[TutorialSteps.Step.MOVE]
 	var same_ok: bool = TutorialSteps.guide(TutorialSteps.Step.RICOCHET) == TutorialSteps.GUIDES[TutorialSteps.Step.RICOCHET]

@@ -138,6 +138,12 @@ func _match_ally_rule() -> void:
 			remove_collision_exception_with(tank)
 
 
+## この弾が tank を通りぬけるか（設定が「当たらない」で、自機の弾が自機たちに向かうとき）。
+## 設定を変えた直後は、弾の側の除外（_match_ally_rule）がまだ入っていないコマがあるので、戦車の側（Tank.move_tank）でも見る。
+func passes(tank: Tank) -> bool:
+	return not hits_allies and not from_enemy and (tank.collision_layer & Constants.LAYER_PLAYER) != 0
+
+
 ## 通常弾より速い弾（高速弾）か。
 func is_fast() -> bool:
 	return _speed > FAST_MIN_SPEED

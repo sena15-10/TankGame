@@ -84,7 +84,7 @@ func move_tank(direction: Vector2, delta: float) -> void:
 	# 自分から弾にぶつかった場合も撃破される（止まっているときは弾の側で判定する）。
 	for i: int in get_slide_collision_count():
 		var bullet: Bullet = get_slide_collision(i).get_collider() as Bullet
-		if bullet != null and not bullet.is_queued_for_deletion():
+		if bullet != null and not bullet.is_queued_for_deletion() and not bullet.passes(self):
 			bullet.queue_free()
 			take_hit()
 			return
