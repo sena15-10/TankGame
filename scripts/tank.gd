@@ -248,9 +248,12 @@ func _find_muzzle_obstacle() -> Object:
 	var space: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
 	var mask: int = Constants.LAYER_WALL | Constants.LAYER_PLAYER | Constants.LAYER_ENEMY
 	var muzzle_position: Vector2 = _muzzle.global_position
+	# 設定で「当たらない」にした味方は、じゃまになるものに数えない（弾がそのまま通りぬけるため）。
+	var exclude: Array[RID] = Bullet.passed_tanks(self)
+	exclude.append(get_rid())
 
 	var ray_query: PhysicsRayQueryParameters2D = PhysicsRayQueryParameters2D.create(
-			global_position, muzzle_position, mask, [get_rid()])
+			global_position, muzzle_position, mask, exclude)
 	var ray_hit: Dictionary = space.intersect_ray(ray_query)
 	if not ray_hit.is_empty():
 		return ray_hit["collider"] as Object
@@ -261,7 +264,7 @@ func _find_muzzle_obstacle() -> Object:
 	shape_query.shape = circle
 	shape_query.transform = Transform2D(0.0, muzzle_position)
 	shape_query.collision_mask = mask
-	shape_query.exclude = [get_rid()]
+	shape_query.exclude = exclude
 	var overlaps: Array[Dictionary] = space.intersect_shape(shape_query, 1)
 	if overlaps.is_empty():
 		return null

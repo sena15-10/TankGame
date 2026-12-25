@@ -32,6 +32,10 @@ const FULLSCREEN_OFF_TEXT: String = "ウィンドウ"
 const AIM_GUIDE_ON_TEXT: String = "オン（跳ね返りの先まで）"
 const AIM_GUIDE_OFF_TEXT: String = "オフ（カーソルまで）"
 
+## 「自分と味方の弾」の切り替えボタンに出す文字。
+const ALLY_BULLETS_ON_TEXT: String = "当たる"
+const ALLY_BULLETS_OFF_TEXT: String = "当たらない（記録なし）"
+
 var _settings: GameSettings = null
 var _preview_player: AudioStreamPlayer = null
 ## 操作ごとのボタン（KeyBindings.SLOTS と同じ順番）と、いまキーを待っている操作の番号。
@@ -44,6 +48,7 @@ var _waiting_slot: int = NOT_WAITING
 @onready var _sfx_value: Label = %SfxValue
 @onready var _fullscreen_button: Button = %FullscreenButton
 @onready var _aim_guide_button: Button = %AimGuideButton
+@onready var _ally_bullets_button: Button = %AllyBulletsButton
 @onready var _back_button: Button = %BackButton
 @onready var _keys_grid: GridContainer = %Keys
 @onready var _reset_keys_button: Button = %ResetKeysButton
@@ -58,11 +63,13 @@ func _ready() -> void:
 	_sfx_slider.value_changed.connect(_on_sfx_slider_changed)
 	_fullscreen_button.pressed.connect(_on_fullscreen_button_pressed)
 	_aim_guide_button.pressed.connect(_on_aim_guide_button_pressed)
+	_ally_bullets_button.pressed.connect(_on_ally_bullets_button_pressed)
 	_back_button.pressed.connect(close)
 	_reset_keys_button.pressed.connect(_on_reset_keys_pressed)
 	_make_key_buttons()
 	# 後ろの画面（タイトルや一時停止）のボタンへ選択が移らないよう、上下の移動をこの画面の中で回す。
-	var focus_order: Array[Control] = [_bgm_slider, _sfx_slider, _fullscreen_button, _aim_guide_button]
+	var focus_order: Array[Control] = [_bgm_slider, _sfx_slider, _fullscreen_button, _aim_guide_button,
+			_ally_bullets_button]
 	focus_order.append_array(_key_buttons)
 	focus_order.append_array([_reset_keys_button, _back_button])
 	_link_focus(focus_order)
@@ -120,6 +127,7 @@ func open(settings: GameSettings) -> void:
 	_update_labels()
 	_update_fullscreen_button()
 	_update_aim_guide_button()
+	_update_ally_bullets_button()
 	_waiting_slot = NOT_WAITING
 	_update_key_buttons()
 	show()
@@ -182,6 +190,19 @@ func _on_aim_guide_button_pressed() -> void:
 
 func _update_aim_guide_button() -> void:
 	_aim_guide_button.text = AIM_GUIDE_ON_TEXT if _settings.aim_guide else AIM_GUIDE_OFF_TEXT
+
+
+## 押すたびに、自分と味方の弾が自分たちに当たるかを入れかえる。遊んでいる途中でも、すぐに変わる。
+func _on_ally_bullets_button_pressed() -> void:
+	if _settings == null:
+		return
+	_settings.ally_bullets_hit = not _settings.ally_bullets_hit
+	_settings.apply()
+	_update_ally_bullets_button()
+
+
+func _update_ally_bullets_button() -> void:
+	_ally_bullets_button.text = ALLY_BULLETS_ON_TEXT if _settings.ally_bullets_hit else ALLY_BULLETS_OFF_TEXT
 
 
 ## 操作ごとに、名前とボタンを1組ずつ並べる（数が多いので、シーンではなくここで作る）。

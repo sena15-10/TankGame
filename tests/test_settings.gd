@@ -92,14 +92,16 @@ func _check_save_load() -> Check:
 	var missing: GameSettings = _read_test_settings()
 	var ok: bool = (missing.bgm_volume == GameSettings.DEFAULT_BGM_VOLUME
 			and missing.sfx_volume == GameSettings.MAX_VOLUME
-			and not missing.fullscreen)
+			and not missing.fullscreen and missing.ally_bullets_hit)
 	var saved: GameSettings = GameSettings.new(TEST_PATH)
 	saved.bgm_volume = SAVED_BGM
 	saved.sfx_volume = SAVED_SFX
 	saved.fullscreen = true
+	saved.ally_bullets_hit = false
 	ok = saved.write() == OK and ok
 	var loaded: GameSettings = _read_test_settings()
 	ok = ok and loaded.bgm_volume == SAVED_BGM and loaded.sfx_volume == SAVED_SFX and loaded.fullscreen
+	ok = ok and not loaded.ally_bullets_hit
 	for text: String in BROKEN_FILES:
 		var file: FileAccess = FileAccess.open(TEST_PATH, FileAccess.WRITE)
 		file.store_string(text)

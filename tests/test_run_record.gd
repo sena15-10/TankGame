@@ -8,6 +8,8 @@ extends Node
 ##   同じ面で終わっても記録更新にならない。「つづきから」では記録せず、記録に入らないことを知らせる
 ## ・途中でやめる: 「CLEAR」の表示中に一時停止から「タイトルへ」でやめると、その面もクリアした数に入れて記録する。
 ##   遊んでいる途中で窓を閉じても記録する。前の記録より手前でやめても記録は減らない。「つづきから」では記録しない
+## ・自分の弾が「当たらない」: 戦っている間に一度でも「当たらない」にしたら記録せず、わけをリザルトに出す（セーブは残す）。
+##   「やり直す」で「当たる」なら、また記録する
 ## 本物の記録（user://records.cfg）とセーブ（user://save.cfg）は使わない。確認用のファイルは、終わったら消す。
 
 enum Check { WAITING, OK, NG }
@@ -30,6 +32,8 @@ const TITLE_CASES: Dictionary[int, String] = {
 }
 ## 「つづきから」の確認で、セーブに書いておく面。
 const CONTINUE_STAGE: int = 3
+## 「当たらない」にしておくコマ数。
+const PASS_FRAMES: int = 3
 const AUTO_TIME_SCALE: float = 4.0
 const WAIT_TIMEOUT: float = 8.0
 const PANEL_LAYER: int = 2
@@ -44,9 +48,9 @@ const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 
 var _label: RichTextLabel = null
 var _main: Node2D = null
-## 上から順に: データ、称号、タイトル、本編、途中でやめる。
+## 上から順に: データ、称号、タイトル、本編、途中でやめる、自分の弾が「当たらない」。
 var _checks: Array[Check] = [
-	Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING,
+	Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING,
 ]
 var _game_note: String = "-"
 var _quit_note: String = "-"
@@ -60,6 +64,8 @@ func _ready() -> void:
 	Engine.time_scale = AUTO_TIME_SCALE
 	_checks[3] = _result(await _check_game())
 	_checks[4] = _result(await _check_quit())
+	_checks[5] = _result(await _check_pass_allies())
+	Bullet.hits_allies = true
 	Engine.time_scale = 1.0
 	_remove_files()
 	GameStart.mode = GameStart.Mode.TRIAL
@@ -75,9 +81,9 @@ func _process(_delta: float) -> void:
 
 
 func _summary(words: Array[String]) -> String:
-	return "データ %s   称号 %s   タイトル %s   本編 %s（%s）   途中でやめる %s（%s）" % [
+	return "データ %s   称号 %s   タイトル %s   本編 %s（%s）   途中でやめる %s（%s）   弾が当たらない %s" % [
 			words[_checks[0]], words[_checks[1]], words[_checks[2]], words[_checks[3]], _game_note,
-			words[_checks[4]], _quit_note]
+			words[_checks[4]], _quit_note, words[_checks[5]]]
 
 
 func _result(ok: bool) -> Check:
@@ -242,6 +248,35 @@ func _check_quit() -> bool:
 			after_clear, after_worse, after_close, after_continue]
 	return (cleared and after_clear == 2 and after_worse == 2 and after_close == 1
 			and after_continue == RunRecord.NO_RECORD)
+
+
+func _check_pass_allies() -> bool:
+	_remove_files()
+	# 戦いの途中で、設定を「当たらない」にして、すぐ「当たる」にもどす → この回は記録しない。1 面はクリアして、セーブは残る。
+	_start_main(GameStart.Mode.NEW_GAME, Difficulty.Level.NORMAL)
+	if not await _wait_for(_is_playing):
+		return false
+	Bullet.hits_allies = false
+	for i: int in PASS_FRAMES:
+		await get_tree().process_frame
+	Bullet.hits_allies = true
+	for enemy: Enemy in (_main.get_node("World") as World).get_enemies():
+		enemy.take_hit()
+	await _wait_for(func() -> bool: return _message() == "CLEAR")
+	var result_screen: ResultScreen = await _game_over()
+	var texts: String = _result_texts(result_screen) if result_screen != null else "出ない"
+	var save: SaveData = SaveData.new(TEST_SAVE_PATH)
+	save.read()
+	var ok: bool = (texts == "-/" + ResultScreen.PASSED_ALLIES_TEXT and save.reached_stage == 2
+			and not _read(RunRecord.Course.MAIN).has_any_record())
+	if not ok:
+		print("  弾が当たらない: リザルト %s・セーブ %d面" % [texts, save.reached_stage])
+	if result_screen == null:
+		return false
+	(result_screen.get_node("%RetryButton") as Button).pressed.emit()
+	result_screen = await _game_over()
+	var retry: String = _result_texts(result_screen) if result_screen != null else "出ない"
+	return ok and retry == "見習い/記録更新！"
 
 
 ## 本編を一時停止して「タイトルへ」を押す。画面の切り替えで、この確認用シーンまで消されないよう、

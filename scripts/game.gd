@@ -59,6 +59,8 @@ var _invincible: bool = false
 ## このゲームを通しの記録（称号）に入れるか。「はじめから」で最初の面から始めたときだけ入れ、
 ## 確認用の面の切り替え（PageUp / PageDown）で面を飛ばしたら、入れない。
 var _counts_as_run: bool = false
+## 設定の「自分と味方の弾」を「当たらない」にして戦ったので、通しの記録から外したか（リザルトで知らせる）。
+var _passed_allies: bool = false
 ## このゲームのとちゅう（スマホでアプリを離れたとき）に、もう記録した分のお知らせ。リザルトでまとめて出すために覚えておく。
 var _saved_new_record: bool = false
 var _saved_medal_news: Array[String] = []
@@ -131,6 +133,10 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if _is_game_running():
 		_stats.add_time(delta, _phase == Phase.PLAYING)
+	# 設定は一時停止の画面でも変えられるので、始めるときだけでなく、戦っている間ずっと見る。
+	if _counts_as_run and _phase == Phase.PLAYING and not Bullet.hits_allies:
+		_counts_as_run = false
+		_passed_allies = true
 	# 置ける地雷の数は置く・爆発するたびに変わるので、表示を毎フレーム更新する。
 	_update_status()
 
@@ -143,6 +149,7 @@ func _start_new_game() -> void:
 	_random_seed = RandomEnemies.make_run_seed()
 	var first_stage: int = _first_stage()
 	_counts_as_run = GameStart.mode == GameStart.Mode.NEW_GAME and first_stage == GameStart.FIRST_STAGE
+	_passed_allies = false
 	_saved_new_record = false
 	_saved_medal_news.clear()
 	_start_stage(first_stage)
@@ -422,6 +429,7 @@ func _record_run() -> ResultScreen.RunInfo:
 	var info: ResultScreen.RunInfo = ResultScreen.RunInfo.new()
 	if not _counts_as_run:
 		info.not_counted = GameStart.mode == GameStart.Mode.CONTINUE
+		info.passed_allies = _passed_allies
 		return info
 	# 「CLEAR」の表示中にやめたときは、その面もクリアした数に入るよう、次の面に着いたことにする（セーブと同じ）。
 	var reached_stage: int = _stats.reached_stage + (1 if _phase == Phase.CLEARED else 0)

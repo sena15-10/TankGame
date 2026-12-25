@@ -2,7 +2,7 @@ class_name Bullet
 extends CharacterBody2D
 ## 弾。まっすぐ飛び、壁で決まった回数（ふつうは1回）だけ反射し、その次に壁に当たると消える。
 ## 速さと反射できる回数は、撃った戦車の stats（bullet_speed と max_bounces）で決まる。
-## 撃った本人をふくむすべての戦車に当たり、弾どうしが当たると両方消える。
+## 撃った本人をふくむすべての戦車に当たり（設定で、自機の弾だけ自分と味方を通りぬけるようにできる）、弾どうしが当たると両方消える。
 ## 地雷に当たると、地雷を爆発させて消える。
 ## すり抜けを防ぐため、移動は move_and_collide() で行う。
 ## 通常弾より速い弾（高速弾）は、見分けられるように青白く細長くし、後ろにロケットの炎を描く。
@@ -52,6 +52,10 @@ const FLAME_LAYER_COLORS: Array[Color] = [
 const FLAME_BULGE_POSITION: float = 0.35
 const FLAME_BULGE_WIDTH: float = 1.2
 
+## 設定の「自分と味方の弾」（仕様書 4-1）。true（はじめの値）なら、自機の弾は自分にも味方にも当たる。false なら通りぬける。
+## 敵の弾・地雷の爆発・弾どうしの相殺は、どちらでも変わらない。GameSettings.apply() が入れる。
+static var hits_allies: bool = true
+
 var direction: Vector2 = Vector2.RIGHT
 ## 敵が撃った弾か（自機の弾なら false）。敵は、敵の弾（自分の弾もふくむ）を、自機の弾とは別の率でよける
 ## （TankStats.enemy_bullet_dodge_rate）。撃った戦車が、ツリーに入れる前に設定する。
@@ -61,6 +65,8 @@ var _bounces_left: int = MAX_BOUNCES
 var _flame_time: float = 0.0
 ## 弾の中心から、画像の後ろの端までの長さ（px）。
 var _tail_offset: float = 0.0
+## いま、自機たちを通りぬけるようにしてあるか。
+var _passes_allies: bool = false
 
 @onready var _sprite: Sprite2D = $Sprite2D
 
@@ -81,6 +87,7 @@ func _ready() -> void:
 			| Constants.LAYER_ENEMY | Constants.LAYER_BULLET | Constants.LAYER_MINE)
 	var circle: CircleShape2D = CircleShape2D.new()
 	circle.radius = RADIUS
+	_match_ally_rule()
 	($CollisionShape2D as CollisionShape2D).shape = circle
 	_sprite.rotation = direction.angle()
 	if is_fast():
@@ -92,6 +99,34 @@ func _ready() -> void:
 		# 炎を描かない弾は、毎フレーム描き直す必要がない。
 		set_process(false)
 	_tail_offset = float(_sprite.texture.get_width()) * _sprite.scale.x * 0.5
+
+
+## shooter の弾が通りぬける戦車（自分と味方）。敵の弾のときと、設定が「当たる」のときは空。
+static func passed_tanks(shooter: Tank) -> Array[RID]:
+	var rids: Array[RID] = []
+	if hits_allies or (shooter.collision_layer & Constants.LAYER_PLAYER) == 0:
+		return rids
+	for node: Node in shooter.get_tree().get_nodes_in_group(Tank.GROUP):
+		var tank: Tank = node as Tank
+		if tank != null and (tank.collision_layer & Constants.LAYER_PLAYER) != 0:
+			rids.append(tank.get_rid())
+	return rids
+
+
+## 自機の弾を、いまの設定に合わせる。一時停止の設定で変えたら、もう飛んでいる弾もすぐ変わるよう、毎回くらべる。
+## 当たり判定の除外は両方の向きに効くので、自機のほうから弾にぶつかったとき（move_tank）も通りぬける。
+func _match_ally_rule() -> void:
+	if from_enemy or _passes_allies != hits_allies:
+		return
+	_passes_allies = not hits_allies
+	for node: Node in get_tree().get_nodes_in_group(Tank.GROUP):
+		var tank: Tank = node as Tank
+		if tank == null or (tank.collision_layer & Constants.LAYER_PLAYER) == 0:
+			continue
+		if _passes_allies:
+			add_collision_exception_with(tank)
+		else:
+			remove_collision_exception_with(tank)
 
 
 ## 通常弾より速い弾（高速弾）か。
@@ -149,6 +184,7 @@ func _physics_process(delta: float) -> void:
 	# 動く番が来ることがある。そのまま進むと、相殺したはずの弾が戦車を倒してしまうので、ここで止める。
 	if is_queued_for_deletion():
 		return
+	_match_ally_rule()
 	# 高速弾でも move_and_collide() が進む道のりを全部調べるので、薄い壁をすり抜けない。
 	var motion: Vector2 = direction * _speed * delta
 	for i: int in MAX_COLLISIONS_PER_FRAME:

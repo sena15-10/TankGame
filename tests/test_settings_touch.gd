@@ -8,6 +8,7 @@ extends Node
 ## ・−＋: 指で押すと 10% ずつ変わってその場で保存し、100 と 0 で止まる（はしでは押せない見た目）。効果音も同じ
 ## ・おすすめ: 印がおすすめの音量（70%）の所にあり、みぞのその所を指で押すと 70% になる。下の字を押しても変わらない
 ## ・エイム線: いまの方にだけ印と「いま」が付き、もう一方を押すと設定が入れかわって保存され、印も移る
+## ・味方の弾: 「自分と味方の弾」も同じように入れかわって保存され、エイム線の印は消えない
 ## ・一時停止: 一時停止の画面の中の設定画面でも、保存した値と印が出て、＋で変わり、「もどる」で一時停止の画面にもどる
 ## ・PC にもどす: マウスを使ったことにすると、タイトルと一時停止の両方の設定画面が、タッチにする前とまったく同じ
 ## 　並べ方・見た目にもどる（画面の行も出る）。エイム線のボタンは PC の文、BGM は「70%（おすすめ）」のまま
@@ -134,7 +135,8 @@ func _check_size() -> bool:
 	for button: Button in _step_buttons(touch):
 		big = big and button.size.x >= MIN_TAP_SIZE and button.size.y >= MIN_TAP_SIZE \
 				and button.get_theme_font_size(&"font_size") >= MIN_BUTTON_TEXT_SIZE
-	for button: Button in [touch.aim().on_button, touch.aim().off_button] as Array[Button]:
+	for button: Button in [touch.aim().on_button, touch.aim().off_button, touch.ally().on_button,
+			touch.ally().off_button] as Array[Button]:
 		big = big and button.size.y >= MIN_TAP_SIZE and button.get_theme_font_size(&"font_size") >= MIN_BUTTON_TEXT_SIZE \
 				and _mark_clear(button)
 	for volume: SettingsTouchVolume in touch.volumes():
@@ -178,7 +180,8 @@ func _placed(screen: SettingsScreen) -> bool:
 	var game: Rect2 = WideFrame.game_rect(get_viewport()).grow(0.5)
 	var back: Rect2 = (screen.get_node("TouchBackButton") as Control).get_global_rect().merge(
 			(screen.get_node("TouchBackCaption") as Control).get_global_rect())
-	var parts: Array[Control] = [touch.aim().on_button, touch.aim().off_button]
+	var parts: Array[Control] = [touch.aim().on_button, touch.aim().off_button, touch.ally().on_button,
+			touch.ally().off_button, touch.ally().block]
 	for volume: SettingsTouchVolume in touch.volumes():
 		parts.append_array([volume.slider, volume.minus, volume.plus, volume.value_label] as Array[Control])
 	var ok: bool = true
@@ -246,18 +249,31 @@ func _check_aim() -> bool:
 	var aim: SettingsTouchAim = _touch_of(_screen).aim()
 	var marks: Dictionary[Button, String] = _kit_of(_screen).look._marks
 	var settings: GameSettings = _screen.get_settings()
-	var first: bool = settings.aim_guide and marks.size() == 1 \
+	var first: bool = settings.aim_guide and marks.size() == 2 \
 			and marks.get(aim.on_button, "") == SettingsTouchAim.CURRENT_NOTE
 	await _tap(aim.off_button)
-	var switched: bool = not settings.aim_guide and not RideAimLine.guide_enabled and marks.size() == 1 \
+	var switched: bool = not settings.aim_guide and not RideAimLine.guide_enabled and marks.size() == 2 \
 			and marks.get(aim.off_button, "") == SettingsTouchAim.CURRENT_NOTE and not _read_saved().aim_guide
 	await _tap(aim.off_button)
 	var same: bool = not settings.aim_guide
+	var ally: bool = await _check_ally(settings, marks)
 	await _tap(_screen.get_node("TouchBackButton") as Control)
 	var closed: bool = not _screen.visible
-	if not (first and switched and same and closed):
-		print("  エイム線: はじめの印 %s・入れかわる %s・いまの方は変わらない %s・もどる %s" % [first, switched, same, closed])
-	return first and switched and same and closed
+	if not (first and switched and same and ally and closed):
+		print("  エイム線: はじめの印 %s・入れかわる %s・いまの方は変わらない %s・味方の弾 %s・もどる %s" % [
+				first, switched, same, ally, closed])
+	return first and switched and same and ally and closed
+
+
+func _check_ally(settings: GameSettings, marks: Dictionary[Button, String]) -> bool:
+	var row: SettingsTouchAim = _touch_of(_screen).ally()
+	var ok: bool = settings.ally_bullets_hit and marks.has(row.on_button) and not marks.has(row.off_button)
+	await _tap(row.off_button)
+	ok = ok and not settings.ally_bullets_hit and not Bullet.hits_allies and not _read_saved().ally_bullets_hit \
+			and marks.has(row.off_button) and not marks.has(row.on_button) \
+			and marks.has(_touch_of(_screen).aim().off_button)
+	await _tap(row.on_button)
+	return ok and settings.ally_bullets_hit and Bullet.hits_allies and _read_saved().ally_bullets_hit
 
 
 func _check_pause() -> bool:

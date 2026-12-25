@@ -88,11 +88,20 @@ func _check_screen() -> Check:
 	(screen.get_node("%FullscreenButton") as Button).pressed.emit()
 	ok = (ok and settings.fullscreen
 			and (screen.get_node("%FullscreenButton") as Button).text == SettingsScreen.FULLSCREEN_ON_TEXT)
+	# 「自分と味方の弾」は、押すとすぐゲームに当たる。
+	var ally_button: Button = screen.get_node("%AllyBulletsButton") as Button
+	ok = ok and ally_button.text == SettingsScreen.ALLY_BULLETS_ON_TEXT
+	ally_button.pressed.emit()
+	ok = (ok and not settings.ally_bullets_hit and not Bullet.hits_allies
+			and ally_button.text == SettingsScreen.ALLY_BULLETS_OFF_TEXT)
+	# 行が増えても、画面の上下からはみ出さない。
+	var content: Control = screen.get_node("Content") as Control
+	ok = ok and content.get_combined_minimum_size().y <= float(Constants.STAGE_ROWS * Constants.TILE_SIZE)
 	(screen.get_node("%BackButton") as Button).pressed.emit()
 	var reloaded: GameSettings = _read_test_settings()
 	ok = (ok and not screen.visible and counts["closed"] == 1
 			and reloaded.bgm_volume == HALF_VOLUME and reloaded.sfx_volume == SAVED_SFX
-			and reloaded.fullscreen)
+			and reloaded.fullscreen and not reloaded.ally_bullets_hit)
 	screen.open(settings)
 	_push_escape()
 	ok = ok and not screen.visible and counts["closed"] == 2

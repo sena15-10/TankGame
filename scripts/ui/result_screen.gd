@@ -14,6 +14,8 @@ const HEADING_ALL_CLEAR: String = "ALL CLEAR"
 const NEW_RECORD_TEXT: String = "記録更新！"
 ## 「つづきから」で遊んだゲームのお知らせ（通しの記録は、「はじめから」のゲームだけ）。
 const NOT_COUNTED_TEXT: String = "「つづきから」の回は、通しの記録に入りません"
+## 設定の「自分と味方の弾」を「当たらない」にして遊んだゲームのお知らせ。
+const PASSED_ALLIES_TEXT: String = "自分の弾が「当たらない」の回は、記録に入りません"
 
 
 ## Wi-Fi の 2P のお知らせ（「やり直す」を選べるのは、ホストだけ）。
@@ -31,6 +33,8 @@ class RunInfo:
 	var new_record: bool = false
 	## 「つづきから」のゲームで、記録に入らないことを知らせるか。
 	var not_counted: bool = false
+	## 自分と味方の弾を「当たらない」にして遊んだので、記録に入らないことを知らせるか。
+	var passed_allies: bool = false
 	## 新しくもらったメダル・星が増えたメダルのお知らせ（例: 「銀メダル★★ 獲得！」）。1 つ 1 行で出す。
 	var medal_news: Array[String] = []
 	## Wi-Fi の 2P の画面か。「やり直す」を出さず、ホストを待っていることを知らせる。
@@ -103,6 +107,8 @@ func _show_run_info(run_info: RunInfo) -> void:
 		lines.append(NEW_RECORD_TEXT)
 	elif run_info != null and run_info.not_counted:
 		lines.append(NOT_COUNTED_TEXT)
+	elif run_info != null and run_info.passed_allies:
+		lines.append(PASSED_ALLIES_TEXT)
 	if run_info != null and not run_info.net_note.is_empty():
 		lines.append(run_info.net_note)
 	if counted:

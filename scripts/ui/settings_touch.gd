@@ -5,7 +5,7 @@ extends Node
 ## 左右の帯までの濃い幕・開いてすぐは押せない時間をつけ、そのうえで:
 ## ・「画面」（ウィンドウ・全画面）の行を隠す（スマホでは意味がないため）。キーの割り当ては TouchTexts が隠す
 ## ・BGM と効果音は、スライダーの左右に大きな「−」「＋」を足し、数を大きく出す（SettingsTouchVolume）
-## ・エイム線は、2つ並べた選ぶボタンにする（SettingsTouchAim）
+## ・エイム線と「自分と味方の弾」は、2つ並べた選ぶボタンにする（SettingsTouchAim）
 ## ・指で変えたもの（「−」「＋」、つまみを離したとき、エイム線）は、その場で保存する（スマホでは「もどる」を押さずに
 ## 　アプリを閉じることがあるため。PC は、これまでどおり閉じるときに1回だけ保存する）
 ## PC の並べ方はシーンのまま。タッチ用の部品は、はじめてタッチになったときに作る。マウスやキーを使ったら、
@@ -16,20 +16,21 @@ const COLUMNS: int = 5
 const H_SEPARATION: int = 20
 const V_SEPARATION: int = 22
 ## 見出し・音量・エイム線の間のすきま。
-const CONTENT_SEPARATION: int = 30
+const CONTENT_SEPARATION: int = 24
 ## タッチのときに隠す PC の部品。名前と数はタッチ用のものを出す。元の「もどる」と説明は、左上の「もどる」があるので
 ## 出さない（DifficultySelect と同じ）。
 const HIDDEN_PATHS: Array[String] = [
 	"Content/Volumes/BgmName", "%BgmValue", "Content/Volumes/SfxName", "%SfxValue", "Content/DisplayRow",
-	"Content/AimGuideRow", "%BackButton", "Content/HintLabel",
+	"Content/AimGuideRow", "Content/AllyBulletsRow", "%BackButton", "Content/HintLabel",
 ]
 
 var _screen: SettingsScreen = null
 var _kit: TouchMenuKit = null
 var _grid: GridContainer = null
-## 音量の行（BGM・効果音の順）と、エイム線の行。
+## 音量の行（BGM・効果音の順）と、エイム線の行、「自分と味方の弾」の行。
 var _volumes: Array[SettingsTouchVolume] = []
 var _aim: SettingsTouchAim = null
+var _ally: SettingsTouchAim = null
 ## タッチのときだけ出す部品。
 var _parts: Array[CanvasItem] = []
 ## 音量の表の元の値 [列の数, h_separation を上書きしていたか, その値, v_separation を上書きしていたか, その値]。
@@ -62,6 +63,11 @@ func volumes() -> Array[SettingsTouchVolume]:
 ## エイム線の行（確認用シーンが調べる）。タッチになる前は null。
 func aim() -> SettingsTouchAim:
 	return _aim
+
+
+## 「自分と味方の弾」の行（確認用シーンが調べる）。タッチになる前は null。
+func ally() -> SettingsTouchAim:
+	return _ally
 
 
 func _on_touch_changed(touch: bool) -> void:
@@ -122,6 +128,9 @@ func _make_controls() -> void:
 	_aim = SettingsTouchAim.new(_screen)
 	_aim.choice_pressed.connect(_on_aim_choice_pressed)
 	_parts.append(_aim.block)
+	_ally = SettingsTouchAim.for_ally_bullets(_screen)
+	_ally.choice_pressed.connect(_on_ally_choice_pressed)
+	_parts.append(_ally.block)
 
 
 ## 数・「−」「＋」が押せるか・エイム線の印を、いまの設定に合わせる。
@@ -131,7 +140,9 @@ func _refresh() -> void:
 		return
 	for volume: SettingsTouchVolume in _volumes:
 		volume.refresh()
+	_kit.look.clear_marks()
 	_aim.mark(_kit.look, settings.aim_guide)
+	_ally.mark(_kit.look, settings.ally_bullets_hit)
 
 
 func _on_volume_changed() -> void:
@@ -145,6 +156,15 @@ func _on_aim_choice_pressed(guide: bool) -> void:
 	if settings == null or settings.aim_guide == guide:
 		return
 	(_screen.get_node("%AimGuideButton") as Button).pressed.emit()
+	_save()
+	_refresh()
+
+
+func _on_ally_choice_pressed(hits: bool) -> void:
+	var settings: GameSettings = _screen.get_settings()
+	if settings == null or settings.ally_bullets_hit == hits:
+		return
+	(_screen.get_node("%AllyBulletsButton") as Button).pressed.emit()
 	_save()
 	_refresh()
 
