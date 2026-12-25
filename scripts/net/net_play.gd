@@ -199,7 +199,7 @@ func _take_tanks(session: int, values: PackedFloat32Array) -> void:
 	if _hosting or session != _session or not is_instance_valid(_world):
 		return
 	# こわれた並びも同じ。「入っていない＝撃破」と読みちがえないよう、まるごと捨てる。
-	if values.size() % TANK_VALUES != 0 or not NetBattle.are_finite(values):
+	if values.size() % TANK_VALUES != 0 or not NetBattle.are_sane(values):
 		return
 	var seen: Dictionary[int, bool] = {}
 	for start_at: int in range(0, values.size() - TANK_VALUES + 1, TANK_VALUES):

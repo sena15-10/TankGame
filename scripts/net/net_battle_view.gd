@@ -6,7 +6,8 @@ extends RefCounted
 
 const BULLET_SCENE: PackedScene = preload("res://scenes/net_bullet.tscn")
 const MINE_SCENE: PackedScene = preload("res://scenes/net_mine.tscn")
-## 弾の速さ（px/秒）と跳ね返る回数の上限。こわれた値で、おかしな弾が出ないように。
+## 弾の速さ（px/秒）の下限と上限、跳ね返る回数の上限。こわれた値で、おかしな弾が出ないように。
+const MIN_SPEED: float = 1.0
 const MAX_SPEED: float = 2000.0
 const MAX_BOUNCES: int = 16
 
@@ -119,7 +120,7 @@ func _find(id: int) -> Node2D:
 
 func _add_bullet(id: int, values: PackedFloat32Array) -> void:
 	var direction: Vector2 = Vector2(values[3], values[4])
-	if _shown.has(id) or direction.is_zero_approx() or values[5] <= 0.0:
+	if _shown.has(id) or direction.is_zero_approx() or values[5] < MIN_SPEED:
 		return
 	var bullet: NetBullet = BULLET_SCENE.instantiate() as NetBullet
 	bullet.setup(Vector2(values[1], values[2]), direction, clampi(int(values[6]), 0, MAX_BOUNCES),

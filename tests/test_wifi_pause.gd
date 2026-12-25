@@ -52,6 +52,7 @@ func _ready() -> void:
 	await _check_host_lost()
 	_add("ホストのパッド", _pad_ok)
 	await _close_games()
+	_add("画面が消えたあと", _nets[0].pause.allows_pause.is_null())
 	Engine.time_scale = 1.0
 	_remove_files()
 	print("Wi-Fi の一時停止と切断の確認: ", " / ".join(_results))

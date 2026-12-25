@@ -22,6 +22,8 @@ const LATE_SECONDS: Array[float] = [0.12, 0.0, 0.15, 0.02, 0.05]
 const WALL_CELL: Vector2i = Vector2i(12, 8)
 ## まわりに戦車も壁もない所。
 const FREE_SPOT: Vector2 = Vector2(400.0, 432.0)
+## 大きすぎる値を送る確認が、これより長くかかったら、早送りが終わらずに固まっている（秒）。
+const FAR_LIMIT_SECONDS: float = 5.0
 const STAGE_LINES: PackedStringArray = [
 	"##########################",
 	"#........................#",
@@ -314,6 +316,25 @@ func _check_bad_values() -> void:
 	await _wait(SETTLE_SECONDS)
 	_add("こわれた知らせ", _count(1, "Bullet") == 0 and _worlds[1].enemies_left == before
 			and _worlds[1].players.size() == 2)
+	await _check_far_values()
+
+
+## 数としては正しいが、大きすぎる・小さすぎる値。弾を遠くまで飛ばそうとして、画面が固まらないか。
+func _check_far_values() -> void:
+	var started: int = Time.get_ticks_msec()
+	var guest: int = _rooms[0].members[1]
+	_send(NetBattle.Event.BULLET, [9010.0, 100.0, 100.0, 1.0, 0.0, 1e-30, 1.0])
+	_send(NetBattle.Event.BULLET, [9011.0, 100.0, 100.0, 1.0, 0.0, 1.0, 1.0])
+	await _wait(SETTLE_SECONDS)
+	var shown: int = _count(1, "Bullet")
+	_send(NetBattle.Event.BOUNCE, [9011.0, 0.0, 1e30, 100.0, 0.0, 1.0])
+	_plays[0]._battle._take_bullets.rpc_id(guest, _plays[0]._session, PackedFloat32Array([9011.0, 1.0, 90000.0, 100.0]))
+	await _wait(SETTLE_SECONDS)
+	_send(NetBattle.Event.GONE, [9010.0])
+	_send(NetBattle.Event.GONE, [9011.0])
+	await _wait(SETTLE_SECONDS)
+	var seconds: float = float(Time.get_ticks_msec() - started) / 1000.0
+	_add("大きすぎる値", shown == 1 and _count(1, "Bullet") == 0 and seconds < FAR_LIMIT_SECONDS, "%.1f 秒" % seconds)
 
 
 ## 次の面へ。ホストが先に始めて撃った弾も届き、前の面の知らせは無視される。

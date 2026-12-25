@@ -27,6 +27,14 @@ func _connect_flow() -> void:
 	_notice.alone_selected.connect(_go_on_alone)
 
 
+func _exit_tree() -> void:
+	super()
+	# この画面がなくなったあと（次の部屋で待っている間など）に「止めたい」が届いても、消えた画面に聞かないように。
+	# ゲームごと終わるときは、先に消えていることがある。
+	if is_instance_valid(net):
+		net.pause.allows_pause = Callable()
+
+
 func _process(delta: float) -> void:
 	super(delta)
 	if net.flow.is_waiting_guest() and _phase == Phase.INTRO:

@@ -23,6 +23,9 @@ const IGNORE_SECONDS: float = 0.05
 const JUMP_SECONDS: float = 0.3
 ## ホストの弾が、こちらの弾と同じまっすぐな道にいるとみなす、横のずれ（px）。
 const SAME_LINE_DISTANCE: float = 4.0
+## 一度に進ませる時間の上限（秒）。弾はこれより前に消えるので、もっと長いのは、こわれた知らせだけ。
+## 上限がないと、早送りがいつまでも終わらず、画面が動かなくなる。
+const MAX_ADVANCE_SECONDS: float = 30.0
 
 
 ## 自分で壁に当たって曲がった1回ぶん。ホストの知らせで確かめられるまで、取り消せるように取っておく。
@@ -66,7 +69,7 @@ func advance(seconds: float) -> void:
 		return
 	_is_quiet = true
 	var step: float = 1.0 / Engine.physics_ticks_per_second
-	var left: float = seconds
+	var left: float = minf(seconds, MAX_ADVANCE_SECONDS)
 	while left > 0.0:
 		_physics_process(minf(left, step))
 		left -= step

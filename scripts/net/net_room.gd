@@ -236,7 +236,8 @@ func _say_hello(version: int) -> void:
 		return
 	if version != NET_VERSION or is_full():
 		_refuse.rpc_id(id, TEXT_VERSION if version != NET_VERSION else TEXT_FULL)
-		_pending[id] = KICK_SECONDS
+		# 何度言ってきても、切る時刻を先へ延ばさない（ずっと席をふさがれないように）。
+		_pending[id] = minf(_pending.get(id, KICK_SECONDS), KICK_SECONDS)
 		return
 	_pending.erase(id)
 	members.append(id)

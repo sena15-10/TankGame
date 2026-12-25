@@ -42,6 +42,7 @@ func _ready() -> void:
 	third.join_room(LOCAL, TEST_PORT)
 	await _wait_until(func() -> bool: return _messages.has(third))
 	results.append(_result("版ちがい", _messages.get(third, "") == NetRoom.TEXT_VERSION and host.members.size() == 1))
+	results.append(_result("言い続ける相手", await _check_stubborn(third)))
 
 	guest.join_room(LOCAL, TEST_PORT)
 	await _wait_until(func() -> bool: return guest.state == NetRoom.State.JOINED)
@@ -110,6 +111,25 @@ func _check_lobby() -> bool:
 	room.bind_address = "*"
 	finder.bind_address = "*"
 	return alone and ready_to_start and waits_again and closed
+
+
+## 断られても出ていかず、版を言い続ける相手も切るか（切らないと、席がずっとふさがる）。third は、ちがう版を言うようにしてある。
+func _check_stubborn(third: NetRoom) -> bool:
+	# NetRoom を通さずにつなぐと、断る文が届いても、自分からは出ていかない。
+	var peer: ENetMultiplayerPeer = ENetMultiplayerPeer.new()
+	peer.create_client(LOCAL, TEST_PORT)
+	third.multiplayer.multiplayer_peer = peer
+	await _wait_until(func() -> bool: return not third.multiplayer.get_peers().is_empty())
+	var came: bool = not third.multiplayer.get_peers().is_empty()
+	await _wait_until(func() -> bool:
+		if third.multiplayer.get_peers().is_empty():
+			return true
+		third._say_hello.rpc_id(NetRoom.HOST_ID, NetRoom.NET_VERSION + 1)
+		return false)
+	var cut: bool = third.multiplayer.get_peers().is_empty()
+	peer.close()
+	third.multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	return came and cut
 
 
 func _make_room(branch_name: String) -> NetRoom:

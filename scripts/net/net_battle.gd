@@ -31,6 +31,9 @@ const MSEC_PER_SECOND: float = 1000.0
 const SYNC_SECONDS: float = 0.2
 ## 弾1つぶんの数: 番号・残り回数・x・y。
 const SYNC_VALUES: int = 4
+## 届いた数（場所・向き・番号など）の大きさの上限。面は 832×576 なので、これより大きい数は、こわれた知らせだけ。
+## 使うと、弾をとても遠くまで飛ばそうとして、画面が動かなくなる。
+const MAX_VALUE: float = 100000.0
 
 
 ## 面の用意ができる前に届いた出来事。
@@ -123,12 +126,14 @@ func send(event: Event, values: PackedFloat32Array) -> void:
 
 ## 数の並びが、その種類の決まりどおりか。値の中身（番号があるかなど）は NetBattleView が確かめる。
 static func is_valid(event: int, values: PackedFloat32Array) -> bool:
-	return VALUE_COUNTS.has(event) and values.size() == VALUE_COUNTS[event as Event] and are_finite(values)
+	return VALUE_COUNTS.has(event) and values.size() == VALUE_COUNTS[event as Event] and are_sane(values)
 
 
-static func are_finite(values: PackedFloat32Array) -> bool:
+## どの数も、本当のゲームで出る大きさか。
+static func are_sane(values: PackedFloat32Array) -> bool:
 	for value: float in values:
-		if not is_finite(value):
+		# 「大きければ」と書くと、数でない値（NAN）が通ってしまう。
+		if not absf(value) <= MAX_VALUE:
 			return false
 	return true
 
@@ -139,7 +144,7 @@ static func are_finite(values: PackedFloat32Array) -> bool:
 @rpc("authority", "call_remote", "unreliable_ordered")
 func _take_bullets(session: int, values: PackedFloat32Array) -> void:
 	if (_room.state == NetRoom.State.JOINED and session == _session and _view != null
-			and values.size() % SYNC_VALUES == 0 and are_finite(values)):
+			and values.size() % SYNC_VALUES == 0 and are_sane(values)):
 		_view.follow(values)
 
 
