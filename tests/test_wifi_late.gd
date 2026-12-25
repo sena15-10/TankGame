@@ -105,7 +105,7 @@ func _check_late_wall() -> void:
 	var bounces: Dictionary[int, int] = {8001: 1, 8002: 0, 8003: 1}
 	for id: int in bounces:
 		view.apply(NetBattle.Event.BULLET, [float(id), UNDER_WALL.x, UNDER_WALL.y, 0.0, -1.0, FAST_SPEED,
-				float(bounces[id])])
+				float(bounces[id]), NO_SHOOTER])
 		view._shown[id].set_physics_process(false)
 	_step_shown(view, 15)
 	var corner: Vector4 = (view._shown[8003] as NetBullet)._made_turns[0]

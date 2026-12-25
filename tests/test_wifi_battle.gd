@@ -24,6 +24,8 @@ const WALL_CELL: Vector2i = Vector2i(12, 8)
 const FREE_SPOT: Vector2 = Vector2(400.0, 432.0)
 ## 大きすぎる値を送る確認が、これより長くかかったら、早送りが終わらずに固まっている（秒）。
 const FAR_LIMIT_SECONDS: float = 5.0
+## 弾の知らせの「撃った戦車の番号」に入れる、「分からない」の値（NetBattleHost と同じ）。
+const NO_SHOOTER: float = -1.0
 const STAGE_LINES: PackedStringArray = [
 	"##########################",
 	"#........................#",
@@ -94,11 +96,13 @@ func _run_checks() -> void:
 	await _check_cancel()
 	await _check_jitter()
 	await _check_harmless()
+	await _check_owner()
 	await _check_mines()
 	await _check_silent_removal()
 	await _check_look()
 	await _check_freeze()
 	await _check_bad_values()
+	await _check_owner_gone()
 	await _check_next_stage()
 	print("Wi-Fi の弾・地雷・壁合わせの確認: ", " / ".join(_results))
 
@@ -195,13 +199,70 @@ func _check_jitter() -> void:
 ## 2P の画面の弾は、戦車に重なっても倒さず、自分も消えない。
 func _check_harmless() -> void:
 	var tank: Tank = _worlds[1].players[1]
-	var values: PackedFloat32Array = [9000.0, tank.position.x - 40.0, tank.position.y, 1.0, 0.0, Bullet.SPEED, 1.0]
+	var values: PackedFloat32Array = [9000.0, tank.position.x - 40.0, tank.position.y, 1.0, 0.0, Bullet.SPEED, 1.0, NO_SHOOTER]
 	_send(NetBattle.Event.BULLET, values)
 	await _wait(SETTLE_SECONDS * 2.0)
 	var passed: bool = _bullet(1) != null and _bullet(1).position.x > tank.position.x
 	_send(NetBattle.Event.GONE, [9000.0])
 	await _wait(SETTLE_SECONDS)
 	_add("2P の弾は当たらない", passed and _alive(tank) and _count(1, "Bullet") == 0)
+
+
+## 2P の画面でも、自機の弾には撃った人の色の目印が付き、敵の弾には付かない（仕様書 5-2）。
+func _check_owner() -> void:
+	var looks: Array[bool] = []
+	# ホストの 1P・2P・敵（灰）の順に1発ずつ撃たせて、2P の画面の弾の色を見る。
+	var shooters: Array[Tank] = [_worlds[0].players[0], _worlds[0].players[1], _worlds[0].get_enemies()[1]]
+	# 1P の色は、2P の画面に出ている 1P の戦車の色（車体の絵に掛けている色）とくらべる。
+	var colors: Array[Color] = [(_worlds[1].players[0].get(&"_body_sprite") as Sprite2D).modulate,
+			Player.PLAYER_COLORS[NetPlay.GUEST_NUMBER], Color.TRANSPARENT]
+	for index: int in shooters.size():
+		shooters[index]._fire_cooldown = 0.0
+		shooters[index]._turret.global_rotation = 0.0
+		shooters[index].try_fire()
+		await _wait_until(func() -> bool: return _count(1, "Bullet") == 1)
+		var host_bullet: Bullet = _bullet(0)
+		var shown: Bullet = _bullet(1)
+		looks.append(host_bullet != null and shown != null and host_bullet.aura_color.is_equal_approx(colors[index])
+				and _has_mark(shown, colors[index]))
+		if host_bullet != null:
+			host_bullet.queue_free()
+		await _wait_until(func() -> bool: return _count(1, "Bullet") == 0)
+	# 知らない番号・敵の番号・番号なしでは、目印を付けない（こわれた知らせでも止まらない）。
+	var plain: bool = true
+	for shooter: float in [99.0, 2.0, NO_SHOOTER]:
+		_send(NetBattle.Event.BULLET, [9100.0, 100.0, 100.0, 1.0, 0.0, Bullet.SPEED, 1.0, shooter])
+		await _wait_until(func() -> bool: return _count(1, "Bullet") == 1)
+		plain = plain and _bullet(1) != null and _has_mark(_bullet(1), Color.TRANSPARENT)
+		_send(NetBattle.Event.GONE, [9100.0])
+		await _wait_until(func() -> bool: return _count(1, "Bullet") == 0)
+	_add("だれの弾か", looks == [true, true, true] and plain and colors[0].a > 0.0 and colors[0] != colors[1],
+			"1P・2P・敵 %s・知らない番号 %s" % [looks, plain])
+
+
+## 撃った人の戦車が、2P の画面ではもういないとき（通信がとぎれている間に撃破されたあと、弾の知らせが届いたとき）も、
+## その人の色の目印が付く。2P の画面の戦車を消すので、面を作り直す確認（次の面）のすぐ前に行う。
+func _check_owner_gone() -> void:
+	var gone: Player = _worlds[1].players[1]
+	var color: Color = (gone.get(&"_body_sprite") as Sprite2D).modulate
+	# 消えた戦車そのものを待つ関数にわたすとエラーになるので、番号で待つ。
+	var gone_id: int = gone.get_instance_id()
+	gone.queue_free()
+	await _wait_until(func() -> bool: return not is_instance_id_valid(gone_id))
+	_send(NetBattle.Event.BULLET, [9200.0, 100.0, 100.0, 1.0, 0.0, Bullet.SPEED, 1.0, 1.0])
+	await _wait_until(func() -> bool: return _count(1, "Bullet") == 1)
+	var marked: bool = _bullet(1) != null and color.a > 0.0 and _has_mark(_bullet(1), color)
+	_send(NetBattle.Event.GONE, [9200.0])
+	await _wait_until(func() -> bool: return _count(1, "Bullet") == 0)
+	_add("いない人の弾", marked)
+
+
+## bullet に、color の目印（BulletAura）が付いているか。color が透明なら、目印が付いていないか。
+func _has_mark(bullet: Bullet, color: Color) -> bool:
+	var mark: BulletAura = bullet.get_node_or_null(BulletAura.NODE_NAME) as BulletAura
+	if color.a == 0.0:
+		return mark == null and bullet.aura_color.a == 0.0
+	return mark != null and mark.get_color().is_equal_approx(color) and bullet.aura_color.is_equal_approx(color)
 
 
 ## 地雷の数・点滅・爆発・誘爆・壁こわしが、同じになる。
@@ -293,8 +354,8 @@ func _check_freeze() -> void:
 func _check_bad_values() -> void:
 	var before: int = _worlds[1].enemies_left
 	_send(NetBattle.Event.BULLET, [1.0])
-	_send(NetBattle.Event.BULLET, [9001.0, NAN, 0.0, 1.0, 0.0, 100.0, 1.0])
-	_send(NetBattle.Event.BULLET, [9002.0, 100.0, 100.0, 0.0, 0.0, 100.0, 1.0])
+	_send(NetBattle.Event.BULLET, [9001.0, NAN, 0.0, 1.0, 0.0, 100.0, 1.0, NO_SHOOTER])
+	_send(NetBattle.Event.BULLET, [9002.0, 100.0, 100.0, 0.0, 0.0, 100.0, 1.0, NO_SHOOTER])
 	_send(NetBattle.Event.BOUNCE, [9003.0, 1.0, 0.0, 0.0, 1.0, 0.0])
 	_send(NetBattle.Event.GONE, [-5.0])
 	_send(NetBattle.Event.EXPLODE, [1e30])
@@ -323,8 +384,8 @@ func _check_bad_values() -> void:
 func _check_far_values() -> void:
 	var started: int = Time.get_ticks_msec()
 	var guest: int = _rooms[0].members[1]
-	_send(NetBattle.Event.BULLET, [9010.0, 100.0, 100.0, 1.0, 0.0, 1e-30, 1.0])
-	_send(NetBattle.Event.BULLET, [9011.0, 100.0, 100.0, 1.0, 0.0, 1.0, 1.0])
+	_send(NetBattle.Event.BULLET, [9010.0, 100.0, 100.0, 1.0, 0.0, 1e-30, 1.0, NO_SHOOTER])
+	_send(NetBattle.Event.BULLET, [9011.0, 100.0, 100.0, 1.0, 0.0, 1.0, 1.0, NO_SHOOTER])
 	await _wait(SETTLE_SECONDS)
 	var shown: int = _count(1, "Bullet")
 	_send(NetBattle.Event.BOUNCE, [9011.0, 0.0, 1e30, 100.0, 0.0, 1.0])
@@ -354,7 +415,7 @@ func _check_next_stage() -> void:
 	var phase: float = absf((_find(0, "Mine") as Mine)._elapsed - (_find(1, "Mine") as Mine)._elapsed)
 	var guest: int = _rooms[0].members[1]
 	_post_event(old_session, NetBattle.Event.BULLET,
-			PackedFloat32Array([9004.0, 100.0, 100.0, 1.0, 0.0, 100.0, 1.0]))
+			PackedFloat32Array([9004.0, 100.0, 100.0, 1.0, 0.0, 100.0, 1.0, NO_SHOOTER]))
 	_post_event(old_session, NetBattle.Event.WALL, PackedFloat32Array([0.0, 0.0, 0.0]))
 	# 前の面の「戦車が1台もいない」様子。使うと、新しい面の戦車が全部爆発する。
 	_plays[0]._take_tanks.rpc_id(guest, old_session, PackedFloat32Array())

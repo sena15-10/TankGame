@@ -215,6 +215,7 @@ func try_fire() -> bool:
 	bullet.setup(_muzzle.global_position, shoot_dir, stats.max_bounces, stats.bullet_speed)
 	# 敵の撃った弾かを覚えさせる（敵は、敵の弾を自機の弾とは別の率でよけるため）。
 	bullet.from_enemy = (collision_layer & Constants.LAYER_ENEMY) != 0
+	mark_own_bullet(bullet)
 	# 黄緑から上の色の弾かも覚えさせる（茶・青・黄は、その弾の通り道にだけ入らないため）。
 	BulletPathAvoid.mark_shot(bullet, stats)
 	bullet.tree_exited.connect(_on_bullet_removed)
@@ -224,6 +225,17 @@ func try_fire() -> bool:
 	_live_bullets += 1
 	_fire_cooldown = stats.fire_interval
 	return true
+
+
+## bullet に、この戦車が撃ったことを覚えさせる（ツリーに入れる前に呼ぶ）。自機の弾には、その人の色の目印が付く。
+func mark_own_bullet(bullet: Bullet) -> void:
+	bullet.shooter_id = get_instance_id()
+	bullet.aura_color = get_bullet_aura_color()
+
+
+## この戦車の弾に付ける目印の色（BulletAura）。敵の弾には付けないので、透明を返す。自機（Player）は自分の色を返す。
+func get_bullet_aura_color() -> Color:
+	return Color.TRANSPARENT
 
 
 ## 砲口に煙を出す。

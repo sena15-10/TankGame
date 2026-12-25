@@ -85,7 +85,9 @@ func _on_child_entered(child: Node) -> void:
 	var bullet: Bullet = child as Bullet
 	if bullet != null:
 		_emit(NetBattle.Event.BULLET, [_register(bullet), bullet.position.x, bullet.position.y,
-				bullet.direction.x, bullet.direction.y, bullet.get_speed(), bullet.get_bounces_left()])
+				bullet.direction.x, bullet.direction.y, bullet.get_speed(), bullet.get_bounces_left(),
+				# 撃った戦車の番号は、相手の画面でも、自機の弾に同じ色の目印を付けるのに使う。
+				_tank_ids.get(bullet.shooter_id, -1)])
 		_listen(bullet.bounced, _on_bounced.bind(bullet))
 		_listen(bullet.burst, _on_effect.bind(NetBattle.Effect.BURST))
 		_listen(bullet.cancelled, _on_cancelled)

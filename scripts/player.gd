@@ -71,6 +71,11 @@ func update_aim_line() -> void:
 	_aim_line.visible = input.is_aiming_with_mouse()
 
 
+## 自分の弾には、自分の色（戦車・エイム線と同じ色）の目印を付ける。だれの弾かを見分けられるように（仕様書 5-2）。
+func get_bullet_aura_color() -> Color:
+	return PLAYER_COLORS.get(player_number, stats.body_color) as Color
+
+
 ## 頭上に「1P」などを出す。だれがどの戦車か、色だけでなく文字でも分かるようにする（仕様書 8-1）。
 func _add_number_label() -> void:
 	var label: Label = Label.new()

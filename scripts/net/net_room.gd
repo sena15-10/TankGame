@@ -17,7 +17,7 @@ signal closed(message: String)
 enum State { IDLE, HOSTING, JOINING, JOINED }
 
 ## 通信の決まりの版。通信の中身を変えたら 1 ふやす（ちがう版どうしで遊んで、画面がずれないように）。
-const NET_VERSION: int = 5
+const NET_VERSION: int = 6
 const PORT: int = 28460
 ## 部屋の人数の上限。まず 2 人で作る。
 const MAX_MEMBERS: int = 2

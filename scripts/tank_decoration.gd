@@ -77,6 +77,11 @@ func _make_copy(color: Color) -> Sprite2D:
 	return sprite
 
 
+## 弾の目印（BulletAura）も、同じぬり方を使う。
+static func get_silhouette_material() -> ShaderMaterial:
+	return _get_silhouette_material()
+
+
 ## どの戦車も同じシェーダーを使うので、1つだけ作って使い回す。
 static func _get_silhouette_material() -> ShaderMaterial:
 	if _silhouette_material == null:

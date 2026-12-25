@@ -74,6 +74,7 @@ func _fire_fan_bullet(bullets: Array[Bullet]) -> bool:
 	var bullet: Bullet = BULLET_SCENE.instantiate() as Bullet
 	bullet.setup(_muzzle.global_position, shoot_dir, stats.max_bounces, stats.bullet_speed)
 	bullet.from_enemy = false
+	mark_own_bullet(bullet)
 	BulletPathAvoid.mark_shot(bullet, stats)
 	bullet.tree_exited.connect(_on_bullet_removed)
 	get_parent().add_child(bullet)

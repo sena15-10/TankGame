@@ -6,6 +6,7 @@ extends CharacterBody2D
 ## 地雷に当たると、地雷を爆発させて消える。
 ## すり抜けを防ぐため、移動は move_and_collide() で行う。
 ## 通常弾より速い弾（高速弾）は、見分けられるように青白く細長くし、後ろにロケットの炎を描く。
+## 自機の弾には、撃った人の色の目印（BulletAura）が付く。敵の弾には付かない。
 
 ## 下の3つは、Wi-Fi で相手の画面に同じ弾を見せるための知らせ（NetBattleHost が聞く。1台で遊ぶときは、だれも聞かない）。
 ## 壁で跳ね返った（position と direction は、跳ね返った場所と、そのあとの向きになっている）。
@@ -60,6 +61,11 @@ var direction: Vector2 = Vector2.RIGHT
 ## 敵が撃った弾か（自機の弾なら false）。敵は、敵の弾（自分の弾もふくむ）を、自機の弾とは別の率でよける
 ## （TankStats.enemy_bullet_dodge_rate）。撃った戦車が、ツリーに入れる前に設定する。
 var from_enemy: bool = false
+## 撃った戦車の instance id（0 なら分からない）。Wi-Fi で、だれの弾かを相手の画面に伝えるのに使う。
+var shooter_id: int = 0
+## 撃った自機の色。弾に、この色の目印を付ける（BulletAura。仕様書 5-2）。透明（はじめの値）なら付けない（敵の弾）。
+## どちらも、撃った戦車が、ツリーに入れる前に入れる（Tank.mark_own_bullet）。
+var aura_color: Color = Color.TRANSPARENT
 var _speed: float = SPEED
 var _bounces_left: int = MAX_BOUNCES
 var _flame_time: float = 0.0
@@ -99,6 +105,9 @@ func _ready() -> void:
 		# 炎を描かない弾は、毎フレーム描き直す必要がない。
 		set_process(false)
 	_tail_offset = float(_sprite.texture.get_width()) * _sprite.scale.x * 0.5
+	# 自機の弾には、撃った人の色の目印を付ける（画像の大きさが決まったあとに付ける。高速弾は長いため）。
+	if aura_color.a > 0.0:
+		BulletAura.attach(self, _sprite, aura_color)
 
 
 ## shooter の弾が通りぬける戦車（自分と味方）。敵の弾のときと、設定が「当たる」のときは空。
@@ -149,7 +158,7 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## 高速弾の後ろに、ゆらめく炎を描く（このノードの絵は画像より先に描かれるので、炎は画像の下になる）。
+## 高速弾の後ろに、ゆらめく炎を描く（このノードの絵は画像より先に描かれるので、炎は画像の下になる。目印よりは上）。
 func _draw() -> void:
 	if not is_fast():
 		return

@@ -14,6 +14,9 @@ const MAX_BOUNCES: int = 16
 var _world: World = null
 var _tanks: Dictionary[int, Tank] = {}
 var _walls: Array[BreakableWall] = []
+## 番号 → その戦車の弾に付ける目印の色（敵は透明）。面の始めに覚えておく。通信がとぎれている間に撃った人が撃破されて、
+## この画面にその戦車がもういなくても、あとから届いた弾に同じ色の目印を付けられるように。
+var _aura_colors: Dictionary[int, Color] = {}
 ## 番号 → 見せている弾・地雷。
 var _shown: Dictionary[int, Node2D] = {}
 ## ホストの面が動いているか。
@@ -24,6 +27,9 @@ func _init(world: World, tanks: Dictionary[int, Tank]) -> void:
 	_world = world
 	# NetPlay が次の面で中身を入れかえても、この面の戦車のままにする。
 	_tanks = tanks.duplicate()
+	for id: int in _tanks:
+		if is_instance_valid(_tanks[id]):
+			_aura_colors[id] = _tanks[id].get_bullet_aura_color()
 	_walls = NetBattleHost.list_walls(world)
 
 
@@ -125,6 +131,8 @@ func _add_bullet(id: int, values: PackedFloat32Array) -> void:
 	var bullet: NetBullet = BULLET_SCENE.instantiate() as NetBullet
 	bullet.setup(Vector2(values[1], values[2]), direction, clampi(int(values[6]), 0, MAX_BOUNCES),
 			minf(values[5], MAX_SPEED))
+	# 撃ったのが自機なら、ホストの画面と同じ色の目印が付く（知らない番号と敵の番号では、付かない）。
+	bullet.aura_color = _aura_colors.get(int(values[7]), Color.TRANSPARENT)
 	_show(id, bullet)
 
 

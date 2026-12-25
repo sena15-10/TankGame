@@ -9,7 +9,7 @@ extends Node
 
 ## 出来事の種類。右は、いっしょに送る数の並び。種類や並びを変えたら NetRoom.NET_VERSION を 1 ふやす。
 enum Event {
-	BULLET,  ## 弾が出た: 番号・x・y・向きx・向きy・速さ・跳ね返れる回数
+	BULLET,  ## 弾が出た: 番号・x・y・向きx・向きy・速さ・跳ね返れる回数・撃った戦車の番号（分からなければ -1）
 	BOUNCE,  ## 弾が跳ね返った: 番号・残り回数・x・y・新しい向きx・向きy
 	MINE,  ## 地雷が置かれた: 番号・置いた戦車の番号・x・y
 	GONE,  ## 弾か地雷が、そのまま消えた: 番号
@@ -21,7 +21,7 @@ enum Event {
 enum Effect { MUZZLE, FIRE_SOUND, FIRE_FAST_SOUND, BURST, CANCEL }
 
 const VALUE_COUNTS: Dictionary[Event, int] = {
-	Event.BULLET: 7, Event.BOUNCE: 6, Event.MINE: 4, Event.GONE: 1, Event.EXPLODE: 1,
+	Event.BULLET: 8, Event.BOUNCE: 6, Event.MINE: 4, Event.GONE: 1, Event.EXPLODE: 1,
 	Event.WALL: 3, Event.EFFECT: 5, Event.RUN: 1,
 }
 ## 面の用意ができるまで取っておく出来事の数の上限（こわれた相手が送り続けても、メモリを使い切らないように）。
