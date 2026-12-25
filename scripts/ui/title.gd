@@ -99,6 +99,8 @@ var _wifi: TitleWifi = null
 
 
 func _ready() -> void:
+	# 日本語の文字が見つからないスマホでも、文字が出るように（ほかの画面を作る前に）。
+	PhoneFont.install()
 	# メニューの音は、ここで1回頼めば、あとで開くどの画面でも鳴る。
 	UiSound.install(get_tree())
 	# 横長の全画面などで、左右の黒い帯のかわりに飾りの枠を出す。
