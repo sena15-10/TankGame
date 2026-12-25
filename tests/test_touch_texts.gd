@@ -114,6 +114,8 @@ func _check_players() -> bool:
 	select.open(2)
 	await _frames(1)
 	var wifi_ok: bool = select.visible and wifi.visible and not two.visible and pad_label.text == PlayerSelect.TOUCH_SOLO_TEXT
+	# すぐ上の「Wi-Fi で2人」と食いちがう言葉にしない。
+	wifi_ok = wifi_ok and not pad_label.text.contains("1人です")
 	select.hide()
 	# Wi-Fi も使えない（スマホのブラウザ）ときは、1人しか選べないので、人数の画面は出さずに1人で進む（仕様書 4-1）。
 	PlayerSelect.wifi_available = false

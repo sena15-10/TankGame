@@ -36,6 +36,8 @@ static var _mine_pending: bool = false
 static var _current: TouchControls = null
 ## PlayerInput が最後に 1P の操作を読んだ時刻（ミリ秒）。まだなら -1。
 static var _player_read_msec: int = -1
+## 自機がいなくても「II」だけを出す場面だと、最後に知らされた時刻（ミリ秒）。まだなら -1。
+static var _watch_msec: int = -1
 ## 部品の上に出ている画面（一時停止・リザルト）の番号。出ている間は部品を隠し、さわっても動かさない（ボタンと重ならない
 ## ように）。画面のクラスを見ないのは、参照を輪にしないため。
 static var _covers: Dictionary[int, bool] = {}
@@ -69,6 +71,12 @@ static func set_covered(screen: Object, covered: bool) -> void:
 ## 1P の操作を読んだことを知らせる。PlayerInput が毎フレーム呼ぶ（自機がいる間だけ部品を出すため）。
 static func note_player_read() -> void:
 	_player_read_msec = Time.get_ticks_msec()
+
+
+## 自機はもういないが、戦いは続いていることを知らせる。続いている間、毎フレーム呼ぶ（Wi-Fi の2人で、自分だけが撃破された
+## とき。スマホには Esc がないので、「II」だけを残して、止めたりやめたりできるようにする）。
+static func note_watching() -> void:
+	_watch_msec = Time.get_ticks_msec()
 
 
 ## 撃つための指の場所（世界の座標）。カメラで動いた分も直す。
@@ -112,8 +120,10 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_view.visible = active and _has_player() and _covers.is_empty()
+	var playing: bool = _has_player()
+	_view.visible = active and (playing or _is_watching()) and _covers.is_empty()
 	if _view.visible:
+		_view.pause_only = not playing
 		_view.stick_held = _stick_finger != NO_FINGER
 		_view.stick_center = _stick_center
 		_view.queue_redraw()
@@ -147,10 +157,13 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_finger_down(finger: int, at: Vector2) -> void:
-	if not _has_player() or not _covers.is_empty():
+	var playing: bool = _has_player()
+	if not (playing or _is_watching()) or not _covers.is_empty():
 		return
 	if at.distance_to(_view.pause_center()) <= TouchControlsView.PAUSE_BUTTON_RADIUS + TouchControlsView.BUTTON_MARGIN:
 		_send_escape()
+	elif not playing:
+		return
 	elif at.distance_to(_view.mine_center()) <= TouchControlsView.MINE_BUTTON_RADIUS:
 		_mine_pending = true
 	elif _view.stick_area().has_point(at):
@@ -218,3 +231,7 @@ func _send_escape() -> void:
 ## 読みこむ順番によって Tank のクラスが見つからなくなるため。
 func _has_player() -> bool:
 	return _player_read_msec >= 0 and Time.get_ticks_msec() - _player_read_msec <= PLAYER_SEEN_MSEC
+
+
+func _is_watching() -> bool:
+	return _watch_msec >= 0 and Time.get_ticks_msec() - _watch_msec <= PLAYER_SEEN_MSEC

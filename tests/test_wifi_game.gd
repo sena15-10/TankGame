@@ -67,6 +67,7 @@ func _run_checks() -> void:
 	await _check_frozen_guest()
 	_check_debug_keys()
 	await _check_one_dead_and_clear()
+	_check_throttle()
 	await _check_miss_and_retry()
 	await _check_game_over()
 	await _check_retry()
@@ -182,6 +183,15 @@ func _check_one_dead_and_clear() -> void:
 	_add("次の面", playing and _both(func(index: int) -> bool:
 		return (_games[index]._stage_number == 2 and _world(index).players.size() == 2
 				and _status(index).contains("残機 4"))))
+
+
+## 返事の速さがばらついても、戦車の様子や操作を、ENet が自分からへらさない（へらすと、倒した敵が 2P の画面に残る）。
+func _check_throttle() -> void:
+	_add("様子をへらさない", _both(func(index: int) -> bool:
+		var peer: ENetMultiplayerPeer = _nets[index].multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		var other: ENetPacketPeer = peer.get_peer(_nets[index].multiplayer.get_peers()[0])
+		return (int(other.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE)) == ENetPacketPeer.PACKET_THROTTLE_SCALE
+				and int(other.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE_DECELERATION)) == 0)))
 
 
 ## 2人とも撃破されるとミス。同じ面を、倒した敵を外してやり直す。

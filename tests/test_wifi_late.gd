@@ -2,6 +2,7 @@ extends "res://tests/test_wifi_battle.gd"
 ## Wi-Fi の2人で、知らせがおくれた・2P の用意がおくれた・一時停止した・切れたときの確認用シーン（仕様書 8-1）。
 ## 2つのゲームの作り方と、調べる道具は test_wifi_battle と同じものを使う。
 
+const LATE_PORT: int = NetRoom.PORT + 113
 ## 2P の弾を、わざとホストの弾からずらす長さ（px）。後ろへと、横へ。
 const SHIFT_BACK: float = 60.0
 const SHIFT_SIDE: float = 20.0
@@ -10,6 +11,10 @@ const CATCH_UP_SECONDS: float = 0.5
 ## 壊れる壁のすぐ下。ここから上へ撃つ（右の壁に当たる）。
 const UNDER_WALL: Vector2 = Vector2(400.0, 350.0)
 const RUN_SECONDS: float = 0.9
+
+
+func _port() -> int:
+	return LATE_PORT
 
 
 func _run_checks() -> void:

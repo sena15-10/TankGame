@@ -18,8 +18,8 @@ func _ready() -> void:
 		_on_host_lost(NetRoom.TEXT_HOST_LEFT)
 
 
-
 func _connect_flow() -> void:
+	net.flow.start_arrived.connect(_on_start_arrived)
 	net.flow.step_arrived.connect(_on_step_arrived)
 	net.flow.host_lost.connect(_on_host_lost)
 
@@ -29,6 +29,18 @@ func _process(delta: float) -> void:
 	# 切りかえの幕が動いている間は始められないので、始められるまで毎フレームためす。
 	if net.flow.has_start() and not _is_wiping:
 		_is_wiping = ScreenWipe.run(self, _build_stage)
+
+
+## 縦向きのまま、ホストが「やり直す」を押した。この画面は止まっていて面を作れないので、待ってもらう
+## （知らせないと、用意を待つ時間がすぎて、部屋から外されてしまう）。
+func _on_start_arrived() -> void:
+	if TouchTexts.is_notice_shown():
+		net.pause.request(true, true)
+
+
+## 届いた面を作り始める前に縦向きにしたときも、ホストに待ってもらう。
+func _is_pausable() -> bool:
+	return super() or net.flow.has_start()
 
 
 ## はじめの面は、この画面を開く前に届いている。画面の切りかえの幕の裏なので、すぐに作る。

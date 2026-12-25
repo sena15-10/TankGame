@@ -6,6 +6,7 @@ extends Node
 ##   パッドが足りなければ注意が出る。協力プレイ → 難易度を選ぶと、GameStart の人数が 2 になり、合図が出る
 ## ・もどる: 難易度の「もどる」でモードの段へ、モードの「もどる」で人数の段（「2人」が選ばれている）へ、
 ##   人数の段の Esc で閉じて「はじめから」へ選択が戻る
+## ・持ちかえ: タッチで「2人」を選び、モードの段でキーに持ちかえても、「もどる」から「協力プレイ」へ選択がもどれる
 ## ・前の人数: もう一度「はじめから」を押すと、前に選んだ「2人」が選ばれている
 ## ・つづきから: 「つづきから」は、前に選んだ人数にかかわらず 1人で始める
 ## ・ゲーム: ゲームの画面が、選んだ人数（2人）の自機を置く
@@ -38,7 +39,7 @@ var _difficulty: DifficultySelect = null
 var _label: RichTextLabel = null
 var _checks: Dictionary[String, Check] = {
 	"ボタン": Check.WAITING, "1人": Check.WAITING, "2人": Check.WAITING, "もどる": Check.WAITING,
-	"前の人数": Check.WAITING, "つづきから": Check.WAITING, "ゲーム": Check.WAITING,
+	"持ちかえ": Check.WAITING, "前の人数": Check.WAITING, "つづきから": Check.WAITING, "ゲーム": Check.WAITING,
 }
 ## 合図（start_selected）が出た回数と、そのときの人数。
 var _signals: Array[int] = []
@@ -62,6 +63,7 @@ func _ready() -> void:
 	_record("1人", _check_one(start_button))
 	_record("2人", _check_two(start_button))
 	_record("もどる", _check_back(start_button))
+	_record("持ちかえ", await _check_switch(start_button))
 	_record("前の人数", _check_remember(start_button))
 	_record("つづきから", _check_continue())
 	_record("ゲーム", await _check_game())
@@ -130,6 +132,23 @@ func _check_back(start_button: Button) -> bool:
 	ok = ok and _players.visible and _focused_text() == "2人"
 	_push_key(KEY_ESCAPE)
 	return ok and not _players.visible and start_button.has_focus()
+
+
+func _check_switch(start_button: Button) -> bool:
+	start_button.pressed.emit()
+	TouchControls.active = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_count_button(2).pressed.emit()
+	TouchControls.active = false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var back: Button = _players.get_node("%BackButton") as Button
+	var coop: Button = _players.get_node("%CoopButton") as Button
+	var ok: bool = (back.get_node(back.focus_neighbor_top) == coop and back.get_node(back.focus_neighbor_bottom) == coop
+			and back.get_node(back.focus_next) == coop)
+	_players.hide()
+	return ok
 
 
 func _check_remember(start_button: Button) -> bool:

@@ -46,6 +46,9 @@ func _begin_intro(keep_defeated: bool) -> void:
 	if _is_alone:
 		super(keep_defeated)
 		return
+	# 1台を1人で使うので、1P は1人のときと同じく、1台目のパッドでも動かせる。このあと 2P がいないと分かって、
+	# 「1人でつづける」ときも同じ。
+	_world.player.input = PlayerInput.for_player(1, 1)
 	if not net.flow.has_guest():
 		# 画面を切りかえている間に、2P がいなくなった。
 		net.close()
@@ -61,8 +64,6 @@ func _begin_intro(keep_defeated: bool) -> void:
 	start.defeated_cells = _defeated_cells
 	start.checksum = NetStart.make_checksum(_stage_data, _difficulty, DIFFICULTY_DATA)
 	net.play.start(_world, net.flow.next_session())
-	# 1台を1人で使うので、1P は1人のときと同じく、1台目のパッドでも動かせる。
-	_world.player.input = PlayerInput.for_player(1, 1)
 	net.flow.send_start(start)
 
 

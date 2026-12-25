@@ -13,6 +13,8 @@ const RECORD_PATH: String = "user://test_wifi_title_run.cfg"
 const SETTINGS_PATH: String = "user://test_wifi_title_settings.cfg"
 const PEER_PATH: String = "user://test_wifi_title_peer.cfg"
 const SAVED_STAGE: int = 4
+## 本編にない面の番号。
+const MISSING_STAGE: int = 999
 const WAIT_SECONDS: float = 12.0
 const SETTLE_SECONDS: float = 0.4
 
@@ -49,6 +51,7 @@ func _run_checks() -> void:
 	await _check_host_lobby()
 	await _check_host_game()
 	await _check_guest_game()
+	await _check_refused_start()
 	await _check_left_while_opening()
 	await _check_continue()
 
@@ -138,12 +141,7 @@ func _check_host_game() -> void:
 ## 参加する側: ホストが始めると、部屋の画面からゲームへ移る。ホストが切れたら、お知らせの「タイトルへ」でもどる。
 func _check_guest_game() -> void:
 	_remove_files()
-	_peer.room.host_room(TEST_PORT)
-	_open_lobby()
-	var lobby: WifiLobby = _title()._wifi.lobby
-	lobby._search_button.pressed.emit()
-	lobby._join(LOCAL)
-	await _wait_until(func() -> bool: return lobby.page == WifiLobby.Page.GUEST)
+	var lobby: WifiLobby = await _enter_peer_room()
 	var joined: bool = lobby.page == WifiLobby.Page.GUEST
 	_open_peer(NetHolder.HOST_SCENE_PATH)
 	# 本物の2台では、相手のゲームが、こちらの人数を変えることはない。
@@ -157,6 +155,37 @@ func _check_guest_game() -> void:
 	_game()._notice._title_button.pressed.emit()
 	_add("ホストが切れてもどる", told and await _is_clean_title() and not FileAccess.file_exists(SAVE_PATH)
 			and not FileAccess.file_exists(RECORD_PATH))
+
+
+## 参加する側: ホストの始めた面がこちらにないときは、部屋の画面にわけを出したままにする（すぐあとに部屋が閉じても、
+## 「切れました」で上書きしない）。そのあと入った部屋が切れたら、ふつうに「切れました」を出す。
+func _check_refused_start() -> void:
+	var lobby: WifiLobby = await _enter_peer_room()
+	var start: NetStart = NetStart.new()
+	start.stage_number = MISSING_STAGE
+	_peer.flow.next_session()
+	_peer.flow.send_start(start)
+	await _wait_until(func() -> bool: return _net().room.state == NetRoom.State.IDLE)
+	await _wait(SETTLE_SECONDS)
+	var told: bool = lobby.page == WifiLobby.Page.CHOOSE and lobby._info.text == NetFlow.TEXT_DIFFERENT_STAGE
+	lobby.back()
+	_title()._player_select._back()
+	lobby = await _enter_peer_room()
+	_peer.room.leave()
+	await _wait_until(func() -> bool: return lobby.page == WifiLobby.Page.CHOOSE)
+	_add("ない面で始まる", told and lobby._info.text == NetRoom.TEXT_HOST_LEFT)
+	lobby.back()
+	_title()._player_select._back()
+
+
+func _enter_peer_room() -> WifiLobby:
+	_peer.room.host_room(TEST_PORT)
+	_open_lobby()
+	var lobby: WifiLobby = _title()._wifi.lobby
+	lobby._search_button.pressed.emit()
+	lobby._join(LOCAL)
+	await _wait_until(func() -> bool: return lobby.page == WifiLobby.Page.GUEST)
+	return lobby
 
 
 ## ホスト: ゲームの画面に切りかえている間に 2P がいなくなっても、わけを出して、そこからタイトルへもどれる。

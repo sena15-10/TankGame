@@ -37,6 +37,12 @@ const LOST_MSEC: int = 6000
 const PATIENT_MSEC: int = 60000
 ## 返事がないとき、待つ時間を何倍まで延ばしながら送り直すか（ENet のもとの値と同じ）。
 const RESEND_LIMIT: int = 32
+## ENet は、返事の来る速さがばらつくと、戦車の様子のような「届かなくてもよい通信」を、自分からへらして送らなくなる。
+## 小さい通信を決まった回数しか送らないので、へらさない（へらすと、2P の画面の戦車が止まって見えたり、倒した敵が残ったりする）。
+## 見直す間（ミリ秒。ENet のもとの値と同じ）・1回にふやす量（同じく）・1回にへらす量。
+const THROTTLE_MSEC: int = 5000
+const THROTTLE_UP: int = 2
+const THROTTLE_DOWN: int = 0
 
 const TEXT_CANNOT_HOST: String = "部屋を作れませんでした。\nこのゲームを2つ開いていないか確かめてください"
 const TEXT_CANNOT_JOIN: String = "部屋が見つかりませんでした。\n同じ Wi-Fi か、アドレスが合っているか確かめてください"
@@ -168,6 +174,8 @@ func _close(message: String) -> void:
 
 
 func _on_peer_connected(id: int) -> void:
+	var peer: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	peer.get_peer(id).throttle_configure(THROTTLE_MSEC, THROTTLE_UP, THROTTLE_DOWN)
 	if state == State.HOSTING:
 		_pending[id] = HELLO_SECONDS
 

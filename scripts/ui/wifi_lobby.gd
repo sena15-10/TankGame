@@ -42,6 +42,8 @@ var continue_text: String = ""
 var room: NetRoom = null
 var finder: NetFinder = null
 var page: Page = Page.CHOOSE
+## 部屋が閉じる前に、わけをもう出したか。このあとの「切れました」で、わけを読めないまま消してしまわないように。
+var _told_reason: bool = false
 var _heading: Label = null
 var _info: Label = null
 var _rooms: VBoxContainer = null
@@ -135,8 +137,11 @@ func add_message(message: String) -> void:
 
 
 ## 入った部屋が終わったときのように、わけを出して、はじめのページへもどす。
+## 部屋がまだ閉じていなければ、このあと閉じたときの文では上書きしない。
 func show_closed(message: String) -> void:
+	_told_reason = false
 	_on_closed(message)
+	_told_reason = room.state != NetRoom.State.IDLE
 
 
 ## 1つ前へもどる。部屋にいるときは、部屋を出る。
@@ -151,6 +156,7 @@ func back() -> void:
 
 
 func _make_room() -> void:
+	_told_reason = false
 	if room.host_room(port):
 		finder.start_answering(port + 1)
 		_show_page(Page.HOST)
@@ -165,11 +171,15 @@ func _search() -> void:
 
 
 func _join(address: String) -> void:
+	_told_reason = false
 	_info.text = TEXT_CONNECTING
 	room.join_room(address.strip_edges(), port)
 
 
 func _on_closed(message: String) -> void:
+	if _told_reason:
+		_told_reason = false
+		return
 	# 入った部屋が終わったら、はじめのページへ。さがしている途中なら、そのまま選びなおせるようにする。
 	if page != Page.SEARCH:
 		finder.stop()

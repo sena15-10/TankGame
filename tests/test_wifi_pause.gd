@@ -13,11 +13,18 @@ const PATHS: Array[String] = ["user://test_wifi_pause_host.cfg", "user://test_wi
 const WAIT_SECONDS: float = 12.0
 const SETTLE_SECONDS: float = 0.3
 const TIME_SCALE: float = 2.0
+const SETTINGS_PATH: String = "user://test_wifi_pause_settings.cfg"
+## アプリを離れておく、本物の長さ（ミリ秒）。ふだん切れたことにする時間より長くする。
+const LEAVE_MSEC: int = NetRoom.LOST_MSEC + 2500
+## 離れている間、1フレームごとに休む時間（ミリ秒）。確かめるシーンが、フレームを使いすぎないように。
+const LEAVE_STEP_MSEC: int = 10
 
 var _sides: Array[SubViewport] = []
 var _nets: Array[NetHolder] = []
 var _games: Array[NetGame] = [null, null]
 var _results: PackedStringArray = PackedStringArray()
+## ホストの 1P が、いつも1台目のパッドでも動かせたか。
+var _pad_ok: bool = true
 
 
 func _ready() -> void:
@@ -30,12 +37,20 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await _check_pause()
 	await _check_leave()
+	await _check_long_leave()
+	await _check_portrait()
+	await _check_portrait_result()
+	await _check_special()
+	await _check_touch_pause()
+	await _check_notice_click()
+	await _check_settings_open()
 	await _check_pause_while_waiting()
 	await _check_guest_lost()
 	await _check_first_dead()
 	await _check_all_but_extra()
 	await _check_guest_lost_result()
 	await _check_host_lost()
+	_add("ホストのパッド", _pad_ok)
 	await _close_games()
 	Engine.time_scale = 1.0
 	_remove_files()
@@ -100,6 +115,159 @@ func _check_leave() -> void:
 	_add("アプリを離れる", ok)
 
 
+## ふだんなら切れたことになる長さだけアプリを離れても、もどれば続けられる。離れた機械は、もどるまで通信を1回も
+## 読み書きしない（本物のスマホと同じ。相手の側だけを、ここで動かす）。
+func _check_long_leave() -> void:
+	for index: int in [HOST, GUEST] as Array[int]:
+		await _start_games()
+		for node: Node in [_games[index], _nets[index].away] as Array[Node]:
+			node.notification(NOTIFICATION_APPLICATION_PAUSED)
+		get_tree().multiplayer_poll = false
+		var until: int = Time.get_ticks_msec() + LEAVE_MSEC
+		while Time.get_ticks_msec() < until:
+			_nets[1 - index].multiplayer.poll()
+			OS.delay_msec(LEAVE_STEP_MSEC)
+			await get_tree().process_frame
+		var waited: bool = (_nets[1 - index].room.is_full() and get_tree().paused
+				and _notice(1 - index).mode == NetNotice.Mode.PAUSE)
+		_nets[index].away.notification(NOTIFICATION_APPLICATION_RESUMED)
+		get_tree().multiplayer_poll = true
+		await _wait(1.0)
+		var kept: bool = _nets[HOST].room.is_full() and _nets[GUEST].room.is_full()
+		_games[index]._resume()
+		await _wait(SETTLE_SECONDS)
+		_add("%dP が長く離れる" % (index + 1), waited and kept and _is_running())
+
+
+## 縦向きの注意で止まったときも、その人が一時停止したことになる。
+func _check_portrait() -> void:
+	await _start_games()
+	TouchTexts.install(get_tree())
+	await get_tree().process_frame
+	TouchTexts._current.process_mode = Node.PROCESS_MODE_DISABLED
+	for index: int in [HOST, GUEST] as Array[int]:
+		_games[index].notification(NOTIFICATION_PAUSED)
+		await _wait(SETTLE_SECONDS)
+		var ignored: bool = _is_running()
+		_set_portrait(true)
+		# ホストが止めると、その場でもう片方も止まる。そちらまで縦向きに見えないよう、知らせがとどかないようにしておく。
+		_games[1 - index].process_mode = Node.PROCESS_MODE_ALWAYS
+		_games[index].notification(NOTIFICATION_PAUSED)
+		_set_portrait(false)
+		_games[1 - index].process_mode = Node.PROCESS_MODE_INHERIT
+		await _wait(SETTLE_SECONDS)
+		var paused: bool = _is_paused_by(index)
+		_games[index]._resume()
+		await _wait(SETTLE_SECONDS)
+		_add("%dP の縦向き" % (index + 1), ignored and paused and _is_running())
+
+
+## リザルトで 2P が縦向きのまま、ホストが「やり直す」を押したら、2P が止めていることになって、待つ時間を数えない。
+func _check_portrait_result() -> void:
+	await _start_games()
+	_games[HOST]._lives.count = 1
+	for player: Player in _world(HOST).players.duplicate():
+		player.take_hit()
+	await _wait_until(func() -> bool:
+		return _games[GUEST]._result_screen.visible and _games[HOST]._result_screen.visible)
+	_set_portrait(true)
+	_games[GUEST].notification(NOTIFICATION_PAUSED)
+	# 本物では、縦向きの間は 2P のゲームだけが止まっている。
+	_games[GUEST].process_mode = Node.PROCESS_MODE_DISABLED
+	# このあとホストも止まるので、ホストまで縦向きに見えないよう、2P が受け取ったら、すぐにもどす。
+	_nets[GUEST].flow.start_arrived.connect(_set_portrait.bind(false), CONNECT_ONE_SHOT)
+	_games[HOST]._result_screen._retry_button.pressed.emit()
+	await _wait_until(func() -> bool: return _nets[HOST].flow.is_waiting_guest())
+	await _wait(SETTLE_SECONDS)
+	var told: bool = _notice(HOST).mode == NetNotice.Mode.PAUSE and _nets[HOST].flow.is_held.call()
+	_games[GUEST].process_mode = Node.PROCESS_MODE_INHERIT
+	_games[GUEST]._pause_menu.resume_selected.emit()
+	var playing: bool = await _wait_playing()
+	_add("リザルトで縦向き", told and playing and _is_running())
+
+
+## 前にスペシャルで遊んだ設定が残っていても、Wi-Fi のゲームには入らない。
+func _check_special() -> void:
+	await _close_games()
+	await _join()
+	GameStart.ride_type = "purple"
+	_open(HOST, GameStart.Mode.SPECIAL)
+	_add("スペシャルの残り", GameStart.mode == GameStart.Mode.TRIAL and _world(HOST).ride_type.is_empty())
+	GameStart.ride_type = ""
+
+
+## タッチで遊ぶとき、自分の戦車がなくなっても「II」だけは残って、止められる。
+func _check_touch_pause() -> void:
+	TouchControls.install(get_tree())
+	for index: int in [HOST, GUEST] as Array[int]:
+		await _start_games()
+		# 本物では、相手の操作はこの機械では読まれない。
+		if index == HOST:
+			_nets[GUEST].play.reader = NetInput.new()
+		else:
+			_world(HOST).player.input = NetInput.new()
+		_world(HOST).players[index].take_hit()
+		TouchControls.active = true
+		var controls: TouchControls = TouchControls._current
+		await _wait_until(func() -> bool: return controls._view.visible and controls._view.pause_only)
+		var shown: bool = controls._view.visible and controls._view.pause_only
+		controls._on_finger_down(0, get_viewport().get_visible_rect().size * 0.5)
+		shown = shown and not TouchControls.aiming
+		controls._on_finger_down(0, controls._view.pause_center())
+		await _wait(SETTLE_SECONDS)
+		_add("%dP がやられたあとの II" % (index + 1), shown and get_tree().paused)
+		TouchControls.active = false
+		_nets[GUEST].play.reader = PlayerInput.for_player(1, 1)
+
+
+## お知らせは戦いの最中に急に出るので、撃つつもりのマウスの左ボタンでは、すぐには押せない。
+func _check_notice_click() -> void:
+	await _close_games()
+	var notice: NetNotice = NetNotice.new()
+	var pressed: Array[int] = [0]
+	notice.title_selected.connect(func() -> void: pressed[0] += 1)
+	add_child(notice)
+	notice.show_lost(NetRoom.TEXT_HOST_LEFT, false)
+	await _wait(0.1)
+	_click(notice._title_button)
+	var blocked: bool = pressed[0] == 0
+	await _wait(NetNotice.LOCK_SECONDS + 0.1)
+	_click(notice._title_button)
+	_add("お知らせのうっかり押し", blocked and pressed[0] == 1)
+	notice.queue_free()
+
+
+## 設定を開いている間に切れても、次に止めたときに、設定が開いたままにならない。
+func _check_settings_open() -> void:
+	await _start_games()
+	_games[HOST]._pause_menu.settings_path = SETTINGS_PATH
+	_games[HOST]._pause()
+	await _wait(SETTLE_SECONDS)
+	_games[HOST]._pause_menu._settings_button.pressed.emit()
+	var opened: bool = _games[HOST]._pause_menu._settings_screen.visible
+	await _drop_guest()
+	_notice(HOST)._alone_button.pressed.emit()
+	_games[HOST]._pause()
+	_add("設定を開いている間", opened and _games[HOST]._pause_menu.visible
+			and not _games[HOST]._pause_menu._settings_screen.visible)
+
+
+## 縦向きの注意が出ていることにする。2つの画面は「止めているか」を1つしか持てず、もう片方が止まるときにも見るので、
+## 見せたい相手に知らせたら、すぐにもどす。
+func _set_portrait(shown: bool) -> void:
+	TouchTexts._current._notice.visible = shown
+
+
+func _click(button: Button) -> void:
+	for down: bool in [true, false]:
+		var click: InputEventMouseButton = InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = down
+		click.position = button.get_global_rect().get_center()
+		click.global_position = click.position
+		get_viewport().push_input(click, true)
+
+
 ## 2P の用意を待っている間に止めても、待つ時間は数えず、動かせば始まる。
 func _check_pause_while_waiting() -> void:
 	await _close_games()
@@ -154,7 +322,9 @@ func _check_guest_lost() -> void:
 		_games[HOST]._resume()
 		_add("切れる・" + scene, shown and going and pauses and not get_tree().paused
 				and _world(HOST).players.size() == 1 and _world(HOST).player.player_number == 1
-				and _world(HOST).enemies_left == expected,
+				and _world(HOST).enemies_left == expected
+				# 1P は、1人のときと同じく、1台目のパッドでも動かせる。
+				and _world(HOST).player.input.extra_pad != PlayerInput.NO_PAD,
 				"敵 %d 台" % _world(HOST).enemies_left)
 
 
@@ -296,6 +466,7 @@ func _wait_playing() -> bool:
 	for enemy: Enemy in _world(HOST).get_enemies():
 		enemy.set_physics_process(false)
 	await _wait_until(func() -> bool: return _is_phase(GUEST, NetGame.Phase.PLAYING))
+	_pad_ok = _pad_ok and _world(HOST).player.input.extra_pad != PlayerInput.NO_PAD
 	return _is_phase(HOST, NetGame.Phase.PLAYING) and _is_phase(GUEST, NetGame.Phase.PLAYING)
 
 
@@ -323,8 +494,8 @@ func _notice(index: int) -> NetNotice:
 	return _games[index]._notice
 
 
-func _open(index: int) -> void:
-	GameStart.mode = GameStart.Mode.NEW_GAME
+func _open(index: int, mode: GameStart.Mode = GameStart.Mode.NEW_GAME) -> void:
+	GameStart.mode = mode
 	GameStart.stage_number = GameStart.FIRST_STAGE
 	GameStart.course = RunRecord.Course.MAIN
 	GameStart.difficulty = Difficulty.Level.EASY
@@ -366,7 +537,7 @@ func _make_side(index: int) -> void:
 
 
 func _remove_files() -> void:
-	for path: String in PATHS:
+	for path: String in PATHS + [SETTINGS_PATH] as Array[String]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 

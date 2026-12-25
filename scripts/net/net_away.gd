@@ -4,20 +4,34 @@ extends Node
 ## 離れたアプリは動かなくなり、返事をしなくなる。ふだんは 10 秒ほどで「切れた」ことになるので（NetRoom.LOST_MSEC）、離れる前に相手へ知らせ、
 ## もどるまで、両方で長く待つ。ゲームを止めるのは NetPause が受け持つ。
 
+## もどってからも、これだけは長く待つ（ミリ秒）。離れていた間に送った分の返事は、もどってから届き始める。もどったとたんに
+## 待つ時間を短くすると、その返事を読む前に「ずっと返事がない」とみなされて、切れてしまうため。
+const RECOVER_MSEC: int = 5000
+
 var _room: NetRoom = null
 var _own_away: bool = false
 var _other_away: bool = false
+## いつまで長く待つか（Time.get_ticks_msec の時刻）。もどるのを待っている間と、ふだんは 0。
+var _recover_until: int = 0
 
 
 func _init(room: NetRoom) -> void:
 	name = "NetAway"
 	_room = room
+	# 一時停止の間にもどってくるので、止まっていても時間を見る。
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_room.members_changed.connect(_on_members_changed)
 
 
 ## どちらかが離れているか。
 func is_anyone_away() -> bool:
 	return _own_away or _other_away
+
+
+func _process(_delta: float) -> void:
+	if _recover_until > 0 and Time.get_ticks_msec() >= _recover_until:
+		_recover_until = 0
+		_room.set_patient(false)
 
 
 func _notification(what: int) -> void:
@@ -40,13 +54,15 @@ func _set_own(is_away: bool) -> void:
 
 
 func _update() -> void:
-	_room.set_patient(is_anyone_away())
+	_room.set_patient(true)
+	_recover_until = 0 if is_anyone_away() else Time.get_ticks_msec() + RECOVER_MSEC
 
 
 func _on_members_changed() -> void:
 	if not _room.is_full():
 		_own_away = false
 		_other_away = false
+		_recover_until = 0
 
 
 # --- 通信の関数（中身を変えたら NetRoom.NET_VERSION を 1 ふやす）---

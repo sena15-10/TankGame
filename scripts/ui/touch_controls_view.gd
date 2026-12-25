@@ -54,6 +54,8 @@ const ARC_POINTS: int = 48
 ## さわっていないときは、決まった場所にスティックを出しておく（どこをさわればよいか分かるように）。
 var stick_center: Vector2 = Vector2.ZERO
 var stick_held: bool = false
+## 「II」だけを出すか（自機がもういないとき）。
+var pause_only: bool = false
 
 
 ## 左右の帯が広いか（広ければ、帯の中にスティックとボタンを置く）。
@@ -94,11 +96,20 @@ func mine_center() -> Vector2:
 
 
 func _draw() -> void:
+	if not pause_only:
+		_draw_stick()
+		_draw_mine_button(mine_center(), TouchControls.mines_left)
+	_draw_pause_button()
+
+
+func _draw_stick() -> void:
 	var base: Vector2 = stick_center if stick_held else stick_idle_center()
 	draw_circle(base, STICK_RADIUS, FILL_COLOR)
 	draw_arc(base, STICK_RADIUS, 0.0, TAU, ARC_POINTS, LINE_COLOR, LINE_WIDTH)
 	draw_circle(base + TouchControls.move * STICK_RADIUS, STICK_KNOB_RADIUS, KNOB_COLOR)
-	_draw_mine_button(mine_center(), TouchControls.mines_left)
+
+
+func _draw_pause_button() -> void:
 	var pause: Vector2 = pause_center()
 	draw_circle(pause, PAUSE_BUTTON_RADIUS, FILL_COLOR)
 	draw_arc(pause, PAUSE_BUTTON_RADIUS, 0.0, TAU, ARC_POINTS, LINE_COLOR, LINE_WIDTH)

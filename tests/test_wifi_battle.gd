@@ -59,8 +59,8 @@ class IdleInput extends PlayerInput:
 func _ready() -> void:
 	for index: int in 2:
 		_make_side(index)
-	_rooms[0].host_room(TEST_PORT)
-	_rooms[1].join_room(LOCAL, TEST_PORT)
+	_rooms[0].host_room(_port())
+	_rooms[1].join_room(LOCAL, _port())
 	await _wait_until(func() -> bool: return _rooms[1].state == NetRoom.State.JOINED)
 	_plays[1].reader = IdleInput.new()
 	_build_worlds()
@@ -74,6 +74,11 @@ func _ready() -> void:
 			world.queue_free()
 		await _wait(1.0)
 		get_tree().quit()
+
+
+## 使う番号。受けつぐシーンは別の番号にする（まとめて確かめるとき、同時に動いてもぶつからないように）。
+func _port() -> int:
+	return TEST_PORT
 
 
 func _run_checks() -> void:

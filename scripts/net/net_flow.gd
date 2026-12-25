@@ -150,8 +150,12 @@ func _on_members_changed() -> void:
 		_ready_left = 0.0
 		_leave_left = 0.0
 		_start = null
-	elif _in_game and is_hosting() and not _room.is_full():
+		return
+	if _in_game and is_hosting() and not _room.is_full():
 		_end_as_host(TEXT_GUEST_LEFT)
+	elif not _in_game and _leave_left <= 0.0:
+		# 新しい部屋に入った。前の部屋で知らせたわけは、もう関係ない。
+		_told_lost = false
 
 
 ## 部屋も閉じる。開けたままだと、途中の面に知らない人が入ってきてしまうため。

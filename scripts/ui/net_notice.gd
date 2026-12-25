@@ -79,6 +79,8 @@ func _process(delta: float) -> void:
 	if _lock_left <= 0.0:
 		return
 	_lock_left -= delta
+	if _lock_left <= 0.0:
+		_set_clickable(true)
 	# 切れたときは、このあとどうするかを選ぶ画面なので、Enter で選べるようにする。相手の一時停止では、うっかり
 	# やめてしまわないよう、矢印キーなどを押すまでは何も選ばない。
 	if _lock_left <= 0.0 and visible and mode == Mode.LOST:
@@ -127,6 +129,7 @@ func _open(next: Mode, can_go_on: bool) -> void:
 	_alone_button.visible = can_go_on
 	_note.visible = next == Mode.PAUSE or can_go_on
 	_lock_left = LOCK_SECONDS
+	_set_clickable(false)
 	# 後ろの画面のボタンが選ばれたままだと、Enter でそちらを押してしまう。
 	if is_inside_tree():
 		get_viewport().gui_release_focus()
@@ -136,6 +139,12 @@ func _open(next: Mode, can_go_on: bool) -> void:
 		order.push_front(_alone_button)
 	DifficultySelect._link_focus(order)
 	_kit.lock()
+
+
+## TouchMenuKit が押せなくするのは指だけなので、マウスはここで止める（撃つのもマウスの左ボタンのため）。
+func _set_clickable(clickable: bool) -> void:
+	for button: Button in [_alone_button, _title_button] as Array[Button]:
+		button.mouse_filter = Control.MOUSE_FILTER_STOP if clickable else Control.MOUSE_FILTER_IGNORE
 
 
 func _focus_first() -> void:

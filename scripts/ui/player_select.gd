@@ -40,7 +40,7 @@ const PAD_INFO_FORMAT: String = "2P からはゲームパッドで動かしま�
 ## パッドが足りないときの注意。%d に、人数・いるパッドの台数・つないであるパッドの台数が入る。
 const PAD_SHORT_FORMAT: String = "パッドが足りません（%d人で遊ぶには %d 台いります。つないであるパッド %d 台）\nあとからつないでも動かせます"
 ## タッチで遊んでいて、パッドが1台もないときの説明。
-const TOUCH_SOLO_TEXT: String = "タッチで遊べるのは1人です。ゲームパッドをつなぐと、2P〜4P も選べます"
+const TOUCH_SOLO_TEXT: String = "ゲームパッドをつなぐと、この1台で 2人〜4人 でも遊べます"
 const PAD_INFO_COLOR: Color = Color(0.85, 0.85, 0.85)
 const PAD_SHORT_COLOR: Color = Color(1.0, 0.65, 0.25)
 ## タッチで遊ぶときのボタンの大きさ・文字の大きさ・すきま（難易度をえらぶ画面にそろえる。仕様書 4-1）。
@@ -224,7 +224,9 @@ func _touch_solo() -> bool:
 ## （タッチ画面つきの PC で「2人」をさわったとたんに、ボタンが消えてしまわないように）。
 func _on_touch_changed(touch: bool) -> void:
 	if not touch:
-		_update_count_buttons()
+		# モードの段で人数のボタンをつなぎ直すと、「もどる」から、隠れたボタンへ選択が行ってしまう。
+		if _step == Step.COUNT:
+			_update_count_buttons()
 		_update_pad_label()
 
 

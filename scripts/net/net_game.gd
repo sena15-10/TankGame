@@ -31,6 +31,13 @@ func _ready() -> void:
 	_update_pause()
 
 
+func _process(delta: float) -> void:
+	super(delta)
+	# 自分の戦車がなくなっても、相手が戦っている間は、タッチの「II」で止めたりやめたりできるように。
+	if _phase == Phase.PLAYING and _own_player() == null:
+		TouchControls.note_watching()
+
+
 ## NetFlow の知らせにつなぐ。はじめの面は super の _ready の中で作るので、その前に呼ぶ（そこで面がちがうと分かったり、
 ## 2P がいなかったりしても、お知らせを出せるように）。
 func _connect_flow() -> void:
@@ -51,11 +58,16 @@ func _notification(what: int) -> void:
 		return
 	if (what == NOTIFICATION_APPLICATION_PAUSED
 			or (what == NOTIFICATION_PAUSED and TouchTexts.is_notice_shown())):
-		if _is_game_running() and not _is_leaving:
+		if _is_pausable() and not _is_leaving:
 			net.pause.request(true, true)
 	elif what == NOTIFICATION_UNPAUSED and _must_stay_paused():
 		# 横向きにもどったときなどに、ほかの部品が動かしても、2人の一時停止が終わるまでは止めておく。
 		_keep_paused.call_deferred()
+
+
+## アプリを離れた・縦向きにしたことを、相手にも知らせる場面か。
+func _is_pausable() -> bool:
+	return _is_game_running()
 
 
 ## 自分が止める。止めてよいかと、どちらが先かは、ホストが決める。
