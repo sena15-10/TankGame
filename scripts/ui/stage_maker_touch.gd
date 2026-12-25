@@ -7,7 +7,10 @@ extends Node
 ## 　（「戻す」1回で、まとめて元にもどる）。置けないわけ・音・戻す記録は、マウスと同じ StageMakerMouse を通す
 ## ・「置くもの」のボタンで、部品・敵の色・床・壁をえらぶ一覧（StageMakerTouchChooser）が開く
 ## 部品は、はじめてタッチになったときに作る。PC の間は何も足さず、マウスやキーを使ったら、すべて元にもどす。
-## 「置く」を押したまま別の指で十字キーを押せるよう、指は番号ごとに _input で受け取る（Button は1本目の指にしか反応しない）。
+## 「置く」を押したまま別の指で十字キーを押せるよう、指は番号ごとに _input で受け取る。
+## 上の段と「置くもの」のボタンは、ふつうの Button のまま（Godot 4.7 の Button は、2本目の指でも1回だけ動く）。
+## ただし、押したら、続けて置くのはそこで終わり（そこまでが1回分）にする（「戻す」で、いま置いた分がちょうどもどり、
+## そのあとに、記録のないまま置き続けてしまわないように）。
 
 ## 下の段に出す、タッチのときの操作の説明。
 const GUIDE_TEXT: String = "タップ: わくを動かす ・ 十字キー: 1マスずつ ・ 置く／消す: 押したまま動かすと続けて"
@@ -29,6 +32,7 @@ var _pad: StageMakerTouchPad = null
 var _tool_button: StageMakerTouchTool = null
 var _chooser: StageMakerTouchChooser = null
 var _cursor: StageMakerTouchCursor = null
+var _menu_guard: StageMakerTouchMenuGuard = null
 ## PC のときに下の段へ出す説明（PC にもどすときに出し直す）。
 var _pc_guide: String = ""
 ## ボタンを押している指（指の番号 → ボタン）と、「置く」「消す」を押している指・十字キーを押している指・ステージをなぞっている指。
@@ -37,6 +41,8 @@ var _hold_finger: int = NO_FINGER
 var _repeat_finger: int = NO_FINGER
 var _repeat_left: float = 0.0
 var _stage_finger: int = NO_FINGER
+## 上の段か「置くもの」のボタンを押している指。
+var _button_fingers: Array[int] = []
 ## 前のフレームに、一覧・メニュー・窓のどれかが出ていたか。
 var _was_covered: bool = false
 ## 部品を置いたときの窓の形（変わったら置き直す）。
@@ -116,6 +122,8 @@ func _process(delta: float) -> void:
 			_apply()
 		else:
 			_restore()
+	if _menu_guard != null:
+		_menu_guard.update()
 	if not _touch:
 		return
 	# テストプレイの間は、編集用の部品を隠す（ゲームのスティックと「地雷」ボタンが出るため）。
@@ -142,10 +150,21 @@ func _input(event: InputEvent) -> void:
 	var touch: InputEventScreenTouch = event as InputEventScreenTouch
 	if touch == null:
 		return
+	var began_on_button: bool = _button_fingers.has(touch.index)
+	_button_fingers.erase(touch.index)
 	if not touch.pressed:
 		_release(touch.index)
+		# ボタンの仕事は指を離したときなので、先にボタンを押し、離す前に「置く」を押したときも、ここで終わりにする
+		# （「戻す」のあとに、記録のないまま置き続けないように）。この _input は、ボタンが動くより先に来る。
+		if began_on_button and not touch.canceled and _is_on_button(touch.position):
+			_release_keys()
 		return
 	if not _touch or not _pad.is_visible_in_tree() or _layout.is_window_open():
+		return
+	# 続けて置くのは、ボタンを押したここで終わりにする。ステージをなぞっている指は、そのまま使える。
+	if _is_on_button(touch.position):
+		_button_fingers.append(touch.index)
+		_release_keys()
 		return
 	var at: Vector2 = _pad.get_global_transform_with_canvas().affine_inverse() * touch.position
 	var key: StageMakerTouchPad.PadKey = _pad.key_at(at)
@@ -165,6 +184,16 @@ func _input(event: InputEvent) -> void:
 	_mouse.touch_hold(true, key == StageMakerTouchPad.PadKey.ERASE)
 
 
+## at（画面の座標）に、上の段か「置くもの」の、押せるボタンがあるか。
+func _is_on_button(at: Vector2) -> bool:
+	for node: Node in _maker.get_node(^"%TopRow").get_children() + [_tool_button]:
+		var button: Button = node as Button
+		if button != null and button.is_visible_in_tree() and not button.disabled and Rect2(Vector2.ZERO, button.size) \
+				.has_point(button.get_global_transform_with_canvas().affine_inverse() * at):
+			return true
+	return false
+
+
 func _release(finger: int) -> void:
 	if finger == _stage_finger:
 		_stage_finger = NO_FINGER
@@ -179,9 +208,14 @@ func _release(finger: int) -> void:
 		_mouse.touch_hold(false, false)
 
 
-func _release_all() -> void:
+## 十字キー・「置く」「消す」を押している指だけを、離したことにする。
+func _release_keys() -> void:
 	for finger: int in _keys.keys():
 		_release(finger)
+
+
+func _release_all() -> void:
+	_release_keys()
 	_stage_finger = NO_FINGER
 
 
@@ -238,6 +272,7 @@ func _make_parts() -> void:
 		_release_all()
 		_chooser.open(_maker))
 	_layer.add_child(_tool_button)
+	_menu_guard = StageMakerTouchMenuGuard.new(_maker.get_node(^"%FileMenu") as MenuButton)
 	_chooser = StageMakerTouchChooser.new()
 	_layer.add_child(_chooser)
 	_chooser.part_chosen.connect(_maker.select_part)

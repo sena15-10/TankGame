@@ -40,6 +40,8 @@ var player_count: int = GameStart.MIN_PLAYERS
 
 var _result: Result = Result.QUIT
 var _ended: bool = false
+## 上の表示を、タッチの言葉で出しているか。
+var _status_for_touch: bool = false
 ## 遊んでいる面（残っている敵の色を調べるのに使う）と、本編と同じ BGM。
 var _data: StageData = null
 var _bgm: BgmLayers = null
@@ -56,6 +58,12 @@ func _ready() -> void:
 	_bgm = BgmLayers.new()
 	_bgm.name = "BgmLayers"
 	add_child(_bgm)
+
+
+## 遊んでいる間にタッチと PC が入れかわったら、上の表示の「編集にもどる」の操作も、その言葉にする。
+func _process(_delta: float) -> void:
+	if is_playing() and TouchTexts.prefers_touch() != _status_for_touch:
+		_update_status()
 
 
 func is_playing() -> bool:
@@ -152,6 +160,7 @@ func remaining_enemy_types() -> Array[String]:
 
 
 func _update_status() -> void:
+	_status_for_touch = TouchTexts.prefers_touch()
 	if player_count <= GameStart.MIN_PLAYERS:
 		_status_label.text = _for_touch(STATUS_TEXT % world.enemies_left)
 		return

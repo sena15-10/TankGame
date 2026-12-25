@@ -14,6 +14,9 @@ var problem: String = ""
 ## いま出している知らせ（保存しました など）。出していないときは空。
 var note: String = ""
 
+## いま出している文の、PC の文（数を入れる前）と、そこに入れる数。
+var _message: String = ""
+var _values: Array[int] = []
 var _hint_text: String = ""
 var _hint_color: Color = Color.WHITE
 var _time_left: float = 0.0
@@ -29,6 +32,9 @@ func _process(delta: float) -> void:
 	_time_left -= delta
 	if _time_left <= 0.0:
 		clear_problem()
+		return
+	# 出している間にタッチと PC が入れかわったら、文もその言葉にする。
+	text = _shown_text()
 
 
 ## 置けない・消せない理由を出す。
@@ -42,10 +48,11 @@ func show_problem(message: String, with_sound: bool = true) -> void:
 
 
 ## 保存できた・読み込めたことを知らせる。
-func show_note(message: String) -> void:
+## message に入れる数（「%d×%d マス」など）は values で渡す（数を入れたあとの文は、タッチの言葉の表にないため）。
+func show_note(message: String, values: Array[int] = []) -> void:
 	problem = ""
-	note = message
-	_show(message, note_color)
+	note = message if values.is_empty() else message % values
+	_show(message, note_color, values)
 
 
 ## ふだん出す操作の説明を変える（選んでいる部品に合わせて「左クリック: 木の壁 を置く」などにする）。
@@ -67,8 +74,17 @@ func clear_problem() -> void:
 	set_process(false)
 
 
-func _show(message: String, color: Color) -> void:
-	text = message
+## problem と note には PC の文のまま覚え、画面にだけ、タッチならタッチの言葉（「戻す」で戻せます など）で出す。
+func _show(message: String, color: Color, values: Array[int] = []) -> void:
+	_message = message
+	_values = values
+	text = _shown_text()
 	add_theme_color_override(&"font_color", color)
 	_time_left = problem_seconds
 	set_process(true)
+
+
+## いまの文を、タッチか PC の言葉にしてから、数を入れる。
+func _shown_text() -> String:
+	var shown: String = TouchTexts.text(_message)
+	return shown if _values.is_empty() else shown % _values

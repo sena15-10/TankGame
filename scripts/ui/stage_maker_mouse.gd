@@ -129,7 +129,7 @@ func erase_area(rect: Rect2i) -> bool:
 	if rect.size == Vector2i.ONE:
 		_hint.clear_problem()
 	else:
-		_hint.show_note(AREA_ERASED % [rect.size.x, rect.size.y])
+		_hint.show_note(AREA_ERASED, [rect.size.x, rect.size.y])
 	return true
 
 
