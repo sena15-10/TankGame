@@ -21,6 +21,7 @@ func _init(room: NetRoom) -> void:
 	# 一時停止の間にもどってくるので、止まっていても時間を見る。
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_room.members_changed.connect(_on_members_changed)
+	_room.mail.listen(NetMail.Topic.AWAY, [TYPE_BOOL], _take_away)
 
 
 ## どちらかが離れているか。
@@ -48,7 +49,7 @@ func _set_own(is_away: bool) -> void:
 	_update()
 	for id: int in _room.members:
 		if id != multiplayer.get_unique_id():
-			_take_away.rpc_id(id, is_away)
+			_room.mail.post(id, NetMail.Topic.AWAY, [is_away])
 	# このあとすぐアプリが動かなくなるので、いま送り出す。
 	_room.flush()
 
@@ -65,10 +66,9 @@ func _on_members_changed() -> void:
 		_recover_until = 0
 
 
-# --- 通信の関数（中身を変えたら NetRoom.NET_VERSION を 1 ふやす）---
+# --- NetMail で届く知らせ（中身を変えたら NetRoom.NET_VERSION を 1 ふやす）---
 
 ## どちらからも送る。
-@rpc("any_peer", "call_remote", "reliable")
 func _take_away(is_away: bool) -> void:
 	if _room.is_full() and _room.members.has(multiplayer.get_remote_sender_id()):
 		_other_away = is_away

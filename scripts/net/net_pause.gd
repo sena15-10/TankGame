@@ -1,7 +1,7 @@
 class_name NetPause
 extends Node
 ## Wi-Fi の2人の一時停止を合わせる（仕様書 8-1）。どちらが止めても両方が止まり、止めた人が動かす。
-## 決めるのはホストだけ。2P は _ask でたのみ、ホストの答え（_take_holders）が届いてから止まる。同時に押しても、
+## 決めるのはホストだけ。2P は ASK_PAUSE でたのみ、ホストの答え（PAUSE）が届いてから止まる。同時に押しても、
 ## ホストに先に届いたほうだけが「止めた人」になるので、2人の画面で食いちがわない。
 ## 例: 2P が Esc → ホストが「2P が止めている」と決める → 1P の画面に「2P が一時停止しています」。
 ## 面の番号（session）は付けない。止めるのは面ごとの出来事ではなく、切りかえの間に押した分も効くようにするため。
@@ -20,6 +20,8 @@ func _init(room: NetRoom) -> void:
 	name = "NetPause"
 	_room = room
 	_room.members_changed.connect(_on_members_changed)
+	_room.mail.listen(NetMail.Topic.ASK_PAUSE, [TYPE_BOOL, TYPE_BOOL], _take_ask)
+	_room.mail.listen(NetMail.Topic.PAUSE, [TYPE_INT], _take_holders)
 
 
 ## 自分が止める（wants が true）・動かす。forced は、相手がもう止めていても、自分も止めておくとき（アプリを離れたときなど。
@@ -30,7 +32,7 @@ func request(wants: bool, forced: bool = false) -> void:
 	if _room.state == NetRoom.State.HOSTING:
 		_decide(_room.my_number(), wants, forced)
 	elif _room.state == NetRoom.State.JOINED:
-		_ask.rpc_id(NetRoom.HOST_ID, wants, forced)
+		_room.mail.post(NetRoom.HOST_ID, NetMail.Topic.ASK_PAUSE, [wants, forced])
 		_room.flush()
 
 
@@ -64,7 +66,7 @@ func _decide(number: int, wants: bool, forced: bool) -> void:
 	if next == _holders:
 		return
 	_holders = next
-	_take_holders.rpc_id(_room.members[NetPlay.GUEST_NUMBER - 1], _holders)
+	_room.mail.post(_room.members[NetPlay.GUEST_NUMBER - 1], NetMail.Topic.PAUSE, [_holders])
 	# アプリを離れるときは、このあとすぐ動かなくなるので、いま送り出す。
 	_room.flush()
 	changed.emit()
@@ -76,18 +78,16 @@ func _on_members_changed() -> void:
 		changed.emit()
 
 
-# --- 通信の関数（中身を変えたら NetRoom.NET_VERSION を 1 ふやす）---
+# --- NetMail で届く知らせ（中身を変えたら NetRoom.NET_VERSION を 1 ふやす）---
 
 ## 参加する側 → ホスト。
-@rpc("any_peer", "call_remote", "reliable")
-func _ask(wants: bool, forced: bool) -> void:
+func _take_ask(wants: bool, forced: bool) -> void:
 	var number: int = _room.members.find(multiplayer.get_remote_sender_id()) + 1
 	if _room.state == NetRoom.State.HOSTING and number > 1:
 		_decide(number, wants, forced)
 
 
 ## ホスト → 参加する側。
-@rpc("authority", "call_remote", "reliable")
 func _take_holders(holders: int) -> void:
 	if _room.state != NetRoom.State.JOINED or holders < 0 or holders >= 1 << NetRoom.MAX_MEMBERS:
 		return

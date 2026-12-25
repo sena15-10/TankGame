@@ -260,12 +260,13 @@ func _check_bad_messages() -> void:
 	var flow: NetFlow = _nets[HOST].flow
 	var guest: int = _nets[HOST].room.members[1]
 	var step: int = NetFlow.Step.MISS
-	flow._take_step.rpc_id(guest, flow._session - 1, step, PackedInt32Array([1]))
-	flow._take_step.rpc_id(guest, flow._session, step, PackedInt32Array())
-	flow._take_step.rpc_id(guest, flow._session, step, PackedInt32Array([-1]))
-	flow._take_step.rpc_id(guest, flow._session, 99, PackedInt32Array([1]))
-	flow._take_start.rpc_id(guest, flow._session, PackedInt32Array([0, 1, 1, 3, 0]), PackedInt32Array(), "")
-	_nets[GUEST].flow._take_answer.rpc_id(NetRoom.HOST_ID, flow._session, false)
+	_nets[HOST].room.mail.post(guest, NetMail.Topic.STEP, [flow._session - 1, step, PackedInt32Array([1])])
+	_nets[HOST].room.mail.post(guest, NetMail.Topic.STEP, [flow._session, step, PackedInt32Array()])
+	_nets[HOST].room.mail.post(guest, NetMail.Topic.STEP, [flow._session, step, PackedInt32Array([-1])])
+	_nets[HOST].room.mail.post(guest, NetMail.Topic.STEP, [flow._session, 99, PackedInt32Array([1])])
+	_nets[HOST].room.mail.post(guest, NetMail.Topic.START,
+			[flow._session, PackedInt32Array([0, 1, 1, 3, 0]), PackedInt32Array(), ""])
+	_nets[GUEST].room.mail.post(NetRoom.HOST_ID, NetMail.Topic.ANSWER, [flow._session, false])
 	await _wait(SETTLE_SECONDS)
 	_add("こわれた知らせ", playing and flow.has_guest() and _both(func(index: int) -> bool:
 		return _is_phase(index, NetGame.Phase.PLAYING) and _games[index]._stage_number == 1))

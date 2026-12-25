@@ -2,8 +2,10 @@ class_name NetBattle
 extends Node
 ## Wi-Fi の2人で、弾・地雷・壊れる壁・爆発を合わせる（仕様書 8-1）。NetPlay が子に持つ。
 ## ホストの面で起きた出来事（NetBattleHost が見つける）を、起きた順に送り、参加する側で見せる（NetBattleView）。
-## 戦車の位置とちがい、出来事は1つでも抜けると弾が残り続けたりするので、必ず順番どおりに届く送り方（reliable）を使う。
+## 戦車の位置とちがい、出来事は1つでも抜けると弾が残り続けたりするので、必ず順番どおりに届く知らせ（NetMail）を使う。
 ## 例: ホストで弾が出る → BULLET → 参加する側で、同じ所から同じ弾が飛ぶ → ホストで消える → GONE → 消える。
+## 弾は参加する側でも自分で飛ぶが、どちらかの機械が一瞬止まると、止まった分だけずれる。そこで、ときどきホストの弾の場所も送り、
+## ずれていれば直す（こちらは1つ抜けても次で直るので、届かなくてもよい通信にする）。
 
 ## 出来事の種類。右は、いっしょに送る数の並び。種類や並びを変えたら NetRoom.NET_VERSION を 1 ふやす。
 enum Event {
@@ -25,6 +27,10 @@ const VALUE_COUNTS: Dictionary[Event, int] = {
 ## 面の用意ができるまで取っておく出来事の数の上限（こわれた相手が送り続けても、メモリを使い切らないように）。
 const MAX_WAITING: int = 1000
 const MSEC_PER_SECOND: float = 1000.0
+## 弾の場所を送る間（秒）。
+const SYNC_SECONDS: float = 0.2
+## 弾1つぶんの数: 番号・残り回数・x・y。
+const SYNC_VALUES: int = 4
 
 
 ## 面の用意ができる前に届いた出来事。
@@ -40,6 +46,7 @@ var _session: int = 0
 var _host: NetBattleHost = null
 var _view: NetBattleView = null
 var _waiting: Array[Waiting] = []
+var _sync_left: float = 0.0
 
 
 func _init(room: NetRoom) -> void:
@@ -47,6 +54,7 @@ func _init(room: NetRoom) -> void:
 	_room = room
 	# 一時停止の間も動かして、面が止まったことを相手に知らせる。
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_room.mail.listen(NetMail.Topic.BATTLE, [TYPE_INT, TYPE_INT, TYPE_PACKED_FLOAT32_ARRAY], _take_event)
 
 
 ## 面を合わせ始める。session は面の通し番号で、両方の機械で同じ。前の面の出来事が、おくれて届いたと分かるように使う。
@@ -92,15 +100,25 @@ func reset() -> void:
 func _physics_process(delta: float) -> void:
 	if _host != null:
 		_host.check_running()
+		_sync_left -= delta
+		if _sync_left <= 0.0:
+			_sync_left = SYNC_SECONDS
+			_send_bullets()
 	elif _view != null:
 		_view.keep_up(delta)
+
+
+func _send_bullets() -> void:
+	var values: PackedFloat32Array = _host.pack_bullets()
+	if not values.is_empty() and _room.is_full():
+		_take_bullets.rpc_id(_room.members[NetPlay.GUEST_NUMBER - 1], _session, values)
 
 
 ## ホスト: 参加する側へ送る。
 func send(event: Event, values: PackedFloat32Array) -> void:
 	# 面を片づける途中（木から外れたあと）や、相手がいないときは送れない。
 	if is_inside_tree() and _room.state == NetRoom.State.HOSTING and _room.is_full():
-		_take_event.rpc_id(_room.members[NetPlay.GUEST_NUMBER - 1], _session, event, values)
+		_room.mail.post(_room.members[NetPlay.GUEST_NUMBER - 1], NetMail.Topic.BATTLE, [_session, event, values])
 
 
 ## 数の並びが、その種類の決まりどおりか。値の中身（番号があるかなど）は NetBattleView が確かめる。
@@ -115,10 +133,17 @@ static func are_finite(values: PackedFloat32Array) -> bool:
 	return true
 
 
-# --- 通信の関数（中身を変えたら NetRoom.NET_VERSION を 1 ふやす）---
+# --- 通信の関数と、NetMail で届く知らせ（中身を変えたら NetRoom.NET_VERSION を 1 ふやす）---
+
+## ホスト → 参加する側。いま飛んでいる弾の場所。古いものがあとから届いたら捨てる（unreliable_ordered）。
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _take_bullets(session: int, values: PackedFloat32Array) -> void:
+	if (_room.state == NetRoom.State.JOINED and session == _session and _view != null
+			and values.size() % SYNC_VALUES == 0 and are_finite(values)):
+		_view.follow(values)
+
 
 ## ホスト → 参加する側。
-@rpc("authority", "call_remote", "reliable")
 func _take_event(session: int, event: int, values: PackedFloat32Array) -> void:
 	if _room.state != NetRoom.State.JOINED or not is_valid(event, values):
 		return

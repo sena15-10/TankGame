@@ -5,7 +5,7 @@ extends Node
 ## NetHostGame と NetGuestGame。
 ## 面の始まり: ホストが send_start → 参加する側が同じ面を作って answer(true) → ホストの guest_ready →
 ## ホストが send_step(INTRO) → 両方で開始表示。用意が早い機械が、おそい機械を待つ。
-## 同じ「必ず順番どおりに届く」通信を使うので、PLAY（動き出す）は、そのあとの弾の知らせ（NetBattle）より必ず先に届く。
+## 同じ「必ず順番どおりに届く」知らせ（NetMail）を使うので、PLAY（動き出す）は、そのあとの弾の知らせ（NetBattle）より必ず先に届く。
 
 ## ホスト: 参加する側の用意ができた。
 signal guest_ready
@@ -64,6 +64,10 @@ func _init(room: NetRoom) -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_room.members_changed.connect(_on_members_changed)
 	_room.closed.connect(_on_closed)
+	_room.mail.listen(NetMail.Topic.START,
+			[TYPE_INT, TYPE_PACKED_INT32_ARRAY, TYPE_PACKED_INT32_ARRAY, TYPE_STRING], _take_start)
+	_room.mail.listen(NetMail.Topic.ANSWER, [TYPE_INT, TYPE_BOOL], _take_answer)
+	_room.mail.listen(NetMail.Topic.STEP, [TYPE_INT, TYPE_INT, TYPE_PACKED_INT32_ARRAY], _take_step)
 
 
 func _process(delta: float) -> void:
@@ -107,13 +111,14 @@ func next_session() -> int:
 func send_start(start: NetStart) -> void:
 	_in_game = true
 	_ready_left = READY_SECONDS
-	_take_start.rpc_id(_guest_id(), _session, start.pack_rules(), start.pack_cells(), start.checksum)
+	_room.mail.post(_guest_id(), NetMail.Topic.START,
+			[_session, start.pack_rules(), start.pack_cells(), start.checksum])
 
 
 ## ホスト: 流れが進んだことを知らせる。2P がいなければ何もしない。
 func send_step(step: Step, values: Array[int] = []) -> void:
 	if _in_game and has_guest():
-		_take_step.rpc_id(_guest_id(), _session, step, PackedInt32Array(values))
+		_room.mail.post(_guest_id(), NetMail.Topic.STEP, [_session, step, PackedInt32Array(values)])
 
 
 ## 参加する側: 始める面がまだ残っているか。
@@ -132,7 +137,7 @@ func take_start() -> NetStart:
 func answer(matches: bool) -> void:
 	if _room.state != NetRoom.State.JOINED:
 		return
-	_take_answer.rpc_id(NetRoom.HOST_ID, _session, matches)
+	_room.mail.post(NetRoom.HOST_ID, NetMail.Topic.ANSWER, [_session, matches])
 	if not matches:
 		_leave_left = LEAVE_SECONDS
 		_end_as_guest(TEXT_DIFFERENT_STAGE)
@@ -180,10 +185,9 @@ func _end_as_guest(message: String) -> void:
 	host_lost.emit(message)
 
 
-# --- 通信の関数（中身を変えたら NetRoom.NET_VERSION を 1 ふやす）---
+# --- NetMail で届く知らせ（中身を変えたら NetRoom.NET_VERSION を 1 ふやす）---
 
 ## ホスト → 参加する側。この面を作って、answer で返事をする。
-@rpc("authority", "call_remote", "reliable")
 func _take_start(new_session: int, rules: PackedInt32Array, cells: PackedInt32Array, checksum: String) -> void:
 	if _room.state != NetRoom.State.JOINED or new_session <= _session or _leave_left > 0.0:
 		return
@@ -198,7 +202,6 @@ func _take_start(new_session: int, rules: PackedInt32Array, cells: PackedInt32Ar
 
 
 ## 参加する側 → ホスト。
-@rpc("any_peer", "call_remote", "reliable")
 func _take_answer(answered_session: int, matches: bool) -> void:
 	if (not is_waiting_guest() or answered_session != _session
 			or multiplayer.get_remote_sender_id() != _guest_id()):
@@ -211,9 +214,9 @@ func _take_answer(answered_session: int, matches: bool) -> void:
 
 
 ## ホスト → 参加する側。
-@rpc("authority", "call_remote", "reliable")
 func _take_step(step_session: int, step: int, values: PackedInt32Array) -> void:
-	if not _in_game or step_session != _session or not VALUE_COUNTS.has(step):
+	if (_room.state != NetRoom.State.JOINED or not _in_game or step_session != _session
+			or not VALUE_COUNTS.has(step)):
 		return
 	if values.size() != VALUE_COUNTS[step as Step]:
 		return

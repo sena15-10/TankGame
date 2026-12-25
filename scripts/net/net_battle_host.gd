@@ -4,6 +4,9 @@ extends RefCounted
 ## 弾や地雷は、面（World）に子が足されたことで見つける。撃ち方は色ごとにちがう（橙は3発など）が、
 ## どれも最後は面に弾を足すので、1か所で全部を見つけられるため。
 
+## 一度に場所を送る弾の数の上限。1回の通信が大きくなりすぎないように（あふれた弾は、跳ね返るたびに直るだけになる）。
+const MAX_SYNC_BULLETS: int = 60
+
 var _world: World = null
 ## 送る関数（NetBattle.send）。
 var _send: Callable
@@ -48,6 +51,22 @@ func check_running() -> void:
 		return
 	_running = not _running
 	_emit(NetBattle.Event.RUN, [1.0 if _running else 0.0])
+
+
+## 飛んでいる弾の場所。並びは NetBattle.SYNC_VALUES。面が止まっている間は、ずれないので送らない。
+func pack_bullets() -> PackedFloat32Array:
+	var values: PackedFloat32Array = PackedFloat32Array()
+	if not _running or not is_instance_valid(_world):
+		return values
+	for key: int in _ids:
+		var bullet: Bullet = instance_from_id(key) as Bullet
+		if bullet == null or bullet.is_queued_for_deletion():
+			continue
+		values.append_array(PackedFloat32Array([_ids[key], bullet.get_bounces_left(),
+				bullet.position.x, bullet.position.y]))
+		if values.size() >= MAX_SYNC_BULLETS * NetBattle.SYNC_VALUES:
+			break
+	return values
 
 
 func _emit(event: NetBattle.Event, values: Array[float]) -> void:

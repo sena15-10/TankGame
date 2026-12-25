@@ -87,9 +87,9 @@ func _check_pause() -> void:
 	await _wait(SETTLE_SECONDS)
 	_add("同時に止める", host_first and _is_running())
 	# 前の面の知らせや、いない番号の人が止めたという知らせでは、止まらない。
-	_nets[HOST].flow._take_step.rpc_id(_nets[HOST].room.members[1], 0, 0, PackedInt32Array())
-	_nets[HOST].pause._take_holders.rpc_id(_nets[HOST].room.members[1], 99)
-	_nets[HOST].pause._take_holders.rpc_id(_nets[HOST].room.members[1], -1)
+	_nets[HOST].room.mail.post(_nets[HOST].room.members[1], NetMail.Topic.STEP, [0, 0, PackedInt32Array()])
+	_nets[HOST].room.mail.post(_nets[HOST].room.members[1], NetMail.Topic.PAUSE, [99])
+	_nets[HOST].room.mail.post(_nets[HOST].room.members[1], NetMail.Topic.PAUSE, [-1])
 	await _wait(SETTLE_SECONDS)
 	_add("こわれた知らせ", _is_running())
 

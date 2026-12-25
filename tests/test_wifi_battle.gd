@@ -60,7 +60,7 @@ func _ready() -> void:
 	for index: int in 2:
 		_make_side(index)
 	_rooms[0].host_room(_port())
-	_rooms[1].join_room(LOCAL, _port())
+	_rooms[1].join_room(LOCAL, _join_port())
 	await _wait_until(func() -> bool: return _rooms[1].state == NetRoom.State.JOINED)
 	_plays[1].reader = IdleInput.new()
 	_build_worlds()
@@ -79,6 +79,11 @@ func _ready() -> void:
 ## 使う番号。受けつぐシーンは別の番号にする（まとめて確かめるとき、同時に動いてもぶつからないように）。
 func _port() -> int:
 	return TEST_PORT
+
+
+## 2P が入りに行く番号。間に「悪い Wi-Fi」をはさむ確認用シーンだけ、ホストとちがう番号にする。
+func _join_port() -> int:
+	return _port()
 
 
 func _run_checks() -> void:
@@ -296,7 +301,14 @@ func _check_bad_values() -> void:
 	_send(NetBattle.Event.EFFECT, [99.0, 0.0, 0.0, 0.0, 0.0])
 	_send(NetBattle.Event.EFFECT, PackedFloat32Array())
 	var guest: int = _rooms[0].members[1]
-	_plays[0]._battle._take_event.rpc_id(guest, _plays[0]._session, 77, PackedFloat32Array([1.0]))
+	_post_event(_plays[0]._session, 77, PackedFloat32Array([1.0]))
+	_rooms[0].mail.post(guest, NetMail.Topic.BATTLE, [_plays[0]._session, "弾", 1.5])
+	_rooms[0].mail.post(guest, NetMail.Topic.BATTLE, [])
+	_rooms[0].mail._take_mail.rpc_id(guest, 999999, -3, [[NetMail.Topic.BATTLE]])
+	_rooms[0].mail._take_mail.rpc_id(guest, 0, 1 << 60, [7, []])
+	_plays[0]._battle._take_bullets.rpc_id(guest, _plays[0]._session, PackedFloat32Array([1.0, 2.0]))
+	_plays[0]._battle._take_bullets.rpc_id(guest, _plays[0]._session, PackedFloat32Array([9000.0, 1e30, INF, 0.0]))
+	_plays[0]._battle._take_bullets.rpc_id(guest, _plays[0]._session, PackedFloat32Array([9000.0, 1.0, 5.0, 0.0]))
 	_plays[0]._take_tanks.rpc_id(guest, _plays[0]._session, PackedFloat32Array([1.0, 2.0]))
 	_plays[0]._take_tanks.rpc_id(guest, _plays[0]._session, PackedFloat32Array([0.0, NAN, 0.0, 0.0, 0.0, 1.0, 0.0]))
 	await _wait(SETTLE_SECONDS)
@@ -320,9 +332,9 @@ func _check_next_stage() -> void:
 	var kept: bool = _count(1, "Bullet") == 1 and _count(1, "Mine") == 1
 	var phase: float = absf((_find(0, "Mine") as Mine)._elapsed - (_find(1, "Mine") as Mine)._elapsed)
 	var guest: int = _rooms[0].members[1]
-	_plays[0]._battle._take_event.rpc_id(guest, old_session, NetBattle.Event.BULLET,
+	_post_event(old_session, NetBattle.Event.BULLET,
 			PackedFloat32Array([9004.0, 100.0, 100.0, 1.0, 0.0, 100.0, 1.0]))
-	_plays[0]._battle._take_event.rpc_id(guest, old_session, NetBattle.Event.WALL, PackedFloat32Array([0.0, 0.0, 0.0]))
+	_post_event(old_session, NetBattle.Event.WALL, PackedFloat32Array([0.0, 0.0, 0.0]))
 	# 前の面の「戦車が1台もいない」様子。使うと、新しい面の戦車が全部爆発する。
 	_plays[0]._take_tanks.rpc_id(guest, old_session, PackedFloat32Array())
 	await _wait(SETTLE_SECONDS)
@@ -332,6 +344,11 @@ func _check_next_stage() -> void:
 
 func _send(event: NetBattle.Event, values: PackedFloat32Array) -> void:
 	_plays[0]._battle.send(event, values)
+
+
+## 面の番号や種類がおかしい出来事も送れるよう、NetBattle.send を通さずに出す。
+func _post_event(session: int, event: int, values: PackedFloat32Array) -> void:
+	_rooms[0].mail.post(_rooms[0].members[1], NetMail.Topic.BATTLE, [session, event, values])
 
 
 ## ホストの 1P に、angle の向きへ1発撃たせる。

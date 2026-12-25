@@ -1,19 +1,28 @@
 class_name NetBullet
 extends Bullet
 ## Wi-Fi で参加する側の画面に出す、見せるだけの弾。何にも当たらず、消えるのはホストの知らせが来たときだけ。
-## 位置を毎回送ってもらわず、自分で飛ぶ。弾はまっすぐ飛んで壁で決まったとおりに跳ね返るので、
-## 出た場所・向き・速さが同じなら、同じ道を通るため（位置を送って間をつなぐと、跳ね返る角を
+## 位置を毎回そのまま写さず、自分で飛ぶ。弾はまっすぐ飛んで壁で決まったとおりに跳ね返るので、
+## 出た場所・向き・速さが同じなら、同じ道を通るため（位置を写して間をつなぐと、跳ね返る角を
 ## ななめに切ってしまい、壁にめりこんで見える）。
 ## ずれは、跳ね返るたびに届くホストの場所で直す:
 ## ・まだそこまで飛んでいない → その角まで飛んでから曲がる（少しだけ速く飛んで、追いつく）
 ## ・もう自分で跳ね返っていた → 行き過ぎたぶんだけ遅く飛んで、待つ。道がちがっていたら、ホストの道へ移る
 ## ・自分で跳ね返った壁が、ホストではその前に壊れていた → 跳ね返る前の角と向きにもどって、追いつく
+## 跳ね返る前でも、ときどき届くホストの弾の場所（follow）で、同じように追いつく・待つ。どちらも道の上を進むだけなので、
+## 壁をぬけたり、角を切ったりしない。
 
 ## 追いつく・待つときに、速さを変える割合（0.5 なら 1.5 倍から 0.5 倍まで）。
 const CATCH_UP_RATE: float = 0.5
 ## 自分で跳ね返った場所と向きが、ホストとこれより違えば、道がちがうとみなす（px と、向きの差のラジアン）。
 const MATCH_DISTANCE: float = 2.0
 const MATCH_ANGLE: float = 0.02
+## ホストの弾の場所とのずれが、これだけ飛ぶ長さより小さければ直さない（秒）。通信の速さはいつも少しばらつくため。
+const IGNORE_SECONDS: float = 0.05
+## これだけ飛ぶ長さより大きくおくれていたら、少しずつでなく、道の上を一度に進む（秒）。通信がとぎれたあとなど、
+## 追いつくのを待つ間、弾のない所で撃破されるほうが困るとき。
+const JUMP_SECONDS: float = 0.3
+## ホストの弾が、こちらの弾と同じまっすぐな道にいるとみなす、横のずれ（px）。
+const SAME_LINE_DISTANCE: float = 4.0
 
 
 ## 自分で壁に当たって曲がった1回ぶん。ホストの知らせで確かめられるまで、取り消せるように取っておく。
@@ -110,6 +119,53 @@ func take_bounce(bounces: int, at: Vector2, new_direction: Vector2) -> void:
 	_sprite.rotation = direction.angle()
 	position = at + direction * _since_turn
 	_behind = -_since_turn
+
+
+## ホストの弾は、いま at にいて、あと bounces 回跳ね返れる。ずれていたら、追いつく・待つ。
+func follow(bounces: int, at: Vector2) -> void:
+	if not can_process() or _frozen_seconds > 0.0:
+		return
+	var behind: float = _measure_behind(bounces, at)
+	# いま追いついている途中の分（_behind）とも比べる。おくれて届いた知らせで、まちがえて待っているときに、やめられるように。
+	if not is_finite(behind) or absf(behind - _behind) <= _speed * IGNORE_SECONDS:
+		return
+	_behind = behind
+	if behind > _speed * JUMP_SECONDS:
+		_behind = 0.0
+		advance(behind / _speed)
+
+
+## ホストの弾より、道のりでどれだけ後ろにいるか（前にいればマイナス）。くらべられなければ INF。
+func _measure_behind(bounces: int, at: Vector2) -> float:
+	if bounces == _bounces_left - _turns.size():
+		if _turns.is_empty():
+			return _measure_along(at, position, direction)
+		var last: Vector4 = _turns.back()
+		return _length_to_last_turn() + _measure_along(at, Vector2(last.x, last.y), Vector2(last.z, last.w))
+	if not _turns.is_empty() or bounces < _bounces_left:
+		# 跳ね返りの知らせがまだ届いていないか、この場所のほうが古い。
+		return INF
+	for guess: Guess in _guesses:
+		if guess.bounces == bounces - 1 and _measure_along(at, guess.at, guess.old_direction) > MATCH_DISTANCE:
+			# ホストの弾は、こちらが跳ね返った壁の先にいる（壁が壊れた。まもなく undo_bounce で直る）。
+			return INF
+	# こちらは先に曲がっている。ホストの弾まで、曲がった角を順にもどって測る。
+	var length: float = _since_turn
+	var from: Vector2 = position
+	for left: int in range(_bounces_left, bounces):
+		if not _made_turns.has(left):
+			return INF
+		var corner: Vector2 = Vector2(_made_turns[left].x, _made_turns[left].y)
+		if left > _bounces_left:
+			length += from.distance_to(corner)
+		from = corner
+	return -(length + from.distance_to(at))
+
+
+## from から toward の向きへ、at まで何 px か。その道からそれていれば INF。
+func _measure_along(at: Vector2, from: Vector2, toward: Vector2) -> float:
+	var gap: Vector2 = at - from
+	return gap.dot(toward) if absf(gap.cross(toward)) <= SAME_LINE_DISTANCE else INF
 
 
 func _physics_process(delta: float) -> void:

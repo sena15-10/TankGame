@@ -79,6 +79,16 @@ func keep_up(delta: float) -> void:
 		advance(delta)
 
 
+## ホストの弾の場所（並びは NetBattle.SYNC_VALUES）に合わせる。知らせがまだ届いていない弾は飛ばす。
+func follow(values: PackedFloat32Array) -> void:
+	if not _running or not is_instance_valid(_world) or not _world.can_process():
+		return
+	for start_at: int in range(0, values.size(), NetBattle.SYNC_VALUES):
+		var bullet: NetBullet = _find(int(values[start_at])) as NetBullet
+		if bullet != null:
+			bullet.follow(int(values[start_at + 1]), Vector2(values[start_at + 2], values[start_at + 3]))
+
+
 ## 見せている弾と地雷を、だまって全部消す。
 func clear() -> void:
 	for id: int in _shown:

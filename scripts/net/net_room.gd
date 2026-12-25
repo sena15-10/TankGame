@@ -17,7 +17,7 @@ signal closed(message: String)
 enum State { IDLE, HOSTING, JOINING, JOINED }
 
 ## 通信の決まりの版。通信の中身を変えたら 1 ふやす（ちがう版どうしで遊んで、画面がずれないように）。
-const NET_VERSION: int = 4
+const NET_VERSION: int = 5
 const PORT: int = 28460
 ## 部屋の人数の上限。まず 2 人で作る。
 const MAX_MEMBERS: int = 2
@@ -29,11 +29,12 @@ const JOIN_TIMEOUT: float = 6.0
 const KICK_SECONDS: float = 1.0
 const HELLO_SECONDS: float = 5.0
 const HOST_ID: int = 1
-## 急に電源が切れた・Wi-Fi から外れたとき、切れたことにするまでの時間（ミリ秒）。ENet のもとの値では 30 秒より長くかかり、
-## その間、動かない相手と戦い続けることになるため。ENet は、間を2倍ずつ延ばして送り直すときにだけ時間を見るので、
-## 気づくのは、この1〜2倍（6〜12 秒）になる。短すぎると、面を作るのに時間のかかる、おそいスマホで切れてしまう。
-const LOST_MSEC: int = 6000
-## 相手がアプリを離れている間は、これだけ待つ（ミリ秒。気づくのは、同じく1〜2倍）。
+## 急に電源が切れた・Wi-Fi から外れたとき、何も届かなくなってから、切れたことにするまでの時間（ミリ秒）。長すぎると、
+## 動かない相手と戦い続けることになる。短すぎると、6 秒くらいまでの Wi-Fi のとぎれや、面を作るのに時間のかかる、
+## おそいスマホで切れてしまう。時間を見るのは NetMail。ENet にまかせると、間を2倍ずつ延ばして聞き直すときにしか見ないので、
+## もう通信がもどっているのに切れたり、いなくなった相手に 13 秒たっても気づかなかったりする。
+const LOST_MSEC: int = 10000
+## 相手がアプリを離れている間は、これだけ待つ（ミリ秒）。
 const PATIENT_MSEC: int = 60000
 ## 返事がないとき、待つ時間を何倍まで延ばしながら送り直すか（ENet のもとの値と同じ）。
 const RESEND_LIMIT: int = 32
@@ -56,9 +57,15 @@ var state: State = State.IDLE
 var members: Array[int] = []
 ## 待ち受ける場所。"*" はどこからでも。確認用シーンは、この機械の中だけ（127.0.0.1）にする。
 var bind_address: String = "*"
+## 部屋の人へ、順番どおりに必ず届ける知らせ。
+var mail: NetMail = NetMail.new(self)
 var _join_left: float = 0.0
 ## つながったが、まだ部屋に入れていない相手 → 切るまでの残り（秒）。
 var _pending: Dictionary[int, float] = {}
+
+
+func _init() -> void:
+	add_child(mail)
 
 
 func _ready() -> void:
@@ -88,7 +95,7 @@ func _process(delta: float) -> void:
 		_pending[id] -= delta
 		if _pending[id] <= 0.0:
 			_pending.erase(id)
-			multiplayer.multiplayer_peer.disconnect_peer(id)
+			_disconnect(id)
 
 
 ## 部屋を作る。作れなければ closed で理由を知らせて false。
@@ -141,25 +148,42 @@ func drop_member(id: int) -> void:
 		return
 	# 切れた知らせを待たずに外す。待つ間に、もう切った相手へ様子を送ると、エラーが出るため。
 	members.erase(id)
-	multiplayer.multiplayer_peer.disconnect_peer(id)
+	_disconnect(id)
 	_send_members()
+
+
+## 何も届かなくなったので、id の人とは切れたことにする（NetMail が気づいたとき）。
+func give_up(id: int) -> void:
+	if state == State.HOSTING:
+		drop_member(id)
+	elif state == State.JOINED:
+		_close(TEXT_HOST_LEFT)
 
 
 ## 送る前のものを、いますぐ送り出す（アプリを離れるときなど、次のフレームが来ないかもしれないとき）。
 func flush() -> void:
 	var peer: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if peer != null and peer.host != null:
+		mail.send_now()
 		peer.host.flush()
 
 
 ## 返事がなくても、長く待つ（patient が true）か、ふだんどおりに切れたことにするか。
 func set_patient(patient: bool) -> void:
+	mail.lost_msec = PATIENT_MSEC if patient else LOST_MSEC
+
+
+## ENet が自分から切れたことにするまでの時間。部屋にいる間は、NetMail より先に切らないよう、いちばん長くしておく。
+func _set_enet_timeout(id: int, msec: int) -> void:
 	var peer: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
-	if peer == null:
-		return
-	var msec: int = PATIENT_MSEC if patient else LOST_MSEC
-	for id: int in multiplayer.get_peers():
+	if peer != null and multiplayer.get_peers().has(id):
 		peer.get_peer(id).set_timeout(RESEND_LIMIT, msec, msec)
+
+
+func _disconnect(id: int) -> void:
+	# 返事のない相手の席が、長くふさがったままにならないように（次の人が入れなくなるため）。
+	_set_enet_timeout(id, int(KICK_SECONDS * 1000.0))
+	multiplayer.multiplayer_peer.disconnect_peer(id)
 
 
 func is_full() -> bool:
@@ -176,6 +200,7 @@ func _close(message: String) -> void:
 func _on_peer_connected(id: int) -> void:
 	var peer: ENetMultiplayerPeer = multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	peer.get_peer(id).throttle_configure(THROTTLE_MSEC, THROTTLE_UP, THROTTLE_DOWN)
+	_set_enet_timeout(id, PATIENT_MSEC)
 	if state == State.HOSTING:
 		_pending[id] = HELLO_SECONDS
 
