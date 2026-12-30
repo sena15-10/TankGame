@@ -1,7 +1,7 @@
 class_name StageMakerFileMenu
 extends MenuButton
 ## ステージメイクの編集画面の「メニュー」のボタン。押すと「みんなで遊ぶ（協力）」「みんなで遊ぶ（対戦）」「保存」
-## 「読み込む」「ファイルに書き出す」「ファイルを読み込む」「タイトルへもどる」が出る。
+## 「読み込む」「ファイルに書き出す」「ファイルを読み込む」「ステージ一覧へもどる」が出る。
 ## 「みんなで遊ぶ」は仕様書 8-2 ではボタンだが、下の欄は画面の幅いっぱいで足す場所がないので、ここに置く
 ## （ここで協力か対戦かを選ぶ）。対戦プレイはまだ作っていないので、灰色の押せない項目にしておく。
 ## 保存と読み込みの窓（名前を聞く窓、保存したステージの一覧、PC の中のファイルを選ぶ窓）もここで持つ。
@@ -35,7 +35,7 @@ signal failed(message: String)
 ## メニューの項目。Item と同じ順番。横に書いてあるのは、同じことができるキー。
 const ITEM_LABELS: Array[String] = [
 	"保存　Ctrl+S", "読み込む　Ctrl+O", "ファイルに書き出す（友達に渡す）", "ファイルを読み込む（もらったファイル）",
-	"タイトルへもどる　Esc", "みんなで遊ぶ（協力）", "みんなで遊ぶ（対戦）　まだ作っていません",
+	"ステージ一覧へもどる　Esc", "みんなで遊ぶ（協力）", "みんなで遊ぶ（対戦）　まだ作っていません",
 	"元のステージを借りる（本編の面）",
 ]
 ## メニューに出す順番。みんなで遊ぶは、いちばん上に出す（作ってすぐ遊ぶ流れの、次にすることなので）。
@@ -222,11 +222,16 @@ func load_selected() -> void:
 	_load_dialog.hide()
 	var entry: CustomStageStore.Entry = _entries[selected[0]]
 	# 一覧を出してから読みこむまでに、ファイルが変わっているかもしれないので、もう一度読む。
-	var parsed: CustomStageFile.Parsed = CustomStageStore.new(folder).read(entry.path)
+	load_path(entry.path)
+
+
+## path のステージを読みこむ（保存したステージの一覧と、タイトルのステージ一覧の「編集」で選んだもの）。
+func load_path(path: String) -> void:
+	var parsed: CustomStageFile.Parsed = CustomStageStore.new(folder).read(path)
 	if not parsed.error.is_empty():
-		failed.emit(BROKEN_TEXT % [entry.file_name, parsed.error])
+		failed.emit(BROKEN_TEXT % [path.get_file(), parsed.error])
 		return
-	current_path = entry.path
+	current_path = path
 	current_name = parsed.stage_name
 	loaded.emit(parsed.data, parsed.stage_name)
 

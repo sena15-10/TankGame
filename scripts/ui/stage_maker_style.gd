@@ -179,6 +179,15 @@ static func style_main_button(button: Button) -> void:
 	button.add_theme_color_override(&"font_hover_color", Color.WHITE)
 
 
+## style_button と style_main_button で付けた見た目を外す（タッチのときに、タッチ用の見た目へ変えるため）。
+static func unstyle_button(button: Button) -> void:
+	for box_name: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed"]:
+		button.remove_theme_stylebox_override(box_name)
+	for color_name: StringName in [&"font_color", &"font_hover_color", &"font_pressed_color",
+			&"font_hover_pressed_color"]:
+		button.remove_theme_color_override(color_name)
+
+
 static func _make_box(color: Color, edge_color: Color, edge_width: int) -> StyleBoxFlat:
 	var box: StyleBoxFlat = StyleBoxFlat.new()
 	box.bg_color = color

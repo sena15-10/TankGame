@@ -65,7 +65,7 @@ custom_minimum_size = Vector2(84, 30)
 layout_mode = 2
 size_flags_vertical = 4
 focus_mode = 0
-tooltip_text = "保存・読み込み・ファイルの書き出し・みんなで遊ぶ・タイトルへもどる"
+tooltip_text = "保存・読み込み・ファイルの書き出し・みんなで遊ぶ・ステージ一覧へもどる"
 theme_override_font_sizes/font_size = 15
 text = "メニュー"
 flat = false
@@ -206,5 +206,5 @@ initial_position = 1
 size = Vector2i(420, 120)
 ok_button_text = "消してもどる"
 dialog_text = "保存していない変更は消えます。
-タイトルへもどりますか？"
+ステージ一覧へもどりますか？"
 cancel_button_text = "つづける"

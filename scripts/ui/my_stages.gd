@@ -1,0 +1,194 @@
+class_name MyStages
+extends Control
+## 作ったステージの一覧の画面（仕様書 8-2）。タイトルの「ステージメイク」で、タイトルの上に重ねて出す。
+## ・「＋ 新しく作る」と、各行の「編集」で編集画面へ、「遊ぶ」でそのステージで遊ぶ画面（MyStageGame）へ進む
+## ・スタート位置が2つ以上あるステージは、遊ぶ前に人数をえらぶ（PlayerSelect。そのステージで遊べる人数まで）
+## 行の並べ方と動かし方は MyStageList、1行の中身は MyStageRow が受け持つ。
+## 何が選ばれたかはシグナルで知らせるだけにして、画面の切りかえは、タイトル画面がする。
+
+## 「遊ぶ」で、ステージのファイルと人数が決まった。
+signal play_selected(path: String, player_count: int)
+## 「編集」が押された。「＋ 新しく作る」なら、path は空。
+signal edit_selected(path: String)
+## 「もどる」か Esc で閉じた。
+signal cancelled
+
+const PLAYER_SELECT_SCENE: PackedScene = preload("res://scenes/ui/player_select.tscn")
+const HEADING_TEXT: String = "ステージメイク"
+const NEW_TEXT: String = "＋ 新しく作る"
+const BACK_TEXT: String = "もどる"
+const HINT_TEXT: String = "矢印キーで選ぶ ・ Enter で決める ・ Esc でもどる"
+const EMPTY_TEXT: String = "作ったステージは、まだありません。\n「＋ 新しく作る」で作って保存すると、ここから遊べます"
+## 幕の色。行の間に、後ろのタイトルの字が透けて読めてしまわないよう、ほかの重ねる画面（0.92）より濃くする。
+const DIM_COLOR: Color = Color(0.08, 0.08, 0.08, 0.97)
+const HEADING_FONT_SIZE: int = 40
+const HEADING_OUTLINE_SIZE: int = 8
+const EMPTY_FONT_SIZE: int = 20
+const HINT_FONT_SIZE: int = 16
+const HINT_COLOR: Color = Color(0.85, 0.85, 0.85)
+const BUTTON_FONT_SIZE: int = 22
+const NEW_BUTTON_SIZE: Vector2 = Vector2(300.0, 46.0)
+const BACK_BUTTON_SIZE: Vector2 = Vector2(200.0, 46.0)
+const SEPARATION: int = 10
+## 画面のはしから中身までのすきま（左右・上・下の px）。
+const MARGINS: Vector3 = Vector3(56.0, 12.0, 12.0)
+## タッチのときの大きさとすきま。帯の狭い画面（16:9）では「もどる」がゲームの画面の左上に入るので、一覧がその下から
+## 始まる高さにする。
+const TOUCH_NEW_BUTTON_SIZE: Vector2 = Vector2(420.0, 72.0)
+const TOUCH_NEW_FONT_SIZE: int = 28
+const TOUCH_MARGINS: Vector3 = Vector3(36.0, 6.0, 8.0)
+
+## 自作ステージのフォルダ。確認用シーンでは、本物のステージを使わないよう別のフォルダにする。
+var folder: String = CustomStageStore.DEFAULT_FOLDER
+
+var _content: VBoxContainer = null
+var _new_button: Button = null
+var _back_button: Button = null
+var _empty_label: Label = null
+var _list: MyStageList = null
+var _kit: TouchMenuKit = null
+## 人数をえらぶ画面（はじめて使うときに作る）と、人数をえらんでいる行。
+var _player_select: PlayerSelect = null
+var _pending_row: MyStageRow = null
+
+
+func _init() -> void:
+	name = "MyStages"
+	visible = false
+	# _ready で決めると、WideFrame がゲームの画面の箱に合わせたあとで、窓いっぱいにもどしてしまう。
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+
+
+func _ready() -> void:
+	var dimmer: ColorRect = ColorRect.new()
+	dimmer.name = "Dimmer"
+	dimmer.color = DIM_COLOR
+	add_child(dimmer)
+	dimmer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_content = VBoxContainer.new()
+	_content.name = "Content"
+	_content.add_theme_constant_override(&"separation", SEPARATION)
+	_content.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_content)
+	var heading: Label = _add_label(HEADING_TEXT, HEADING_FONT_SIZE, Color.WHITE)
+	heading.add_theme_color_override(&"font_outline_color", Color.BLACK)
+	heading.add_theme_constant_override(&"outline_size", HEADING_OUTLINE_SIZE)
+	_new_button = _add_button("NewButton", NEW_TEXT, NEW_BUTTON_SIZE, func() -> void: edit_selected.emit(""))
+	_empty_label = _add_label(EMPTY_TEXT, EMPTY_FONT_SIZE, HINT_COLOR)
+	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_empty_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_list = MyStageList.new()
+	_list.edit_pressed.connect(func(row: MyStageRow) -> void: edit_selected.emit(row.entry.path))
+	_list.play_pressed.connect(_on_play_pressed)
+	_content.add_child(_list)
+	_back_button = _add_button("BackButton", BACK_TEXT, BACK_BUTTON_SIZE, _back)
+	var hint: Label = _add_label(HINT_TEXT, HINT_FONT_SIZE, HINT_COLOR)
+	_kit = TouchMenuKit.new(self, _back, _content)
+	_kit.look.hide_in_touch([_back_button, hint] as Array[CanvasItem])
+	_kit.look.enlarge([_new_button] as Array[Button], TOUCH_NEW_BUTTON_SIZE, TOUCH_NEW_FONT_SIZE)
+	_kit.touch_changed.connect(_on_touch_changed)
+	add_child(_kit)
+	_apply_look(false)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if visible and not _is_choosing_players() and event.is_action_pressed(&"ui_cancel"):
+		# 先に「使い終わった」にしておく。同じ Esc が、ほかの画面で使われないように。
+		get_viewport().set_input_as_handled()
+		_back()
+
+
+## 一覧を出す。フォルダは毎回読み直す（編集画面で保存したステージが、もどったときにすぐ出るように）。
+## selected_path のステージ（いま作っていた・遊んでいたもの）があれば、それを選んでおく。
+func open(selected_path: String = "") -> void:
+	show()
+	var has_entries: bool = _list.fill(folder, _kit.is_touch(), _new_button, _back_button)
+	_list.visible = has_entries
+	_empty_label.visible = not has_entries
+	if not _list.select(selected_path):
+		_new_button.grab_focus()
+
+
+func _on_play_pressed(row: MyStageRow) -> void:
+	var starts: int = StageEditProblem.start_count(row.entry.data)
+	if starts < StageEditProblem.COOP_MIN_STARTS:
+		play_selected.emit(row.entry.path, GameStart.MIN_PLAYERS)
+		return
+	if _player_select == null:
+		_player_select = PLAYER_SELECT_SCENE.instantiate() as PlayerSelect
+		# 作ったステージは、相手のスマホや PC にはないので、Wi-Fi では遊べない（仕様書 8-1）。
+		_player_select.offers_wifi = false
+		_player_select.players_selected.connect(_on_players_selected)
+		_player_select.cancelled.connect(_close_player_select)
+		add_child(_player_select)
+	_pending_row = row
+	_content.hide()
+	_kit.back_shown = false
+	_player_select.max_players = starts
+	# 前に選んだ人数を選んだ状態で開く（タイトルの「はじめから」と同じ）。
+	_player_select.open(GameStart.player_count)
+
+
+func _on_players_selected(count: int) -> void:
+	# 画面がふさがるまでの間は、一覧にもどしておく（まん中が空のままに見えないように）。
+	_close_player_select()
+	play_selected.emit(_pending_row.entry.path, count)
+
+
+func _close_player_select() -> void:
+	_content.show()
+	_kit.back_shown = true
+	_pending_row.main_button().grab_focus()
+	# 人数の画面を閉じた指で、同じ場所のボタンまで押さないように。
+	_kit.lock()
+
+
+func _is_choosing_players() -> bool:
+	return _player_select != null and _player_select.visible
+
+
+func _back() -> void:
+	hide()
+	cancelled.emit()
+
+
+func _on_touch_changed(touch: bool) -> void:
+	_apply_look(touch)
+	_list.set_touch(touch)
+
+
+## 中身の置き場所と、ボタンの見た目を、PC かタッチに合わせる。PC のボタンは編集画面と同じ見た目にして、
+## 暗い幕の上でもボタンだと分かるようにする（タッチの見た目は TouchMenuKit が付ける）。
+func _apply_look(touch: bool) -> void:
+	var margins: Vector3 = TOUCH_MARGINS if touch else MARGINS
+	_content.offset_left = margins.x
+	_content.offset_right = -margins.x
+	_content.offset_top = margins.y
+	_content.offset_bottom = -margins.z
+	for button: Button in [_new_button, _back_button] as Array[Button]:
+		if touch:
+			StageMakerStyle.unstyle_button(button)
+		else:
+			StageMakerStyle.style_button(button)
+
+
+func _add_label(text: String, font_size: int, color: Color) -> Label:
+	var label: Label = Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override(&"font_size", font_size)
+	label.add_theme_color_override(&"font_color", color)
+	_content.add_child(label)
+	return label
+
+
+func _add_button(node_name: String, text: String, button_size: Vector2, action: Callable) -> Button:
+	var button: Button = Button.new()
+	button.name = node_name
+	button.text = text
+	button.custom_minimum_size = button_size
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	button.add_theme_font_size_override(&"font_size", BUTTON_FONT_SIZE)
+	button.pressed.connect(action)
+	_content.add_child(button)
+	return button

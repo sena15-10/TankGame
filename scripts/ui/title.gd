@@ -18,6 +18,7 @@ extends Control
 ## 本編の最後の面をクリアすると「つづきから」の下に「エクストラ」が出る（EX-1 から通しで遊ぶ。CourseStages）。
 ## エクストラの記録があれば、称号の下の行に出す。
 ## 「スペシャル」は、乗る色と相手をえらぶ画面（RideSelect）→ 難易度をえらぶ画面の順に選んで、1人で始める。
+## 「ステージメイク」は、作ったステージの一覧（MyStages）を開く。そこから、作る・編集する・作ったステージで遊ぶ。
 ## どう始めるか（何面から・どのボタンで・何人で・どの難易度で）は、ゲームの画面へ移る前に GameStart に入れて渡す。
 
 ## 「はじめから」のあと、難易度が選ばれた（GameStart に始め方を入れたあと）。
@@ -57,14 +58,18 @@ const STAGE_BUTTON_FONT_SIZE: int = 18
 @export_file("*.tscn") var game_scene_path: String = "res://scenes/main.tscn"
 ## 「あそびかた」を押して移る練習のシーン。空にすると、シーンを切り替えずに合図だけを出す。
 @export_file("*.tscn") var tutorial_scene_path: String = "res://scenes/ui/tutorial.tscn"
-## 「ステージメイク」を押して移る編集画面のシーン。空にすると、シーンを切り替えずに合図だけを出す。
+## 作ったステージの一覧の「＋ 新しく作る」と「編集」で移る編集画面のシーン。空にすると、シーンを切り替えない。
 @export_file("*.tscn") var stage_maker_scene_path: String = "res://scenes/ui/stage_maker.tscn"
+## 作ったステージの一覧の「遊ぶ」で移る、作ったステージで遊ぶ画面のシーン。空にすると、シーンを切り替えない。
+@export_file("*.tscn") var my_stage_scene_path: String = "res://scenes/my_stage_game.tscn"
 ## 音量の設定のファイル。確認用シーンでは、本物の設定を書きかえないよう別のファイルにする。
 var settings_path: String = GameSettings.DEFAULT_PATH
 ## セーブのファイル。確認用シーンでは、本物の記録を使わないよう別のファイルにする。
 var save_path: String = SaveData.DEFAULT_PATH
 ## 通しの記録のファイル。確認用シーンでは、本物の記録を使わないよう別のファイルにする。
 var record_path: String = RunRecord.DEFAULT_PATH
+## 作ったステージのフォルダ。確認用シーンでは、本物のステージを使わないよう別のフォルダにする。
+var my_stages_folder: String = CustomStageStore.DEFAULT_FOLDER
 
 ## 難易度をえらぶ画面で難易度を選んだあとの始め方と、始める面（開いたボタンで決まる）と、人数の画面で選んだ人数。
 var _pending_mode: GameStart.Mode = GameStart.Mode.NEW_GAME
@@ -74,6 +79,8 @@ var _pending_players: int = GameStart.MIN_PLAYERS
 var _bgm_player: AudioStreamPlayer = null
 ## 「Wi-Fi で2人」の、部屋からゲームへ移るまで。
 var _wifi: TitleWifi = null
+## 作ったステージの一覧。
+var _my_stages: MyStages = null
 
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
@@ -142,10 +149,20 @@ func _ready() -> void:
 	_ride_select.cancelled.connect(_on_player_select_cancelled)
 	_difficulty_select.difficulty_selected.connect(_on_difficulty_selected)
 	_difficulty_select.cancelled.connect(_on_difficulty_select_cancelled)
+	_my_stages = MyStages.new()
+	_my_stages.folder = my_stages_folder
+	_my_stages.play_selected.connect(_on_my_stage_play_selected)
+	_my_stages.edit_selected.connect(_on_my_stage_edit_selected)
+	_my_stages.cancelled.connect(_stage_make_button.grab_focus)
+	add_child(_my_stages)
 	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初から「はじめから」を選んでおく。
 	_start_button.grab_focus()
 	# タッチで遊ぶときだけ、よく使うボタンを大きくし、ほかは ≡ メニューにまとめる（PC の並びは変えない）。
 	add_child(TitleTouchLayout.new(self))
+	# 作ったステージで遊び終わったときと、編集画面からもどってきたときは、一覧の続きから選べるようにする。
+	if GameStart.opens_my_stages:
+		GameStart.opens_my_stages = false
+		_my_stages.open(GameStart.my_stage_path)
 
 
 func _on_start_button_pressed() -> void:
@@ -363,6 +380,23 @@ func _on_how_to_play_button_pressed() -> void:
 
 func _on_stage_make_button_pressed() -> void:
 	stage_make_selected.emit()
+	_my_stages.open(GameStart.my_stage_path)
+
+
+## path の作ったステージを、player_count 人で遊ぶ。難易度は選ばない（MyStageGame がいつも「ふつう」にする）。
+func _on_my_stage_play_selected(path: String, player_count: int) -> void:
+	GameStart.mode = GameStart.Mode.MY_STAGE
+	GameStart.course = RunRecord.Course.MAIN
+	GameStart.stage_number = GameStart.FIRST_STAGE
+	GameStart.player_count = player_count
+	GameStart.my_stage_path = path
+	if not my_stage_scene_path.is_empty():
+		_leave_to(my_stage_scene_path)
+
+
+## path の作ったステージを編集画面で開く。空なら、新しいステージから始める。
+func _on_my_stage_edit_selected(path: String) -> void:
+	GameStart.edit_stage_path = path
 	if not stage_maker_scene_path.is_empty():
 		_leave_to(stage_maker_scene_path)
 

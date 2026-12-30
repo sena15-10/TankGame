@@ -51,6 +51,10 @@ const TOUCH_COUNT_SEPARATION: int = 12
 ## Wi-Fi で遊べるか（確認用シーンで、ブラウザ版の画面を確かめるときだけ変える）。
 static var wifi_available: bool = not OS.has_feature("web")
 
+## えらべる、いちばん多い人数。作ったステージで遊ぶとき（MyStages）は、そのステージのスタート位置の数。
+var max_players: int = GameStart.MAX_PLAYERS
+## 「Wi-Fi で2人」を出すか（作ったステージは、Wi-Fi では遊べないので出さない）。
+var offers_wifi: bool = true
 var _step: Step = Step.COUNT
 ## 人数の段で選んだ人数。モードの段から「もどる」で戻ったときも、この人数のボタンを選んでおく。
 var _count: int = GameStart.MIN_PLAYERS
@@ -116,8 +120,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## 画面を出す。人数の段から始め、count のボタンを選んだ状態にする（前に選んだ人数なら、Enter だけで同じ人数で
 ## 始められる）。at_mode が true で count が2人以上なら、モードの段から始める（難易度の画面から戻ったとき）。
 func open(count: int, at_mode: bool = false) -> void:
-	_count = clampi(count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS)
-	if _touch_solo() and not wifi_available:
+	_count = clampi(count, GameStart.MIN_PLAYERS, max_players)
+	if _touch_solo() and not _shows_wifi():
 		# タッチでパッドも Wi-Fi もないときは、この画面を出さない。難易度の画面から「もどる」で戻ってきたとき（at_mode）は、
 		# この画面も通りこして、タイトルまでもどす（もどった先に、選べない画面が出ないように）。
 		_count = GameStart.MIN_PLAYERS
@@ -202,10 +206,10 @@ func _update_pad_label() -> void:
 
 ## タッチで遊んでいてパッドが1台もないときは、2人からのボタンを出さない（2P からはパッドで動かすため）。
 func _update_count_buttons() -> void:
-	_wifi_button.visible = wifi_available
+	_wifi_button.visible = _shows_wifi()
 	var solo: bool = _touch_solo()
 	for count: int in _count_buttons:
-		_count_buttons[count].visible = not solo or count <= GameStart.MIN_PLAYERS
+		_count_buttons[count].visible = count <= (GameStart.MIN_PLAYERS if solo else max_players)
 	if solo:
 		_count = GameStart.MIN_PLAYERS
 	# 後ろのタイトル画面のボタンへ選択が移らないよう、選択をこの画面の中で回す（難易度の画面と同じつなぎ方）。
@@ -214,6 +218,10 @@ func _update_count_buttons() -> void:
 		if button.visible or button == _back_button:
 			focus_order.append(button)
 	DifficultySelect._link_focus(focus_order)
+
+
+func _shows_wifi() -> bool:
+	return wifi_available and offers_wifi
 
 
 func _touch_solo() -> bool:

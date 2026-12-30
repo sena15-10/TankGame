@@ -14,6 +14,8 @@ class Entry:
 	var stage_name: String = ""
 	## 保存した日時（ファイルの更新日時。UNIX 時間の秒）。
 	var modified: int = 0
+	## ステージの中身（一覧に小さな絵や敵の数を出すため）。読めないファイルでは null。
+	var data: StageData = null
 	var error: String = ""
 
 
@@ -69,6 +71,7 @@ func list() -> Array[Entry]:
 		var parsed: CustomStageFile.Parsed = read(entry.path)
 		entry.stage_name = parsed.stage_name
 		entry.error = parsed.error
+		entry.data = parsed.data if parsed.error.is_empty() else null
 		entries.append(entry)
 	return entries
 

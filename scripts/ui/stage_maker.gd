@@ -17,7 +17,7 @@ extends Control
 ## エディタから動かしたときだけ、F9 で「全部使える」と「進み具合どおり」を切りかえられる（本編のステージを作るため）。
 ## 置く・消すときの決まりは scripts/stage_edit.gd にまとめてある。置けなかったときは、理由を下の行に出す。
 ## Ctrl+Z で元に戻す、Ctrl+Y（Ctrl+Shift+Z）でやり直す。1回のクリックやドラッグが1回分（scripts/stage_edit_history.gd）。
-## 「メニュー」から保存（Ctrl+S）・読み込み（Ctrl+O）・タイトルへもどる（Esc）ができる（scripts/ui/stage_maker_file_menu.gd）。
+## 「メニュー」から保存（Ctrl+S）・読み込み（Ctrl+O）・ステージ一覧へもどる（Esc）ができる（scripts/ui/stage_maker_file_menu.gd）。
 ## 同じメニューの「ファイルに書き出す」「ファイルを読み込む」で、ステージを1つのファイルにして友達に渡せる・もらえる。
 ## 保存していない変更があるときは、もどる・読み込む前に確かめる（うっかり消さないように）。
 ## 壁・赤い壁・穴・床は、本編と同じ Stage で描く（見た目を本編と同じにするため）。スタート位置と敵の印は Overlay が描く。
@@ -29,7 +29,7 @@ extends Control
 ## 左の欄: 部品を「地形」「スタート位置」「敵」に分けて並べる（scripts/ui/stage_maker_side_panel.gd）。
 ## 下の段: いま選んでいるものに合わせた操作の説明と、マウスの乗っているマスの番号。
 
-## 「タイトルへもどる」か Esc が押された（title_scene_path が空のときは、シーンを切り替えずにこの合図だけを出す）。
+## 「ステージ一覧へもどる」か Esc が押された（title_scene_path が空のときは、シーンを切り替えずにこの合図だけを出す）。
 signal back_selected
 ## テストプレイが終わって、編集に戻った。
 signal test_play_finished(result: StageTestPlay.Result)
@@ -172,6 +172,11 @@ func _ready() -> void:
 	_refresh()
 	_update_title()
 	add_child(_touch)
+	# タイトルのステージ一覧の「編集」から来たときは、選んだステージを開いて始める。
+	if not GameStart.edit_stage_path.is_empty():
+		var path: String = GameStart.edit_stage_path
+		GameStart.edit_stage_path = ""
+		_file_menu.load_path(path)
 
 
 ## マウスがステージの外（下の欄など）に出たら、マスの下見と「禁止」の印を消す。
@@ -574,7 +579,7 @@ func _update_buttons() -> void:
 	_mouse.update_blocked()
 
 
-## 「タイトルへもどる」か Esc。保存していない変更があるときは、もどる前に確かめる（もどると消えるため）。
+## 「ステージ一覧へもどる」か Esc。保存していない変更があるときは、もどる前に確かめる（もどると消えるため）。
 func ask_back() -> void:
 	# メニューから選んだときも、Esc と同じ「もどる」の音にする（メニューの項目は、ふつう「決めた」になるため。
 	# 同じフレームなら「もどる」のほうが大事なので、こちらが鳴る）。
@@ -592,4 +597,7 @@ func _go_back() -> void:
 	UiSound.play(UiSound.Kind.BACK)
 	back_selected.emit()
 	if not title_scene_path.is_empty():
+		# タイトルのステージ一覧へもどす。編集していたステージを選んでおき、すぐ「遊ぶ」を押せるようにする。
+		GameStart.opens_my_stages = true
+		GameStart.my_stage_path = _file_menu.current_path
 		ScreenWipe.change_scene(self, title_scene_path)
