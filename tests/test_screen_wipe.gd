@@ -1,10 +1,12 @@
 extends Node2D
 ## 画面の切りかえ（積み木の壁でふさいで開く。仕様書 4-3）の確認用。
-## 始まるとすぐ、次のことを自動で調べて OK / NG を出す（15 秒ほど）:
+## 始まるとすぐ、次のことを自動で調べて OK / NG を出す（20 秒ほど）:
 ## ・長さ: ふさぐ 0.24 秒・開く 0.30 秒。入れかえは、全部ふさがったときに 1 回だけ
 ## ・連打: ふさいでいる間にもう一度呼んでも、入れかえは 1 回。キーは、ふさいでいる間は届かず、半分開いたら届く
 ## ・待ち時間: CLEAR から次の面まで 2.0 秒、MISS からやり直しまで 1.5 秒のまま（今までと同じ）
 ## ・タイトルへ: 一時停止から「タイトルへ」を押すと、ふさがるまで止まったままで、そのあとタイトル画面が動いている
+## ・横長: 左右に帯のある窓（スマホ・PC の全画面）でも、縦長の窓でも、壁のまん中が画面のまん中に来て、帯もぜんぶふさぐ。
+## 　外がわから中へ順に大きくなり、「CLEAR」の所が最後。帯のない窓では、前と同じ 26×18 マスのまま
 ## ・途中で消える: ふさいでいる間に、呼んだ画面が消えても、止まらずに開く
 ## ・選んだ画面: 難易度を選んでゲームへ移るとき、ふさがるまで難易度の画面が出たまま（後ろのタイトルの並びが見えない）
 ## 調べ終わると、1 面から遊べる。[K] 敵を全部倒す ・ [M] 自機を撃破する ・ Esc →「タイトルへ」
@@ -22,11 +24,21 @@ const MISS_SECONDS: float = 1.5
 ## 時間のずれを、ここまで許す（秒。60 コマ/秒で 4 コマ分）。
 const TIME_TOLERANCE: float = 0.07
 const WAIT_TIMEOUT: float = 6.0
-const CHECK_NAMES: Array[String] = ["長さ", "連打", "待ち時間", "タイトルへ", "途中で消える", "選んだ画面"]
+const CHECK_NAMES: Array[String] = ["長さ", "連打", "待ち時間", "タイトルへ", "途中で消える", "選んだ画面", "横長"]
+## 確かめる窓の大きさと、そのときに左右・上下へ足す列と行の数（正しい値）。はじめの大きさの窓・横長のスマホ・
+## PC の全画面（16:9）・縦長の窓。
+const WINDOWS: Dictionary[Vector2i, Vector2i] = {
+	Vector2i(1248, 864): Vector2i(0, 0),
+	Vector2i(2340, 1080): Vector2i(7, 0),
+	Vector2i(1920, 1080): Vector2i(3, 0),
+	Vector2i(1080, 1920): Vector2i(0, 15),
+}
 const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 const CHECK_BBCODE: Array[String] = [
 	"[color=yellow]確認中[/color]", "[color=lime]OK[/color]", "[color=red]NG[/color]",
 ]
+## 壁を見る行（18 マスの、まん中の2行のうちの上）。
+const MIDDLE_ROW: int = 8
 const PANEL_LAYER: int = 2
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 80.0
@@ -54,6 +66,7 @@ func _ready() -> void:
 	await _check_length()
 	await _check_repeat()
 	await _check_host_gone()
+	await _check_wide()
 	await _check_game_flow()
 	await _check_to_title()
 	var parts: PackedStringArray = []
@@ -140,6 +153,48 @@ func _check_host_gone() -> void:
 	var gone: bool = await _wait_for(func() -> bool: return ScreenWipe._current == null)
 	_notes[4] = "入れかえ %d回・%s" % [swaps.size(), "開いて消えた" if gone else "ふさがったまま"]
 	_set_check(4, gone and swaps.is_empty())
+
+
+## 窓の形ごとに、ふさがったときに窓のすみまで壁があり、まん中が合っているか。途中は、外がわの列ほど先に大きくなるか。
+func _check_wide() -> void:
+	var first_size: Vector2i = get_window().size
+	var problems: PackedStringArray = PackedStringArray()
+	for window: Vector2i in WINDOWS:
+		get_window().size = window
+		await _wait_frames(2)
+		ScreenWipe.run(self, func() -> void: pass)
+		var wipe: ScreenWipe = ScreenWipe._current
+		await _wait_for(func() -> bool: return wipe._cover >= 0.5)
+		var half: Array[float] = _middle_row_scales(wipe)
+		await _wait_for(func() -> bool: return wipe._state == ScreenWipe.State.COVERED)
+		var full: Array[float] = _middle_row_scales(wipe)
+		var extra: Vector2i = wipe._extra
+		var tile: float = float(Constants.TILE_SIZE)
+		var wall: Rect2 = Rect2(wipe._board.position - Vector2(extra) * tile,
+				Vector2(Constants.STAGE_COLS + extra.x * 2, Constants.STAGE_ROWS + extra.y * 2) * tile)
+		var view: Rect2 = get_viewport_rect()
+		var covered: bool = wall.grow(0.5).encloses(view) and full.min() >= 1.0
+		var centered: bool = wall.get_center().distance_to(view.get_center()) <= 0.5
+		# まん中の行の左半分は、右（中）へ行くほど小さい。となりどうしのずれ（STAGGER）の分は、1つおきに見て外す。
+		var middle: int = floori(half.size() * 0.5)
+		var inward: bool = half[0] > half[middle - 1]
+		for i: int in middle - 2:
+			inward = inward and half[i] >= half[i + 2]
+		if not (extra == WINDOWS[window] and covered and centered and inward):
+			problems.append("%s: 足した数 %s・ふさがる %s・まん中 %s・外から中へ %s" % [window, extra, covered, centered, inward])
+		await _wait_for(func() -> bool: return ScreenWipe._current == null)
+	get_window().size = first_size
+	await _wait_frames(2)
+	_notes[6] = "、".join(problems) if not problems.is_empty() else "%d つの窓の形" % WINDOWS.size()
+	_set_check(6, problems.is_empty())
+
+
+## まん中の行の積み木の大きさを、左はしから順に並べたもの。
+func _middle_row_scales(wipe: ScreenWipe) -> Array[float]:
+	var scales: Array[float] = []
+	for x: int in range(-wipe._extra.x, Constants.STAGE_COLS + wipe._extra.x):
+		scales.append(wipe._block_scale(Vector2i(x, MIDDLE_ROW)))
+	return scales
 
 
 ## 1 面をクリアして 2 面へ進み、2 面でミスしてやり直す。今までと同じ時間で進むこと。

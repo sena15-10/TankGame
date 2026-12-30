@@ -4,6 +4,8 @@ extends CanvasLayer
 ## その裏で画面を入れかえたあと、中心から外わくへ片づいて、次の画面が見える。
 ## ・壁は、面の壁と同じ描き方（WallPainter）で描く。画面の大きさは面と同じ 26×18 マスなので、外周の枠が
 ##   そのまま内がわへ積み上がったように見える。
+## ・画面が横長（または縦長）で、左右（または上下）に帯があるときは、帯の外がわの列から積み始めて、帯もふさぐ。
+##   かかる時間は同じ。帯がなければ、何も変わらない。
 ## ・最後にふさがって最初に開くのは、まん中の横 10 × 縦 2 マス。「CLEAR」や「STAGE 5」の所なので、文字が長く読める。
 ## ・シーンを切りかえても消えないよう、シーンの中ではなく、いちばん上の窓（root）の下に置く。終わったら自分で消える。
 ## 使い方: ScreenWipe.change_scene(self, シーンのパス) か、ScreenWipe.run(self, ふさがったときに呼ぶ関数)。
@@ -38,6 +40,8 @@ var _covered_frames: int = 0
 var _host: Node = null
 var _swap: Callable = Callable()
 var _board: Node2D = Node2D.new()
+## 帯もふさぐために、26×18 マスのまわりへ足す列（x）と行（y）の数。帯がなければ 0。
+var _extra: Vector2i = Vector2i.ZERO
 
 
 ## 画面をふさぎ、シーン scene_path に切りかえて開く。
@@ -109,15 +113,24 @@ func _process(delta: float) -> void:
 			_cover = maxf(_cover - step / OPEN_SECONDS, 0.0)
 			if _cover <= 0.0:
 				queue_free()
+	_fit_window()
 	_board.queue_redraw()
+
+
+## 壁のまん中を画面のまん中に合わせ、帯をふさぐのに要る列と行の数を決める。窓の大きさは途中でも変わるので、毎回調べる。
+func _fit_window() -> void:
+	var margin: Vector2 = WideFrame.game_rect(get_viewport()).position
+	_board.position = margin
+	# 計算のずれ（1px もない）で、帯のない窓にまで列を足さないようにする。
+	_extra = Vector2i(((margin - Vector2.ONE * 0.5).max(Vector2.ZERO) / float(Constants.TILE_SIZE)).ceil())
 
 
 func _draw_board() -> void:
 	var scales: Dictionary[Vector2i, float] = {}
 	# 大きくなりきった積み木どうしは、面の壁と同じように、つながった 1 つの壁に見せる。
 	var solid: Dictionary[Vector2i, bool] = {}
-	for y: int in Constants.STAGE_ROWS:
-		for x: int in Constants.STAGE_COLS:
+	for y: int in range(-_extra.y, Constants.STAGE_ROWS + _extra.y):
+		for x: int in range(-_extra.x, Constants.STAGE_COLS + _extra.x):
 			var cell: Vector2i = Vector2i(x, y)
 			var block_scale: float = _block_scale(cell)
 			if block_scale > 0.0:
@@ -133,8 +146,11 @@ func _draw_board() -> void:
 
 ## cell の積み木の、いまの大きさ（0 なら無し、1 なら 1 マスいっぱい）。外がわの列ほど先に大きくなる。
 func _block_scale(cell: Vector2i) -> float:
-	var ring: int = mini(mini(cell.x, Constants.STAGE_COLS - 1 - cell.x), mini(cell.y, Constants.STAGE_ROWS - 1 - cell.y))
-	var order: float = (float(ring) + STAGGER * float((cell.x + cell.y) % 2)) / LAST_ORDER
+	# 外わくを 0 として数えるので、帯の列はマイナスになる。いちばん外がわの列が 0 になるように、足した数だけずらす。
+	var added: int = maxi(_extra.x, _extra.y)
+	var ring: int = added + mini(mini(cell.x, Constants.STAGE_COLS - 1 - cell.x),
+			mini(cell.y, Constants.STAGE_ROWS - 1 - cell.y))
+	var order: float = (float(ring) + STAGGER * float(posmod(cell.x + cell.y, 2))) / (LAST_ORDER + float(added))
 	var grow: float = clampf((_cover - order * (1.0 - BLOCK_PART)) / BLOCK_PART, 0.0, 1.0)
 	# はじめ速く、終わりはゆっくり（手で置いたように見せる）。
 	return 1.0 - (1.0 - grow) * (1.0 - grow)
