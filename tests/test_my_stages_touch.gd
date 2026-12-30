@@ -4,10 +4,12 @@ extends "res://tests/test_my_stages.gd"
 ## ・並び: ≡ の「ステージメイク」で開く。ボタンが大きく、「遊ぶ」は黄色。「<」と ≡ が中身に重ならない（帯の広い窓と狭い窓）
 ## ・タップ: 開いてすぐは押せない。そのあとは、「遊ぶ」「編集」「＋ 新しく作る」が指で押せる
 ## ・なぞる: ボタン・絵・行の間のどこからなぞっても一覧が動き、ボタンは押されない。小さくずれただけなら押したことになる
+## ・止める: 指ではじいて流れている一覧を、ボタンの上で止めても、ボタンは押したことにならない。止まってからなら押せる
 ## ・1人: パッドがなければ、2人まで遊べるステージも、人数をえらばずに1人で始まる
 ## ・もどる: 「<」でも Android の「戻る」でも閉じて、≡ が出る。遊んだあとは、下のほうのステージでも、見える所に出して
 ## 　選んでおく
-## ・PC にもどす: キーやマウスを使うと、大きさと見た目が、タッチにする前とまったく同じにもどる
+## ・PC にもどす: キーやマウスを使うと、大きさと見た目が、タッチにする前とまったく同じにもどる。なぞって見ていた所からは
+## 　動かない。PC からタッチにかわると行が高くなるが、選んでいる行は見えたまま
 
 ## 横長のスマホ（帯が広い）と、16:9 のスマホ（帯が狭い）。
 const WIDE_WINDOW: Vector2i = Vector2i(2340, 1080)
@@ -19,6 +21,8 @@ const TOUCH_PARTS: Array[String] = ["TouchBackButton", "TouchBackCaption", "Touc
 const AFTER_LOCK_SECONDS: float = TouchMenuKit.LOCK_SECONDS + 0.2
 const DRAG_STEPS: int = 10
 const DRAG_DISTANCE: float = 160.0
+## 指ではじくときに動かす長さ（px）。離したあと、一覧の下のはしに着く前に、しばらく流れる速さになる。
+const FLICK_DISTANCE: float = 80.0
 ## 指で押すときの、小さなずれ（px）。
 const SLIP_DISTANCE: float = 6.0
 const NOTHING: String = "（まだ）"
@@ -27,7 +31,8 @@ var _pc_look: Array = []
 
 
 func _checks() -> Array[Array]:
-	return [["並び", _check_layout], ["タップ", _check_taps], ["なぞる", _check_drags], ["1人", _check_solo],
+	return [["並び", _check_layout], ["タップ", _check_taps], ["なぞる", _check_drags],
+			["止める", _check_stop_flick], ["1人", _check_solo],
 			["もどる", _check_back], ["PC にもどす", _check_pc_look]]
 
 
@@ -99,6 +104,8 @@ func _layout_problem() -> String:
 			if (label as Label).get_line_count() != 1:
 				problems.append("%s の字が2行" % row.entry.file_name)
 		for button: Button in row.buttons():
+			if button.has_theme_stylebox_override(&"normal") != (button == row.play_button):
+				problems.append("%s の %s が PC の見た目のまま" % [row.entry.file_name, button.text])
 			if button.size.y < MIN_TOUCH_HEIGHT:
 				problems.append("%s の %s が小さい %s" % [row.entry.file_name, button.text, button.size])
 		if row.play_button != null and _is_yellow(row.play_button) != not row.play_button.disabled:
@@ -164,6 +171,34 @@ func _check_drags() -> bool:
 	return ok
 
 
+func _check_stop_flick() -> bool:
+	Input.emulate_touch_from_mouse = true
+	_clear_choice()
+	_list().scroll_vertical = 0
+	await _frames(2)
+	await _drag(_screen_rect(_row("my_stage_06.txt").play_button).get_center(), FLICK_DISTANCE)
+	var released: int = _list().scroll_vertical
+	await _frames(2)
+	var flowing: bool = _list().scroll_vertical > released
+	var target: Button = null
+	for row: MyStageRow in _list().rows_with_buttons():
+		if target == null and _screen_rect(_list()).encloses(_screen_rect(row)):
+			target = row.edit_button
+	await _tap(target)
+	var stopped_at: int = _list().scroll_vertical
+	await _frames(10)
+	var stopped: bool = _list().scroll_vertical == stopped_at
+	var nothing: bool = GameStart.edit_stage_path == NOTHING and GameStart.my_stage_path == NOTHING
+	await _tap(target)
+	var pressed: bool = GameStart.edit_stage_path != NOTHING
+	Input.emulate_touch_from_mouse = false
+	var ok: bool = flowing and stopped and nothing and pressed
+	if not ok:
+		print("  止める: 流れている %s・止まる %s・押したことにならない %s・止まってからは押せる %s" % [
+				flowing, stopped, nothing, pressed])
+	return ok
+
+
 func _check_solo() -> bool:
 	_clear_choice()
 	_list().ensure_control_visible(_row(TWO_PLAYER_FILE))
@@ -213,15 +248,28 @@ func _check_back() -> bool:
 
 func _check_pc_look() -> bool:
 	await _wait(AFTER_LOCK_SECONDS)
+	# いちばん上の行を選んだまま、指で下のほうを見ていたところで、マウスを動かしたとき。
+	_list().select(_path("my_stage_07.txt"))
+	await _frames(3)
+	_list().scroll_vertical = roundi(DRAG_DISTANCE)
+	await _frames(2)
 	await _set_touch(false)
+	var stayed: bool = _list().scroll_vertical > 0
 	var parts_hidden: bool = true
 	for path: String in TOUCH_PARTS:
 		var part: CanvasItem = _stages().get_node_or_null(path) as CanvasItem
 		parts_hidden = parts_hidden and (part == null or not part.visible)
 	var after: Array = _look()
-	var ok: bool = parts_hidden and after == _pc_look
+	var lowest: MyStageRow = _row("my_stage_01.txt")
+	_list().select(lowest.entry.path)
+	await _frames(3)
+	await _set_touch(true)
+	var kept: bool = _is_shown(lowest)
+	await _set_touch(false)
+	var ok: bool = parts_hidden and after == _pc_look and stayed and kept
 	if not ok:
-		print("  PC にもどす: タッチの部品が消える %s・元と同じ %s" % [parts_hidden, after == _pc_look])
+		print("  PC にもどす: タッチの部品が消える %s・元と同じ %s・見ていた所のまま %s・選んでいる行が見えたまま %s" % [
+				parts_hidden, after == _pc_look, stayed, kept])
 		for i: int in mini(after.size(), _pc_look.size()):
 			if after[i] != _pc_look[i]:
 				print("    前 %s\n    後 %s" % [_pc_look[i], after[i]])

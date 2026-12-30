@@ -40,9 +40,11 @@ var play_button: Button = null
 var _thumb: StageThumb = null
 var _name_label: Label = null
 var _detail_label: Label = null
+## いまタッチの見た目か。
+var _is_touch: bool = false
 
 
-func _init(stage_entry: CustomStageStore.Entry) -> void:
+func _init(stage_entry: CustomStageStore.Entry, touch: bool) -> void:
 	entry = stage_entry
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	add_theme_stylebox_override(&"panel", _make_panel())
@@ -67,7 +69,7 @@ func _init(stage_entry: CustomStageStore.Entry) -> void:
 		play_button.disabled = not _is_playable()
 		# 押せないときは、Enter や矢印キーの選択が止まらないようにする。
 		play_button.focus_mode = Control.FOCUS_NONE if play_button.disabled else Control.FOCUS_ALL
-	set_touch(false)
+	_apply_look(touch)
 
 
 ## 押せるボタン（左から）。読めないファイルの行では空。
@@ -90,9 +92,16 @@ func main_button() -> Button:
 	return edit_button if play_button == null or play_button.disabled else play_button
 
 
+## タッチの見た目か PC の見た目にする。変わらないときは何もしない（付け直すたびに、字の形を作り直して重いため）。
+func set_touch(touch: bool) -> void:
+	if touch != _is_touch:
+		_apply_look(touch)
+
+
 ## PC のボタンは、編集画面と同じ見た目（「遊ぶ」は「テストプレイ」と同じ緑）。タッチのときは、ボタンと字を大きくし、
 ## 「遊ぶ」を、ほかの重ねる画面の「先へ進むボタン」と同じ黄色にする。
-func set_touch(touch: bool) -> void:
+func _apply_look(touch: bool) -> void:
+	_is_touch = touch
 	var index: int = 1 if touch else 0
 	var width: float = _name_label.get_theme_font(&"font").get_string_size(_name_label.text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_FONT_SIZES[index]).x
@@ -134,10 +143,8 @@ func _add_label(parent: Control, text: String, color: Color) -> Label:
 	label.text = text
 	label.add_theme_color_override(&"font_color", color)
 	label.add_theme_font_size_override(&"font_size", DETAIL_FONT_SIZE)
-	# 長い字で行の幅が広がって、ボタンが画面の外へ押し出されないように。
-	label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
+	# 長い字で行の幅が広がって、ボタンが画面の外へ押し出されないように（入らない分は「…」になる）。
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	label.max_lines_visible = 1
 	parent.add_child(label)
 	return label
 

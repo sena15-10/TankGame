@@ -82,6 +82,7 @@ func _ready() -> void:
 	_list.play_pressed.connect(_on_play_pressed)
 	_content.add_child(_list)
 	_back_button = _add_button("BackButton", BACK_TEXT, BACK_BUTTON_SIZE, _back)
+	_back_button.focus_entered.connect(_list.show_end)
 	var hint: Label = _add_label(HINT_TEXT, HINT_FONT_SIZE, HINT_COLOR)
 	_kit = TouchMenuKit.new(self, _back, _content)
 	_kit.look.hide_in_touch([_back_button, hint] as Array[CanvasItem])
@@ -106,7 +107,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## selected_path のステージ（いま作っていた・遊んでいたもの）があれば、それを選んでおく。
 func open(selected_path: String = "") -> void:
 	show()
-	var has_entries: bool = _list.fill(folder, _kit.is_touch(), _new_button, _back_button)
+	# タッチかどうかは、_kit が気づく（次のコマ）より先に調べる（行の見た目を、すぐ付け直さなくてすむように）。
+	var has_entries: bool = _list.fill(folder, TouchTexts.prefers_touch(), _new_button, _back_button)
 	_list.visible = has_entries
 	_empty_label.visible = not has_entries
 	if not _list.select(selected_path):

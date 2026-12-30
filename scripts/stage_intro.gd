@@ -4,12 +4,17 @@ extends Control
 ## 台数は渡されたデータの敵の並びから数え（ミスのあとのやり直しでは、倒れた敵を外した残り）、
 ## 色は、その並びで先に出てくる順に並べる（やり直しでは、ある色の先頭の敵が倒れていると、
 ## 1回目と色の順番が入れかわることがある）。
+## 敵の色が多くて1行では画面に入らないとき（作ったステージや、エクストラの一部）は、2行に分ける。
 
 ## 列を、画面の中心からどれだけ下に置くか（px）。上の「STAGE n」と重ならないようにする。
 const ROW_OFFSET_Y: float = 64.0
 ## 「NEW!」の印（NewMark）が付く面だけ、列をさらに下げる量（px）。印は絵の上へはみ出すので、「STAGE n」と重ならないようにする。
 const NEW_ROW_SHIFT_Y: float = 8.0
 const ITEM_SEPARATION: int = 22
+## 1行の列と画面のはしの間に、少なくとも残すすきま（px）。これより長い列は2行に分ける。
+const SCREEN_MARGIN_X: float = 16.0
+## 2行に分けたときの、1行目と2行目のすきま（px）。
+const LINE_GAP: float = 12.0
 const ICON_TEXT_SEPARATION: int = 4
 const ICON_SIZE: Vector2 = Vector2(34.0, 34.0)
 const FONT_SIZE: int = 24
@@ -60,6 +65,8 @@ class TankIcon:
 
 
 var _row: HBoxContainer = null
+## 2行目。1行で入るときは空。
+var _second_row: HBoxContainer = null
 var _hint: Label = null
 ## 「NEW!」の印を入れる入れ物。列より後ろの子にして、敵の絵の手前に描く。
 var _marks: Control = null
@@ -67,10 +74,8 @@ var _marks: Control = null
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_row = HBoxContainer.new()
-	_row.add_theme_constant_override("separation", ITEM_SEPARATION)
-	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_row)
+	_row = _add_row()
+	_second_row = _add_row()
 	_hint = Label.new()
 	_hint.name = HINT_NODE_NAME
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -89,7 +94,7 @@ func _ready() -> void:
 ## new_types の色の絵には「NEW!」の印を貼る。animate が false（ミスのやり直し）なら、動かさずに、はじめから貼っておく。
 func show_enemies(data: StageData, hint: String = "", new_types: Array[String] = [],
 		animate: bool = true) -> void:
-	for box: Control in [_row, _marks]:
+	for box: Control in [_row, _second_row, _marks]:
 		for child: Node in box.get_children():
 			box.remove_child(child)
 			child.queue_free()
@@ -111,20 +116,52 @@ func show_enemies(data: StageData, hint: String = "", new_types: Array[String] =
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		item.add_child(label)
 		_row.add_child(item)
-	# 中身が変わると幅も変わるので、並べ終わってから画面の中央にそろえる。
-	_row.reset_size()
 	# 自分の大きさ（ゲームの画面と同じ）を使う。窓の大きさだと、横長の全画面で左右の飾りの枠まで数えてしまうため。
 	var screen: Vector2 = size
-	var offset_y: float = ROW_OFFSET_Y if new_types.is_empty() else ROW_OFFSET_Y + NEW_ROW_SHIFT_Y
-	_row.position = (screen - _row.get_combined_minimum_size()) * 0.5 + Vector2(0.0, offset_y)
+	_split_row(screen.x - SCREEN_MARGIN_X * 2.0)
+	# 中身が変わると幅も変わるので、並べ終わってから画面の中央にそろえる。
+	var mark_shift: float = 0.0 if new_types.is_empty() else NEW_ROW_SHIFT_Y
+	var bottom: float = _place_row(_row,
+			(screen.y - _row.get_combined_minimum_size().y) * 0.5 + ROW_OFFSET_Y + mark_shift)
+	if _second_row.get_child_count() > 0:
+		bottom = _place_row(_second_row, bottom + LINE_GAP + mark_shift)
 	# ヒントは列の下に、画面の左右の中央にそろえて出す。ヒントのない面では隠す。
 	_hint.text = hint
 	_hint.visible = not hint.is_empty()
 	_hint.reset_size()
 	var hint_size: Vector2 = _hint.get_combined_minimum_size()
-	_hint.position = Vector2((screen.x - hint_size.x) * 0.5,
-			_row.position.y + _row.get_combined_minimum_size().y + HINT_GAP)
+	_hint.position = Vector2((screen.x - hint_size.x) * 0.5, bottom + HINT_GAP)
 	show()
+
+
+func _add_row() -> HBoxContainer:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", ITEM_SEPARATION)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(row)
+	return row
+
+
+## 1行目が width に入らないとき、後ろのものから2行目へ移す。2つの行の長さが、いちばん近くなるところで止める。
+func _split_row(width: float) -> void:
+	if _row.get_combined_minimum_size().x <= width:
+		return
+	while true:
+		var item: Control = _row.get_child(-1) as Control
+		var item_width: float = item.get_combined_minimum_size().x + ITEM_SEPARATION
+		if _second_row.get_combined_minimum_size().x + item_width >= _row.get_combined_minimum_size().x:
+			return
+		_row.remove_child(item)
+		_second_row.add_child(item)
+		_second_row.move_child(item, 0)
+
+
+## row を、上のはしが top になるように、左右の中央に置く。下のはしの場所を返す。
+func _place_row(row: HBoxContainer, top: float) -> float:
+	row.reset_size()
+	var row_size: Vector2 = row.get_combined_minimum_size()
+	row.position = Vector2((size.x - row_size.x) * 0.5, top)
+	return top + row_size.y
 
 
 ## 敵の種類ごとの台数。data の敵の並びで先に出てくる順に並ぶ。

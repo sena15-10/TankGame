@@ -2,7 +2,8 @@ extends Node
 ## 作ったステージで遊ぶ画面（scenes/my_stage_game.tscn。仕様書 8-2）の確認用。
 ## 自分でステージのファイルを作り、画面を中で動かして、次のことを自動で調べて OK / NG を出す（早送りで 15 秒ほど）:
 ## ・始まる: ステージの名前と敵の色が出る。残機は出ない。置いた敵だけがいて、難易度はいつも「ふつう」
-## ・ミス: 倒した敵も元にもどって、はじめから。何度ミスしても GAME OVER にならない
+## ・色が多い: 敵が12色でも、色と台数の列が画面に入る（2行に分ける）。7色までは1行のまま
+## ・ミス: 倒した敵も時間も元にもどって、はじめから。何度ミスしても GAME OVER にならない
 ## ・クリア: 「CLEAR」のあと、リザルトに、名前・ミスの回数・クリアした回だけの時間が出る。倒した敵などの行は出ない
 ## ・もう一度: ミスの回数が 0 にもどって、また始まる
 ## ・2人: スタート位置が2つのステージを2人で始めると、自機が2台。敵は足さない
@@ -59,7 +60,7 @@ func _ready() -> void:
 	GameStart.difficulty = Difficulty.Level.HARD
 	Engine.time_scale = AUTO_TIME_SCALE
 	var results: PackedStringArray = PackedStringArray()
-	for item: Array in [["始まる", _check_start], ["ミス", _check_misses], ["クリア", _check_clear],
+	for item: Array in [["色が多い", _check_many_colors], ["始まる", _check_start], ["ミス", _check_misses], ["クリア", _check_clear],
 			["もう一度", _check_retry], ["一覧へ", _check_leave], ["2人", _check_two_players],
 			["読めない", _check_unreadable], ["長い名前", _check_long_name], ["記録しない", _check_no_records]]:
 		var ok: bool = await (item[1] as Callable).call()
@@ -75,6 +76,37 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 	get_tree().paused = false
 	_reset_statics()
+
+
+## 色が多いステージの開始表示。並ぶ順と台数はそのままで、どの行も画面に入り、「ステージの名前」にも重ならない。
+func _check_many_colors() -> bool:
+	var ok: bool = true
+	# [色の数, 並べはじめる色（後ろの色ほど名前が長い）, 正しい行の数]
+	for item: Array in [[7, 0, 1], [8, 0, 2], [12, 0, 2], [12, 3, 2]]:
+		var data: StageData = StageEdit.make_new()
+		var expected: Array[String] = []
+		for index: int in item[0] as int:
+			var type: String = Constants.ENEMY_ORDER[(item[1] as int) + index]
+			StageEdit.place_enemy(data, type, Vector2i(8 + index, 5), StageEdit.MAX_ENEMIES_FULL)
+			expected.append("%s×1" % Constants.ENEMY_LABELS[type])
+		var path: String = _path("my_stage_05.txt")
+		CustomStageStore.new(FOLDER).write(path, data, STAGE_NAME)
+		_start_game(path, 1)
+		await _frames(2)
+		var intro: StageIntro = _game.get_node("Hud/StageIntro") as StageIntro
+		var screen: Rect2 = WideFrame.game_rect(get_viewport()).grow(-StageIntro.SCREEN_MARGIN_X)
+		var lines: Array[Rect2] = []
+		for row: HBoxContainer in [intro._row, intro._second_row] as Array[HBoxContainer]:
+			if row.get_child_count() > 0:
+				lines.append(row.get_global_rect())
+		var inside: bool = lines.all(func(line: Rect2) -> bool:
+			return screen.encloses(line) and absf(line.get_center().x - screen.get_center().x) <= 1.0)
+		var apart: bool = lines.size() < 2 or lines[1].position.y > lines[0].end.y
+		if not (_label_texts(intro) == expected and lines.size() == item[2] and inside and apart):
+			print("  色が多い: %d 色で %d 行・入る %s・重ならない %s %s・中身 %s" % [item[0], lines.size(), inside, apart, lines,
+					_label_texts(intro)])
+			ok = false
+	return ok
 
 
 func _check_start() -> bool:
@@ -108,9 +140,9 @@ func _check_misses() -> bool:
 		await _frames(2)
 		var missed: bool = _message() == "MISS" and not _status().contains("残機")
 		var restarted: bool = await _wait_for(func() -> bool: return _message() == STAGE_NAME)
-		var back: bool = _world().get_enemies().size() == ENEMY_CELLS.size()
+		var back: bool = _world().get_enemies().size() == ENEMY_CELLS.size() and _game._stats.play_seconds == 0.0
 		if not (left == ENEMY_CELLS.size() - 1 and missed and restarted and back):
-			print("  ミス: %d 回目（敵 %d 台・MISS %s・やり直し %s・敵がもどる %s）" % [index + 1, left, missed, restarted, back])
+			print("  ミス: %d 回目（敵 %d 台・MISS %s・やり直し %s・敵と時間がもどる %s）" % [index + 1, left, missed, restarted, back])
 			ok = false
 	return ok and _game._stats.misses == MISS_COUNT
 

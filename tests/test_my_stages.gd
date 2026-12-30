@@ -3,11 +3,13 @@ extends Node
 ## タイトル画面から開いて、次のことを自動で調べて OK / NG を出す:
 ## ・並び: 「ステージメイク」で開く。新しい順で、読めないファイルは最後（ボタンなし）。敵のいないステージは「遊ぶ」が押せない
 ## ・キー: 矢印キーで行と列を移り、端では「＋ 新しく作る」「もどる」へつながる。選択は後ろのタイトルへ出ない。
-## 　画面の外の行を選ぶと、見える所まで動く
+## 　画面の外の行を選ぶと、見える所まで動く。「もどる」を選ぶと、いちばん下の、読めないファイルの行まで見える
 ## ・遊ぶ: Enter で、そのステージを1人で遊ぶ始め方が GameStart に入る
 ## ・人数: スタート位置が2つのステージは「1人」「2人」だけから選ぶ（Wi-Fi は出ない）。Esc で一覧へもどる
 ## ・編集: 「編集」のステージが、編集画面で開く。「＋ 新しく作る」は新しいステージ。読めなければ、わけが出る
 ## ・もどる: Esc で閉じる。遊んだあとの印があるときだけ、タイトルが一覧を開き、そのステージを選んでおく
+## ・多い: たくさんあるときは、はじめの分だけをすぐ出し、残りは少しずつ足す。順番と、キーで移れることは同じ。
+## 　下のほうのステージも、すぐ選んでおける
 ## ・空: ステージがなければ、作り方を出して「＋ 新しく作る」を選んでおく
 ## ・行き来: 本物の画面の切りかえで、一覧 → 遊ぶ → 一覧 → 編集 → 一覧 とまわる
 ## タッチで遊ぶときの確認（test_my_stages_touch.gd）は、これをもとにして、調べることと窓の大きさだけを変える。
@@ -21,6 +23,7 @@ const LONG_NAME: String = "とてもとても長い名前のステージその�
 const NAMES: Array[String] = ["たろうの面", LONG_NAME, "敵なし", "ふたり用", "五つめ", "六つめ", "七つめ"]
 const TWO_PLAYER_FILE: String = "my_stage_04.txt"
 const NO_ENEMY_FILE: String = "my_stage_03.txt"
+const MANY_COUNT: int = 20
 const BROKEN_FILE: String = "my_stage_08.txt"
 const WINDOW: Vector2i = Vector2i(1248, 864)
 const LABEL_POSITION: Vector2 = Vector2(8.0, 8.0)
@@ -73,7 +76,8 @@ func _exit_tree() -> void:
 ## 調べること。[結果に出す名前, 調べる関数（正しければ true）] の並び。
 func _checks() -> Array[Array]:
 	return [["並び", _check_rows], ["キー", _check_keys], ["遊ぶ", _check_play], ["人数", _check_players],
-			["編集", _check_edit], ["もどる", _check_return], ["空", _check_empty], ["行き来", _check_round_trip]]
+			["編集", _check_edit], ["もどる", _check_return], ["多い", _check_many], ["空", _check_empty],
+			["行き来", _check_round_trip]]
 
 
 func _heading() -> String:
@@ -138,7 +142,9 @@ func _check_keys() -> bool:
 		inside = inside and _focused() != null and _stages().is_ancestor_of(_focused())
 		var row: MyStageRow = _focused_row()
 		if row != null:
-			visible_ok = visible_ok and _list().get_global_rect().grow(1.0).encloses(row.get_global_rect())
+			visible_ok = visible_ok and _is_shown(row)
+		elif _focus_name() == "もどる":
+			visible_ok = visible_ok and _is_shown(_row(BROKEN_FILE))
 	var down: bool = trail == PackedStringArray(["06遊", "05遊", "04遊", "03編", "02遊", "01遊", "もどる", "新しく", "07遊"])
 	await _press(KEY_LEFT)
 	var left: String = _focus_name()
@@ -260,12 +266,49 @@ func _check_return() -> bool:
 	await _frames(3)
 	var row: MyStageRow = _row("my_stage_01.txt")
 	var opened: bool = _stages().visible and not GameStart.opens_my_stages and _focused() == row.play_button \
-			and _list().get_global_rect().grow(1.0).encloses(row.get_global_rect())
+			and _is_shown(row)
 	await _new_title()
 	var once: bool = not _stages().visible
 	var ok: bool = closed and opened and once
 	if not ok:
 		print("  もどる: Esc で閉じる %s・一覧を開いて選んでおく %s・次からは開かない %s" % [closed, opened, once])
+	return ok
+
+
+func _check_many() -> bool:
+	var stages: MyStages = _stages()
+	var folder: String = _folder + "_many"
+	DirAccess.make_dir_recursive_absolute(folder)
+	var expected: Array[String] = []
+	for index: int in range(MANY_COUNT, 0, -1):
+		var file_name: String = "my_stage_%02d.txt" % index
+		DirAccess.copy_absolute(_path("my_stage_01.txt"), folder.path_join(file_name))
+		expected.append(file_name)
+	stages.folder = folder
+	stages.open("")
+	var first: int = _all_rows().size()
+	await _frames(MANY_COUNT)
+	var files: Array[String] = []
+	for row: MyStageRow in _all_rows():
+		files.append(row.entry.file_name)
+	var filled: bool = first == MyStageList.FIRST_ROWS and files == expected and _focus_name() == "20遊"
+	for step: int in MANY_COUNT:
+		await _press(KEY_DOWN)
+	var reached: bool = _focus_name() == "もどる"
+	await _press(KEY_UP)
+	await _frames(2)
+	reached = reached and _focus_name() == "01遊" and _is_shown(_row("my_stage_01.txt"))
+	stages.open(folder.path_join("my_stage_02.txt"))
+	var at_once: bool = _focus_name() == "02遊"
+	await _frames(3)
+	at_once = at_once and _is_shown(_row("my_stage_02.txt"))
+	for file_name: String in DirAccess.get_files_at(folder):
+		DirAccess.remove_absolute(folder.path_join(file_name))
+	DirAccess.remove_absolute(folder)
+	var ok: bool = filled and reached and at_once
+	if not ok:
+		print("  多い: はじめに %d 行・そろう %s %s・キーで下まで %s・下のほうを選んでおく %s（いま %s）" % [
+				first, filled, files, reached, at_once, _focus_name()])
 	return ok
 
 
@@ -410,6 +453,11 @@ func _row(file_name: String) -> MyStageRow:
 		if row.entry.file_name == file_name:
 			return row
 	return null
+
+
+## 行の全体が、一覧の見える所にあるか。
+func _is_shown(row: MyStageRow) -> bool:
+	return _list().get_global_rect().grow(1.0).encloses(row.get_global_rect())
 
 
 func _texts(row: MyStageRow) -> Array[String]:

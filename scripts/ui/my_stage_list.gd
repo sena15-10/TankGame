@@ -4,6 +4,7 @@ extends ScrollContainer
 ## ・新しく保存したものほど上に並べる（作って、すぐ遊べるように）。読めないファイルは、最後に集める
 ## ・矢印キーと Tab の選択を、この画面の中だけで回す（後ろのタイトル画面のボタンへ移らないように）
 ## ・画面に入らない分は、キーで選ぶか、ホイールか、指でなぞって動かす
+## ・はじめに見える分だけをすぐ作り、残りの行は1コマに1つずつ足す（ステージが多くても、開くときに止まらないように）
 
 ## 行の「遊ぶ」が押された。
 signal play_pressed(row: MyStageRow)
@@ -13,8 +14,20 @@ signal edit_pressed(row: MyStageRow)
 const ROW_SEPARATION: int = 10
 ## これより短くなぞっただけなら、一覧は動かさない（ボタンを押すときの、指の小さなずれのため。px）。
 const DEADZONE: int = 12
+## 開いたときに、すぐ作る行の数。画面に入る数（4〜5行）より少し多くする。行を作る時間のほとんどは、日本語の字の形を
+## 作る時間で、30行をまとめて作ると PC でも 0.3〜1 秒ほど止まるため、残りは分ける。
+const FIRST_ROWS: int = 8
 
 var _rows: VBoxContainer = VBoxContainer.new()
+## まだ行にしていないステージ（並べる順）。
+var _waiting: Array[CustomStageStore.Entry] = []
+## 一覧のすぐ上とすぐ下のボタン（選択を、行とつなぐため）。
+var _above: Button = null
+var _below: Button = null
+var _touch: bool = false
+## 指ではじいた一覧が、まだ流れているか（前のコマから動いたか）と、前のコマの場所。
+var _is_flowing: bool = false
+var _last_scroll: int = 0
 
 
 func _init() -> void:
@@ -28,28 +41,37 @@ func _init() -> void:
 	add_child(_rows)
 
 
+func _process(_delta: float) -> void:
+	_is_flowing = scroll_vertical != _last_scroll
+	_last_scroll = scroll_vertical
+	if not _waiting.is_empty() and is_visible_in_tree():
+		_add_next_row()
+		_link_focus()
+
+
 ## フォルダ folder のステージを並べ直す。1つもなければ false。
-## above と below は、一覧のすぐ上とすぐ下のボタン（選択を、行とつなぐため）。
+## above と below は、一覧のすぐ上とすぐ下のボタン。
 func fill(folder: String, touch: bool, above: Button, below: Button) -> bool:
 	for child: Node in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
-	var entries: Array[CustomStageStore.Entry] = CustomStageStore.new(folder).list()
-	entries.sort_custom(_comes_first)
-	for entry: CustomStageStore.Entry in entries:
-		var row: MyStageRow = MyStageRow.new(entry)
-		_rows.add_child(row)
-		row.set_touch(touch)
-		row.edit_pressed.connect(func() -> void: edit_pressed.emit(row))
-		row.play_pressed.connect(func() -> void: play_pressed.emit(row))
-		for button: Button in row.buttons():
-			button.focus_entered.connect(_on_row_focused.bind(row))
-	_link_focus(above, below)
-	return not entries.is_empty()
+	_touch = touch
+	_above = above
+	_below = below
+	_waiting = CustomStageStore.new(folder).list()
+	_waiting.sort_custom(_comes_first)
+	for i: int in mini(FIRST_ROWS, _waiting.size()):
+		_add_next_row()
+	_link_focus()
+	return _rows.get_child_count() > 0
 
 
 ## path のステージの行を選んで、見える所へ動かす。その行がなければ、いちばん上の行。選べる行がなければ false。
 func select(path: String) -> bool:
+	# まだ行にしていないステージなら、そこまで先に作る。
+	while _waiting.any(func(entry: CustomStageStore.Entry) -> bool: return entry.path == path):
+		_add_next_row()
+	_link_focus()
 	var selected: MyStageRow = null
 	for row: MyStageRow in rows_with_buttons():
 		if selected == null or row.entry.path == path:
@@ -61,14 +83,28 @@ func select(path: String) -> bool:
 	return true
 
 
+## 行の見た目を、タッチか PC に合わせる。選んでいる行が見えていたら、行の高さが変わっても見えるままにする
+## （なぞって、選んでいる行からはなれた所を見ているときは、そこから動かさない）。
 func set_touch(touch: bool) -> void:
+	if touch == _touch:
+		return
+	_touch = touch
 	var focused: Control = get_viewport().gui_get_focus_owner()
+	var kept: MyStageRow = null
 	for child: Node in _rows.get_children():
 		var row: MyStageRow = child as MyStageRow
+		if focused != null and row.is_ancestor_of(focused) and get_global_rect().intersects(row.get_global_rect()):
+			kept = row
 		row.set_touch(touch)
-		# 行の高さが変わるので、選んでいる行が画面の外へ出てしまわないようにする。
-		if focused != null and row.is_ancestor_of(focused):
-			_show_row(row)
+	if kept != null:
+		_show_row(kept)
+
+
+## いちばん下まで動かす。「もどる」をキーで選んだときに呼ぶ（最後に並ぶ、読めないファイルの行には選べるボタンがなく、
+## キーだけでは見えないままになるため）。
+func show_end() -> void:
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		scroll_vertical = ceili(get_v_scroll_bar().max_value)
 
 
 ## 選べる行（読めないファイルの行をのぞく）。
@@ -87,26 +123,44 @@ static func _comes_first(a: CustomStageStore.Entry, b: CustomStageStore.Entry) -
 	return a.modified > b.modified if a.modified != b.modified else a.file_name > b.file_name
 
 
+func _add_next_row() -> void:
+	var row: MyStageRow = MyStageRow.new(_waiting.pop_front() as CustomStageStore.Entry, _touch)
+	_rows.add_child(row)
+	row.edit_pressed.connect(func() -> void: edit_pressed.emit(row))
+	row.play_pressed.connect(func() -> void: play_pressed.emit(row))
+	for button: Button in row.buttons():
+		button.focus_entered.connect(_on_row_focused.bind(row))
+		button.button_down.connect(_on_button_down.bind(button))
+
+
 ## Tab は上から順に、上下は同じ列（「編集」か「遊ぶ」）のとなりの行へ、左右は同じ行の中で移る。
-func _link_focus(above: Button, below: Button) -> void:
+func _link_focus() -> void:
 	var rows: Array[MyStageRow] = rows_with_buttons()
-	var order: Array[Control] = [above]
+	var order: Array[Control] = [_above]
 	for row: MyStageRow in rows:
 		order.append_array(row.buttons())
-	order.append(below)
+	order.append(_below)
 	DifficultySelect._link_focus(order)
 	for i: int in rows.size():
 		var buttons: Array[Button] = rows[i].buttons()
 		for button: Button in buttons:
-			var upper: Button = above if i == 0 else rows[i - 1].button_beside(rows[i], button)
-			var lower: Button = below if i == rows.size() - 1 else rows[i + 1].button_beside(rows[i], button)
+			var upper: Button = _above if i == 0 else rows[i - 1].button_beside(rows[i], button)
+			var lower: Button = _below if i == rows.size() - 1 else rows[i + 1].button_beside(rows[i], button)
 			button.focus_neighbor_top = button.get_path_to(upper)
 			button.focus_neighbor_bottom = button.get_path_to(lower)
 			button.focus_neighbor_left = button.get_path_to(buttons[0])
 			button.focus_neighbor_right = button.get_path_to(buttons[-1])
 	if not rows.is_empty():
-		above.focus_neighbor_bottom = above.get_path_to(rows[0].main_button())
-		below.focus_neighbor_top = below.get_path_to(rows[-1].main_button())
+		_above.focus_neighbor_bottom = _above.get_path_to(rows[0].main_button())
+		_below.focus_neighbor_top = _below.get_path_to(rows[-1].main_button())
+
+
+## 流れている一覧を指で止めたときは、指の下のボタンを押したことにしない（止めるつもりのタップで、ステージが始まらない
+## ように）。一覧をなぞり始めたときに Godot が送る「押すのをやめる」知らせと同じものを送る。すぐに送ると、この合図の
+## あとで Godot がまた「押している」にするので、少しあとにまわす。
+func _on_button_down(button: Button) -> void:
+	if _touch and _is_flowing:
+		button.notification.call_deferred(NOTIFICATION_SCROLL_BEGIN)
 
 
 ## キーで選んだ行が画面の外にあれば、見える所まで動かす。マウスや指で押したときは動かさない（押している間に
