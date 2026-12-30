@@ -8,6 +8,10 @@ const TEST_PORT: int = NetRoom.PORT + 102
 const STAGE_PATH: String = "res://stages/stage_22.json"
 const WAIT_SECONDS: float = 4.0
 const MOVE_SECONDS: float = 0.4
+## 一瞬だけねらって撃つ向き（度）と、撃つ間のフレーム数。送るのは2フレームに1回なので、奇数だけあけて、送る番と
+## 重なるときと、ずれるときの両方を試す。
+const QUICK_SHOT_DEGREES: Array[float] = [45.0, 135.0, 60.0]
+const QUICK_SHOT_FRAMES: int = 31
 ## 止まったあとの、2つの画面の位置の差の上限（px）。
 const MAX_GAP: float = 1.0
 
@@ -15,10 +19,21 @@ const MAX_GAP: float = 1.0
 ## 決めた操作を出す 2P。
 class FixedInput extends PlayerInput:
 	var next_mine: bool = false
+	## 次の1フレームだけ、この向きをねらって撃つ（タッチで、すばやくさわって離したときのまね）。
+	var quick_shot: Vector2 = Vector2.ZERO
+	var _was_quick: bool = false
 
 	func read(_tank: Node2D) -> void:
 		mine_pressed = next_mine
 		next_mine = false
+		if _was_quick:
+			aim_direction = Vector2.ZERO
+			fire_held = false
+		_was_quick = not quick_shot.is_zero_approx()
+		if _was_quick:
+			aim_direction = quick_shot
+			fire_held = true
+			quick_shot = Vector2.ZERO
 
 
 func _ready() -> void:
@@ -73,12 +88,25 @@ func _ready() -> void:
 	results.append(_result("向き", absf(angle_difference(host_view.w, Vector2.DOWN.angle())) < 0.01
 			and absf(angle_difference(guest_view.w, host_view.w)) < 0.01))
 
-	# 1フレームだけの「撃つ」と「地雷」が、ちょうど1つずつ出る。
-	# 弾はすぐ壁などに当たって消えることがあるので、残っている数でなく、出た回数を数える。
-	var shots: Array[Vector2] = []
+	# タッチで一瞬だけさわったときのように、ねらいも「撃つ」も1フレームで消えても、ホストは、その向きへ撃つ。
+	# 弾はすぐ壁などに当たって消えることがあるので、残っている弾でなく、出たときの向きを集める。
+	var shots: Array[float] = []
 	worlds[0].child_entered_tree.connect(func(child: Node) -> void:
 		if child is Bullet:
-			shots.append((child as Bullet).position))
+			shots.append(rad_to_deg((child as Bullet).direction.angle())))
+	for degrees: float in QUICK_SHOT_DEGREES:
+		input.quick_shot = Vector2.from_angle(deg_to_rad(degrees)) * 100.0
+		for frame: int in QUICK_SHOT_FRAMES:
+			await get_tree().physics_frame
+	await get_tree().create_timer(MOVE_SECONDS).timeout
+	var quick_ok: bool = shots.size() == QUICK_SHOT_DEGREES.size()
+	for index: int in mini(shots.size(), QUICK_SHOT_DEGREES.size()):
+		quick_ok = quick_ok and absf(shots[index] - QUICK_SHOT_DEGREES[index]) < 1.0
+	results.append(_result("一瞬のねらい", quick_ok, "%s 度" % [shots.map(func(at: float) -> int: return roundi(at))]))
+
+	# 1フレームだけの「撃つ」と「地雷」が、ちょうど1つずつ出る。
+	shots.clear()
+	input.aim_direction = Vector2.DOWN * 100.0
 	input.fire_held = true
 	input.next_mine = true
 	await get_tree().physics_frame

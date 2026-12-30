@@ -92,16 +92,18 @@ func _read_keyboard_mouse(tank: Node2D) -> void:
 ## （撃てないフレームに「撃つ」を出すと、その1発が消えてしまうため）。
 func _read_touch(tank: Node2D) -> void:
 	move = TouchControls.move
+	# ねらいは、「撃つ」を受け取る前に読む。受け取るとねらいも終わるので、あとから読むと、さわってすぐ離したとき
+	# （1フレームの中で終わったとき）に、砲台が前の向きのまま撃ってしまう。
+	if TouchControls.has_aim():
+		aim_direction = TouchControls.aim_world(tank.get_viewport()) - tank.global_position
+	else:
+		aim_direction = Vector2.ZERO
 	# Tank の型で受けないのは、Player → PlayerInput → Tank とスクリプトの参照を増やさないため。
 	var can_fire_now: bool = tank.has_method(&"can_fire") and bool(tank.call(&"can_fire"))
 	fire_held = TouchControls.take_fire(can_fire_now)
 	mine_pressed = TouchControls.take_mine()
 	if tank.has_method(&"get_mines_available"):
 		TouchControls.mines_left = int(tank.call(&"get_mines_available"))
-	if TouchControls.has_aim():
-		aim_direction = TouchControls.aim_world(tank.get_viewport()) - tank.global_position
-	else:
-		aim_direction = Vector2.ZERO
 
 
 func _read_gamepad(pad: int) -> void:

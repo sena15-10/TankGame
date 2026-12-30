@@ -35,6 +35,10 @@ var _send_left: float = 0.0
 var _fire_count: int = 0
 var _mine_count: int = 0
 var _was_firing: bool = false
+## 撃ったときのねらいと、それを送り続ける残りの時間（秒）。タッチでは、指を離すとねらいがすぐ消えるので、残しておかないと、
+## 「撃つ」だけが届いて、ホストが前の向きのまま撃ってしまう。
+var _shot_aim: Vector2 = Vector2.ZERO
+var _shot_aim_left: float = 0.0
 
 
 func _init(room: NetRoom) -> void:
@@ -57,6 +61,7 @@ func start(world: World, session: int = NEXT_SESSION) -> void:
 	_fire_count = 0
 	_mine_count = 0
 	_was_firing = false
+	_shot_aim_left = 0.0
 	_hosting = _room.state == NetRoom.State.HOSTING
 	_tanks.clear()
 	_views.clear()
@@ -107,6 +112,7 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_world) or _room.members.size() < GUEST_NUMBER:
 		return
 	if not _hosting:
+		_shot_aim_left = maxf(_shot_aim_left - delta, 0.0)
 		if _world.can_process():
 			_read_own_input()
 		else:
@@ -119,7 +125,7 @@ func _physics_process(delta: float) -> void:
 	if _hosting:
 		_take_tanks.rpc_id(_room.members[GUEST_NUMBER - 1], _session, _pack_tanks())
 	else:
-		_take_input.rpc_id(NetRoom.HOST_ID, _session, reader.move, reader.aim_direction, reader.fire_held,
+		_take_input.rpc_id(NetRoom.HOST_ID, _session, reader.move, _aim_to_send(), reader.fire_held,
 				_fire_count, _mine_count)
 
 
@@ -133,9 +139,18 @@ func _read_own_input() -> void:
 		own.update_aim_line()
 		if reader.fire_held and not _was_firing:
 			_fire_count += 1
+			_shot_aim = reader.aim_direction
+			_shot_aim_left = NetInput.SHOT_KEEP_SECONDS
 		_was_firing = reader.fire_held
 		if reader.mine_pressed:
 			_mine_count += 1
+
+
+## 送るねらい。いまねらっていなくても、撃ったばかりなら、撃ったときのねらいにする。
+func _aim_to_send() -> Vector2:
+	if reader.aim_direction.is_zero_approx() and _shot_aim_left > 0.0:
+		return _shot_aim
+	return reader.aim_direction
 
 
 ## 面が止まっている間（開始表示など）に押した分は送らない。送ると、動き出したとたんに1発出てしまうため。

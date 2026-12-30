@@ -2,6 +2,7 @@ extends Node
 ## スマホなどのタッチ操作（TouchControls）の確認用。始まるとすぐ、指の動きをまねして、次のことを自動で調べて OK / NG を出す:
 ## ・出す: さわる前は部品を出さず、さわったら出す
 ## ・撃つ: ステージをさわっている間は、砲台が指を向き、ねらいの線が出る。指を離したら1発だけ撃つ。すばやく2回さわれば2発
+## ・一瞬: さわってすぐ離して、1コマの中で終わっても、前の向きでなく、さわった所へ1発撃つ
 ## ・動く: 左がわのスティックを右へ倒すと右へ進み、離すと止まる。スティックを倒したまま、別の指で撃てる
 ## ・地雷: 地雷ボタンで地雷を1つ置く
 ## ・止める: 一時停止ボタンで Esc が届く（本編は一時停止）。その Esc では部品を隠さない
@@ -55,14 +56,15 @@ func _ready() -> void:
 	await _frames(3)
 	var shown: Check = _result(await _check_shown(), "出す")
 	var fire: Check = _result(await _check_fire(), "撃つ")
+	var instant: Check = _result(await _check_instant(), "一瞬")
 	var move: Check = _result(await _check_move(), "動く")
 	var mine: Check = _result(await _check_mine(_view().mine_center()), "地雷")
 	var pause: Check = _result(await _check_pause(), "止める")
 	var mouse: Check = _result(await _check_mouse(), "マウスにもどる")
 	var wide: Check = _result(await _check_wide(), "横長")
-	_label.text = "タッチ操作の確認: 出す %s / 撃つ %s / 動く %s / 地雷 %s / 止める %s / マウスにもどる %s / 横長 %s" % [
-			CHECK_PLAIN[shown], CHECK_PLAIN[fire], CHECK_PLAIN[move], CHECK_PLAIN[mine], CHECK_PLAIN[pause],
-			CHECK_PLAIN[mouse], CHECK_PLAIN[wide]]
+	_label.text = ("タッチ操作の確認: 出す %s / 撃つ %s / 一瞬 %s / 動く %s / 地雷 %s / 止める %s / マウスにもどる %s"
+			+ " / 横長 %s") % [CHECK_PLAIN[shown], CHECK_PLAIN[fire], CHECK_PLAIN[instant], CHECK_PLAIN[move],
+			CHECK_PLAIN[mine], CHECK_PLAIN[pause], CHECK_PLAIN[mouse], CHECK_PLAIN[wide]]
 	print(_label.text)
 
 
@@ -104,6 +106,26 @@ func _check_fire() -> bool:
 		print("  撃つ: 向き %s・線 %s・押している間は撃たない %s・1発 %s・離したら線が消える %s・2回で2発 %s" % [
 				aimed, line_shown, held_no_shot, one_shot, line_hidden, two_shots])
 	return aimed and line_shown and held_no_shot and one_shot and line_hidden and two_shots
+
+
+## 画面がカクついたときなどは、さわった知らせと離した知らせが、同じフレームにまとめて届く。
+func _check_instant() -> bool:
+	# 撃つ間隔を待っているうちは、その間に砲台が向きを変えるので、すぐに撃てるときで試す。
+	await _wait(_player.stats.fire_interval)
+	_player.aim_turret_at(_player.global_position + Vector2.DOWN)
+	_touch(0, AIM_POINT, true)
+	_touch(0, AIM_POINT, false)
+	await _wait(SHOT_WAIT_SECONDS)
+	var expected_angle: float = (AIM_POINT - _player.global_position).angle()
+	var ok: bool = _bullet_count() == 1
+	for node: Node in get_tree().get_nodes_in_group(Bullet.GROUP):
+		var angle: float = (node as Bullet).direction.angle()
+		if absf(angle_difference(angle, expected_angle)) >= ANGLE_EPSILON:
+			print("  一瞬: %.0f 度へ撃った（さわった所は %.0f 度）" % [rad_to_deg(angle), rad_to_deg(expected_angle)])
+			ok = false
+	_clear_bullets()
+	await _frames(2)
+	return ok
 
 
 func _check_move() -> bool:
