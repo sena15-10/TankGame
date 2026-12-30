@@ -39,6 +39,8 @@ const NOTE_COLOR: Color = Color(1.0, 0.85, 0.6)
 const NOTE_OUTLINE_COLOR: Color = Color(0.0, 0.0, 0.0)
 const NOTE_OUTLINE_SIZE: int = 6
 
+## 「タイトルへ」を1回押したときの字（もどる先がタイトルでない画面は、PauseMenu.set_leave_text で変える）。
+var armed_text: String = ARMED_TEXT
 ## 重ねる画面の共通の部品（「▶ つづける」・幕・押せない時間・ボタンの見た目）。
 var kit: TouchMenuKit = null
 var _resume_button: Button = null
@@ -126,7 +128,7 @@ func _arm(continue_label: String) -> void:
 	_armed_seconds = 0.0
 	_armed_this_frame = true
 	_title_text = _title_button.text
-	_title_button.text = ARMED_TEXT
+	_title_button.text = armed_text
 	TouchMenuLook.paint(_title_button, ARMED_COLOR, ARMED_BORDER_WIDTH)
 	_note.text = NOTE_CONTINUE % continue_label if not continue_label.is_empty() else NOTE_NO_SAVE
 

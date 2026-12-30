@@ -13,6 +13,7 @@ enum Mode {
 	CONTINUE,  ## タイトルの「つづきから」。セーブしてある、いちばん先の面から始める。
 	STAGE_SELECT,  ## タイトルの「面をえらぶ（テスト用）」。
 	SPECIAL,  ## タイトルの「スペシャル」。敵の色の戦車に乗って本編の面を戦う。セーブも記録もしない。
+	MY_STAGE,  ## 作ったステージの一覧（MyStages）の「遊ぶ」。作ったステージを1つだけ遊ぶ。セーブも記録もしない。
 }
 
 const FIRST_STAGE: int = 1
@@ -35,6 +36,13 @@ static var player_count: int = MIN_PLAYERS
 static var ride_type: String = ""
 ## スペシャルモードで、敵の色をくじで決めるか（「ランダムな敵」）。false なら、面のデータどおりの敵。
 static var random_enemies: bool = false
+## 遊ぶ（遊んでいた・編集していた）、作ったステージのファイル。遊ぶ画面（MyStageGame）が読み、一覧（MyStages）に
+## もどったときは、このステージを選んでおく。
+static var my_stage_path: String = ""
+## 編集画面（StageMaker）が、はじめに開くファイル（一覧の「編集」が入れる）。空なら、新しいステージから始める。
+static var edit_stage_path: String = ""
+## 次にタイトルを開いたときに、作ったステージの一覧も開くか（遊び終わったとき・編集画面からもどるとき）。
+static var opens_my_stages: bool = false
 
 
 ## この始め方で遊んだとき、どこまで進んだかをセーブするか。本編の「はじめから」と「つづきから」だけセーブする

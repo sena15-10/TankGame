@@ -1,6 +1,7 @@
 extends Node2D
 ## ゲーム全体の流れ: 開始表示 → プレイ → クリア / ミス → 次の面 / やり直し / 終了 → リザルト。
 ## Wi-Fi の2人では、これを土台にした NetHostGame（ホスト）と NetGuestGame（参加する側）を使う（scripts/net/）。
+## ステージメイクで作ったステージで遊ぶときは、MyStageGame を使う（scripts/my_stage_game.gd）。
 
 enum Phase {
 	INTRO,  ## 「STAGE n」と、敵の色アイコンと台数を表示中。誰も動けない。
@@ -29,6 +30,8 @@ const BONUS_LIFE_TEXT: String = "残機 +%d"
 const DIFFICULTY_DATA: Difficulty = preload("res://data/difficulty.tres")
 ## 確認用の無敵が入っているときに、画面上部の表示の後ろに足す。ふつうに遊んでいると思いこまないように出す。
 const INVINCIBLE_STATUS_TEXT: String = "    無敵（F2）"
+## 画面上部の表示の、残機の所（残機のない遊び方では出さない）。
+const LIVES_STATUS_TEXT: String = "    残機 %d"
 
 ## セーブのファイル。確認用シーンでは、本物の記録を書きかえないよう別のファイルにする。
 var save_path: String = SaveData.DEFAULT_PATH
@@ -91,7 +94,7 @@ func _ready() -> void:
 	add_child(_bgm)
 	_touch_hud = TouchHud.new(_status_label, _pause_menu, _stage_intro)
 	$Hud.add_child(_touch_hud)
-	_stage_count = CourseStages.count_stages(GameStart.course)
+	_stage_count = _count_stages()
 	_start_new_game()
 
 
@@ -153,6 +156,26 @@ func _start_new_game() -> void:
 	_saved_new_record = false
 	_saved_medal_news.clear()
 	_start_stage(first_stage)
+
+
+## 遊べる面の数。
+func _count_stages() -> int:
+	return CourseStages.count_stages(GameStart.course)
+
+
+## 面 stage_number のデータを、ファイルから読む。読めなければ null。
+func _load_stage(stage_number: int) -> StageData:
+	return StageLoader.load_stage(CourseStages.stage_path(GameStart.course, stage_number), _difficulty)
+
+
+## 画面に出す、面の呼び方（例: 「STAGE 12」「EX-3」）。
+func _stage_label(stage_number: int) -> String:
+	return CourseStages.label(GameStart.course, stage_number)
+
+
+## 残機があるか。無い遊び方（MyStageGame）では、ミスしても減らさず、画面にも出さない。
+func _has_lives() -> bool:
+	return true
 
 
 ## このゲームの難易度。ふだんは、タイトルの難易度をえらぶ画面で選んだ難易度。「つづきから」は、
@@ -251,11 +274,10 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 		_world.queue_free()
 		_world = null
 
-	var data: StageData = StageLoader.load_stage(
-			CourseStages.stage_path(GameStart.course, stage_number), _difficulty)
+	var data: StageData = _load_stage(stage_number)
 	if data == null:
 		_stage_intro.hide()
-		_finish_game(Phase.GAME_OVER, "%s ERROR" % CourseStages.label(GameStart.course, stage_number))
+		_finish_game(Phase.GAME_OVER, "%s ERROR" % _stage_label(stage_number))
 		_update_status()
 		return
 	CourseStages.apply_look(GameStart.course, data)
@@ -289,7 +311,7 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_world.process_mode = Node.PROCESS_MODE_DISABLED
 
 	_phase = Phase.INTRO
-	_show_message(CourseStages.label(GameStart.course, stage_number), "")
+	_show_message(_stage_label(stage_number), "")
 	_begin_intro(keep_defeated)
 
 
@@ -301,16 +323,21 @@ func _players_for_enemies(_stage: int) -> int:
 ## 作った面の開始表示を始める。_start_stage と分けるのは、Wi-Fi の2人では、相手の用意ができるまで待ってから
 ## 始めるため。
 func _begin_intro(keep_defeated: bool) -> void:
-	_show_message(CourseStages.label(GameStart.course, _stage_number), "")
+	_show_message(_stage_label(_stage_number), "")
+	_show_intro(keep_defeated)
+	_update_status()
+	Sfx.play(self, Sfx.STAGE_START, -3.0, 0.0)
+	_phase_timer.start(INTRO_SECONDS)
+
+
+## 開始表示の、面の呼び方のほかに出すもの（敵の色と台数・ヒント・「NEW!」と、タッチのときの残機）。
+func _show_intro(keep_defeated: bool) -> void:
 	# その面で初めて役に立つ知識があれば、開始表示に出す（仕様書 4-2。例: 4面の同士討ち）。ヒントは本編の面だけ。
 	var hint: String = StageHints.get_hint(_stage_number) if GameStart.course == RunRecord.Course.MAIN else ""
 	# その面で初めて出てくる敵には「NEW!」を付ける。ミスのやり直しでは、動かさずに、はじめから付けておく。
 	_stage_intro.show_enemies(_stage_data, hint,
 			NewEnemies.find(GameStart.course, _stage_number, _difficulty, _stage_data), not keep_defeated)
 	_touch_hud.show_stage_lives(_lives.count)
-	_update_status()
-	Sfx.play(self, Sfx.STAGE_START, -3.0, 0.0)
-	_phase_timer.start(INTRO_SECONDS)
 
 
 func _on_phase_timer_timeout() -> void:
@@ -382,7 +409,8 @@ func _on_player_destroyed() -> void:
 	# ミスが決まった時点までに倒れた敵だけを覚える。同じフレームで自機より後に倒れた敵は、やり直すと出てくる。
 	# そうしないと、そこで最後の1台が倒れたとき、敵が0台の面になってクリアできなくなるため。
 	_defeated_cells.append_array(_world.destroyed_enemy_cells)
-	_lives.lose_one()
+	if _has_lives():
+		_lives.lose_one()
 	_stats.misses += 1
 	_show_miss()
 	# やり直すときは、画面をふさぐ時間もこの中に入れる（GAME OVER のときは、画面を切りかえない）。
@@ -396,7 +424,8 @@ func _show_miss() -> void:
 	# 止めないと、MISS 表示の間に敵が動いたり倒れたりして、何が起きたか分かりにくいため。
 	_world.freeze()
 	_show_message(MISS_TEXT, "")
-	_touch_hud.show_miss(_lives.count, MISS_SECONDS)
+	if _has_lives():
+		_touch_hud.show_miss(_lives.count, MISS_SECONDS)
 	_update_status()
 	_stop_bgm()
 	Sfx.play(self, Sfx.PLAYER_MISS, -3.0, 0.0)
@@ -423,8 +452,7 @@ func _show_result() -> void:
 		_world.process_mode = Node.PROCESS_MODE_DISABLED
 	# タッチの「やり直す」には、どの面からやり直すかも書く（_start_new_game と同じ決め方）。
 	_result_screen.show_result(_stats, _record_run(),
-			CourseStages.label(GameStart.course, _stats.reached_stage),
-			CourseStages.label(GameStart.course, _first_stage()))
+			_stage_label(_stats.reached_stage), _stage_label(_first_stage()))
 
 
 ## このゲームを通しの記録に入れて、リザルト画面に出す称号とお知らせを返す。
@@ -552,8 +580,9 @@ func _update_status() -> void:
 	if own_player != null:
 		mines_available = own_player.get_mines_available()
 	# 地雷の数は 1P のもの。協力プレイで全員ぶん並べると、上部の表示が長くなりすぎるため。
-	_status_label.text = "%s    残機 %d    敵 %d    地雷 %d" % [
-			CourseStages.label(GameStart.course, _stage_number), _lives.count, enemies_left, mines_available]
+	var lives_text: String = LIVES_STATUS_TEXT % _lives.count if _has_lives() else ""
+	_status_label.text = "%s%s    敵 %d    地雷 %d" % [
+			_stage_label(_stage_number), lives_text, enemies_left, mines_available]
 	if _invincible:
 		_status_label.text += INVINCIBLE_STATUS_TEXT
 

@@ -55,6 +55,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		resume_selected.emit()
 
 
+## 「タイトルへ」の字を、もどる先に合わせて変える（作ったステージで遊ぶ画面では、作ったステージの一覧へもどるため）。
+## armed_text は、タッチで1回押したときの字。
+func set_leave_text(text: String, armed_text: String) -> void:
+	_title_button.text = text
+	_touch.armed_text = armed_text
+
+
 ## 一時停止の画面を出す。
 func open() -> void:
 	show()

@@ -10,6 +10,11 @@ signal title_selected
 
 const HEADING_GAME_OVER: String = "GAME OVER"
 const HEADING_ALL_CLEAR: String = "ALL CLEAR"
+## 作ったステージをクリアしたとき（use_for_my_stage）の、見出し・記録の名前・「やり直す」のかわりの字。
+const HEADING_MY_STAGE: String = "CLEAR"
+const MY_STAGE_NAME_TEXT: String = "ステージ"
+const MY_STAGE_TIME_TEXT: String = "クリアタイム"
+const MY_STAGE_RETRY_TEXT: String = "もう一度"
 ## 通しの記録を更新したときのお知らせ。
 const NEW_RECORD_TEXT: String = "記録更新！"
 ## 「つづきから」で遊んだゲームのお知らせ（通しの記録は、「はじめから」のゲームだけ）。
@@ -59,6 +64,8 @@ class RunInfo:
 ## タッチで遊ぶときの並べ方（ResultScreenTouch）。
 var _touch: ResultScreenTouch = null
 var _run_info: RunInfo = null
+## 作ったステージで遊ぶ画面用か（use_for_my_stage）。
+var _for_my_stage: bool = false
 
 
 func _ready() -> void:
@@ -71,18 +78,33 @@ func _ready() -> void:
 	tree_exiting.connect(func() -> void: TouchControls.set_covered(self, false))
 
 
+## 作ったステージで遊ぶ画面（MyStageGame）用にする。面は1つだけで、残機も称号もないので、ステージの名前・ミスの回数・
+## クリアした回の時間だけを出す。leave_text は「タイトルへ」のかわりの字（もどる先が、作ったステージの一覧のため）。
+func use_for_my_stage(leave_text: String) -> void:
+	_for_my_stage = true
+	($Content/Records/StageName as Label).text = MY_STAGE_NAME_TEXT
+	($Content/Records/PlayTimeName as Label).text = MY_STAGE_TIME_TEXT
+	for label: Control in [$Content/Records/KillsName, _kills_value, $Content/Records/TotalTimeName,
+			_total_time_value] as Array[Control]:
+		label.hide()
+	_title_button.text = leave_text
+	_touch.use_for_my_stage(MY_STAGE_RETRY_TEXT)
+
+
 ## stats の記録を表示して、画面を出す。run_info が無い（確認用シーンなど）ときは、称号の行を出さない。
 ## stage_label は、たどり着いた面の呼び方（エクストラなら「EX-3」。空なら「STAGE 23」のように出す）。
 ## retry_from は、「やり直す」で始める面の呼び方（タッチのときだけ、ボタンに書く。空なら書かない）。
 func show_result(stats: GameStats, run_info: RunInfo = null, stage_label: String = "", retry_from: String = "") -> void:
 	_heading_label.text = HEADING_ALL_CLEAR if stats.cleared_all else HEADING_GAME_OVER
+	if _for_my_stage:
+		_heading_label.text = HEADING_MY_STAGE
 	_stage_value.text = stage_label if not stage_label.is_empty() else "STAGE %d" % stats.reached_stage
 	_kills_value.text = "%d 台" % stats.enemies_destroyed
 	_misses_value.text = "%d 回" % stats.misses
 	_play_time_value.text = GameStats.format_time(stats.play_seconds)
 	_total_time_value.text = GameStats.format_time(stats.total_seconds)
 	_show_run_info(run_info)
-	_touch.set_retry_from(retry_from)
+	_touch.set_retry_from("" if _for_my_stage else retry_from)
 	show()
 	# マウスを使わなくても Enter ですぐ選べるよう、「やり直す」を選んでおく。
 	var waits_for_host: bool = run_info != null and run_info.waits_for_host

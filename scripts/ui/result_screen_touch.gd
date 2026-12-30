@@ -53,6 +53,8 @@ var _note_label: Label = null
 var _records: GridContainer = null
 var _retry_pc_text: String = ""
 var _pc_columns: int = 0
+## タッチのときの、記録の列の数。
+var _touch_columns: int = RECORD_COLUMNS
 ## やり直す面の呼び方（ResultScreen.show_result で受けとる）。空なら、PC と同じ「やり直す」のまま。
 var _retry_from: String = ""
 ## メダルのお知らせ（Medals.news_lines の文）と、PC のときの RunNoteLabel の文・出していたか（お知らせは、
@@ -84,6 +86,14 @@ func _init(host: Control) -> void:
 	add_child(kit)
 
 
+## 作ったステージで遊ぶ画面用にする（ResultScreen.use_for_my_stage）。retry_text は「やり直す」のかわりの字。
+## 記録が3つだけで、ステージの名前が長いこともあるので、記録は、タッチでも PC と同じく1組ずつ縦に並べる。
+func use_for_my_stage(retry_text: String) -> void:
+	_retry_pc_text = retry_text
+	_touch_columns = _pc_columns
+	_on_touch_changed(kit.is_touch())
+
+
 ## タッチの「やり直す」に書く、やり直す面の呼び方（例: 「STAGE 1」）。
 func set_retry_from(stage_label: String) -> void:
 	_retry_from = stage_label
@@ -100,7 +110,7 @@ func set_medal_news(news: Array[String]) -> void:
 
 
 func _on_touch_changed(touch: bool) -> void:
-	_records.columns = RECORD_COLUMNS if touch else _pc_columns
+	_records.columns = _touch_columns if touch else _pc_columns
 	_update_retry_text()
 	_update_news()
 
