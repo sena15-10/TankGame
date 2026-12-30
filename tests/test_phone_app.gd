@@ -4,11 +4,18 @@ extends Node
 ##   離れても、画面はそのまま。もどって先へ進めば、先の面の記録になり、「記録更新」と、離れたときにもらったメダルも知らせる
 ## ・戻る: Android の「戻る」で、一時停止 → つづける。一時停止の「設定」では、設定だけを閉じる
 ## ・穴（広い帯・狭い帯）: カメラの穴が左・右のどちらにあっても、「II」・スティック・地雷ボタンは穴にかからない
+## ・戻る（重ねた画面）: タイトルの「≡ メニュー」・Wi-Fi の部屋・人数の画面も、「戻る」で1つずつもどる。タイトルだけに
+##   なったら何も起きない
+## ・戻る（窓）: ステージメイクの窓（保存・読み込む・全部消すなど）と「メニュー」も、「戻る」で、それだけが閉じる
 ## ・もどる・≡: 重ねる画面の「もどる」と、タイトルの「≡」も穴にかからず、穴の側が変わったら置き直す
 ## 本物の記録・セーブ・設定は使わない。確認用のファイルは、終わったら消す。
 
 const MAIN_SCENE: PackedScene = preload("res://scenes/main.tscn")
 const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
+const STAGE_MAKER_SCENE: PackedScene = preload("res://scenes/ui/stage_maker.tscn")
+const STAGE_MAKER_WINDOWS: Array[String] = [
+	"NameDialog", "LoadDialog", "DiscardDialog", "BorrowDialog", "ClearDialog", "BackDialog",
+]
 const RECORD_PATH: String = "user://test_phone_app_records.cfg"
 const SAVE_PATH: String = "user://test_phone_app_save.cfg"
 const SETTINGS_PATH: String = "user://test_phone_app_settings.cfg"
@@ -52,6 +59,8 @@ func _ready() -> void:
 	results.append("穴（広い帯） " + _word(await _check_holes(WIDE_WINDOW)))
 	results.append("穴（狭い帯） " + _word(await _check_holes(NARROW_WINDOW)))
 	results.append("もどる・≡ " + _word(await _check_menus()))
+	results.append("戻る（重ねた画面） " + _word(await _check_back_on_title()))
+	results.append("戻る（窓） " + _word(await _check_back_on_windows()))
 	WideFrame.test_safe_area = Rect2()
 	TouchControls.active = false
 	get_tree().paused = false
@@ -155,6 +164,59 @@ func _check_menus() -> bool:
 			await _frames(3)
 			var menu: Control = title.get_node("TouchMenuButton") as Control
 			ok = _expect(_inside(menu), "≡ %s %s %s" % [window, on_left, menu.get_global_rect()]) and ok
+	return ok
+
+
+## _check_menus で出したタイトルのまま、重ねた画面を開いて、「戻る」で1つずつもどる。
+func _check_back_on_title() -> bool:
+	var title: Title = get_node("Title") as Title
+	var drawer: Control = title.get_node("TitleTouchMenu") as Control
+	(title.get_node("TouchMenuButton") as Button).pressed.emit()
+	await _frames(2)
+	var ok: bool = _expect(drawer.visible, "≡ が開く")
+	await _press_back()
+	ok = _expect(not drawer.visible, "戻るで ≡ を閉じる") and ok
+	title._start_button.pressed.emit()
+	var select: PlayerSelect = title._player_select
+	select._wifi_button.pressed.emit()
+	var lobby: WifiLobby = title._wifi.lobby
+	lobby._show_page(WifiLobby.Page.SEARCH)
+	await _press_back()
+	ok = _expect(lobby.visible and lobby.page == WifiLobby.Page.CHOOSE, "戻るで、部屋の画面のはじめのページへ") and ok
+	await _press_back()
+	ok = _expect(not lobby.visible and select.visible, "戻るで人数の画面へ") and ok
+	await _press_back()
+	ok = _expect(not select.visible, "戻るでタイトルへ") and ok
+	await _press_back()
+	ok = _expect(not drawer.visible and not select.visible and not lobby.visible and TouchControls.active,
+			"タイトルでは何も起きない") and ok
+	remove_child(title)
+	title.queue_free()
+	return ok
+
+
+func _check_back_on_windows() -> bool:
+	var maker: StageMaker = STAGE_MAKER_SCENE.instantiate() as StageMaker
+	maker.title_scene_path = ""
+	maker.save_path = SAVE_PATH
+	add_child(maker)
+	await _frames(3)
+	var windows: Array[Window] = [(maker.get_node("%FileMenu") as MenuButton).get_popup()]
+	for window_name: String in STAGE_MAKER_WINDOWS:
+		windows.append(maker.find_child(window_name, true, false) as Window)
+	var ok: bool = true
+	for window: Window in windows:
+		if window == windows[0]:
+			(maker.get_node("%FileMenu") as MenuButton).show_popup()
+		else:
+			window.popup_centered()
+		await _frames(3)
+		var opened: bool = window.visible
+		await _press_back()
+		var left: Array[Window] = windows.filter(func(other: Window) -> bool: return other.visible)
+		ok = _expect(opened and left.is_empty(), "%s: 開く %s・戻るのあとに残る窓 %s" % [window.name, opened, left]) and ok
+	remove_child(maker)
+	maker.queue_free()
 	return ok
 
 

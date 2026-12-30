@@ -17,6 +17,8 @@ const STICK_DEADZONE: float = 0.15
 const FIRE_BUFFER_SECONDS: float = 0.25
 ## 一時停止ボタンが出す Esc の、機器の番号。自分で出した Esc で「キーが使われた」と思って隠さないための目印。
 const PAUSE_KEY_DEVICE: int = -100
+## Esc で動く、Godot がはじめから持っている操作（前の画面へもどる・窓を閉じる）。
+const ESCAPE_ACTIONS: Array[StringName] = [&"ui_cancel", &"ui_close_dialog"]
 const NO_FINGER: int = -1
 ## 1P の操作がこの時間（ミリ秒）より前から読まれていなければ、遊んでいる自機はいないとみなす（メニューの画面など）。
 const PLAYER_SEEN_MSEC: int = 200
@@ -113,6 +115,7 @@ func _ready() -> void:
 	layer = LAYER_INDEX
 	# 一時停止の間は止める（メニューのボタンは、ふつうのタップで押せる）。
 	process_mode = Node.PROCESS_MODE_PAUSABLE
+	_add_escape_to_actions()
 	_view = TouchControlsView.new()
 	_view.name = "View"
 	add_child(_view)
@@ -218,12 +221,26 @@ func _is_other_device(event: InputEvent) -> bool:
 ## Esc を押して離したことにする（「II」と Android の「戻る」。本編は一時停止、あそびかたとテストプレイは終わる。キーの Esc と同じ）。
 func _send_escape() -> void:
 	for pressed: bool in [true, false]:
-		var key: InputEventKey = InputEventKey.new()
-		key.keycode = KEY_ESCAPE
-		key.physical_keycode = KEY_ESCAPE
-		key.pressed = pressed
-		key.device = PAUSE_KEY_DEVICE
-		Input.parse_input_event(key)
+		Input.parse_input_event(_make_escape(pressed))
+
+
+static func _make_escape(pressed: bool) -> InputEventKey:
+	var key: InputEventKey = InputEventKey.new()
+	key.keycode = KEY_ESCAPE
+	key.physical_keycode = KEY_ESCAPE
+	key.pressed = pressed
+	key.device = PAUSE_KEY_DEVICE
+	return key
+
+
+## 自分で出した Esc でも、ESCAPE_ACTIONS の操作が動くようにする。Godot の操作は、本物のキーボードの番号の Esc にしか
+## 合わないので、足しておかないと、操作の名前で調べる画面（≡ メニュー・Wi-Fi の部屋）と Godot の窓（ステージメイクの
+## 保存の窓など）が、Android の「戻る」で閉じない。
+static func _add_escape_to_actions() -> void:
+	var escape: InputEventKey = _make_escape(false)
+	for action: StringName in ESCAPE_ACTIONS:
+		if not InputMap.event_is_action(escape, action, true):
+			InputMap.action_add_event(action, escape)
 
 
 ## 1P がいま遊んでいるか（PlayerInput が少し前に 1P の操作を読んだか）。
