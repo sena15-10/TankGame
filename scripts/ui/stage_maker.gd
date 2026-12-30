@@ -93,6 +93,7 @@ var _history: StageEditHistory = StageEditHistory.new()
 var _title: StageMakerTitle = null
 var _unlock_all: bool = false
 
+@onready var _background: ColorRect = $Background
 @onready var _view: Node2D = $View
 @onready var _stage: Stage = $View/Stage
 @onready var _overlay: StageMakerOverlay = $View/Overlay
@@ -371,7 +372,9 @@ func _start_play(problem: String, count: int) -> bool:
 	_enemy_menu.close()
 	_mouse.stop()
 	_hint.clear_problem()
-	# 本編と同じ大きさで遊べるよう、編集用のステージと欄を隠す。
+	# 本編と同じ大きさで遊べるよう、編集用のステージと欄を隠す。背景も隠すのは、遊んでいる間はカメラで映すので、
+	# 横長の画面では、背景だけが右にずれて、右の帯の飾りの上に出てしまうため。
+	_background.hide()
 	_view.hide()
 	_bar.hide()
 	_test_play.start(StageEdit.make_play_data(data), count)
@@ -391,6 +394,7 @@ func _on_test_play_finished(result: StageTestPlay.Result) -> void:
 	# 編集用のステージを動かしなおす（テストプレイの間だけ止めていた）。
 	_view.process_mode = Node.PROCESS_MODE_INHERIT
 	_test_play.stop()
+	_background.show()
 	_view.show()
 	_bar.show()
 	_update_buttons()

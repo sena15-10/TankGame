@@ -9,6 +9,8 @@ extends Node2D
 ## BGM は本編と同じ BgmLayers で流す（置いた敵の色で層が変わり、残り1台で「残り1台」の層が入る）。
 ## 作ったステージが本編でどう聞こえるかを、テストプレイで確かめられるように。
 ## 本編と同じく、始まる前の止まっている間は流さず、勝ち負けが決まったら止める。
+## 面は、本編と同じく「左上が原点」に置き、カメラで画面の真ん中に映す。編集画面の中に置いたままだと、横長の画面では
+## 編集画面が真ん中の箱へずれる（WideFrame）ぶん、弾が砲口からはなれた所に出て、敵の道探しのマスも合わなくなるため。
 
 ## テストプレイが終わった。
 signal finished(result: Result)
@@ -45,6 +47,8 @@ var _status_for_touch: bool = false
 ## 遊んでいる面（残っている敵の色を調べるのに使う）と、本編と同じ BGM。
 var _data: StageData = null
 var _bgm: BgmLayers = null
+## 面を真ん中に映すカメラ。遊んでいる間だけ使う（編集画面は、カメラなしで描いているため）。
+var _camera: Camera2D = null
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
@@ -53,11 +57,18 @@ var _bgm: BgmLayers = null
 
 
 func _ready() -> void:
+	# 編集画面の位置を受けつがず、いつも原点にいる（面の左上が原点になる）。
+	top_level = true
 	_timer.timeout.connect(_on_timer_timeout)
 	_hud.hide()
 	_bgm = BgmLayers.new()
 	_bgm.name = "BgmLayers"
 	add_child(_bgm)
+	_camera = Camera2D.new()
+	_camera.name = "Camera2D"
+	_camera.position = WideFrame.GAME_SIZE * 0.5
+	_camera.enabled = false
+	add_child(_camera)
 
 
 ## 遊んでいる間にタッチと PC が入れかわったら、上の表示の「編集にもどる」の操作も、その言葉にする。
@@ -79,6 +90,8 @@ func start(data: StageData, count: int = GameStart.MIN_PLAYERS) -> void:
 	world = World.new()
 	world.name = "World"
 	add_child(world)
+	_camera.enabled = true
+	_camera.make_current()
 	world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(Difficulty.DEFAULT_LEVEL), player_count)
 	world.all_players_destroyed.connect(_end.bind(Result.MISS, MISS_TEXT))
 	world.enemy_destroyed.connect(_on_enemy_destroyed)
@@ -96,6 +109,8 @@ func stop() -> void:
 	_timer.stop()
 	_hud.hide()
 	_bgm.stop()
+	# 使わなくしたカメラの映し方は残らず、編集画面は元の所に出る。
+	_camera.enabled = false
 	if world == null:
 		return
 	remove_child(world)
