@@ -5,7 +5,8 @@ extends "res://tests/test_my_stages.gd"
 ## ・タップ: 開いてすぐは押せない。そのあとは、「遊ぶ」「編集」「＋ 新しく作る」が指で押せる
 ## ・なぞる: ボタン・絵・行の間のどこからなぞっても一覧が動き、ボタンは押されない。小さくずれただけなら押したことになる
 ## ・1人: パッドがなければ、2人まで遊べるステージも、人数をえらばずに1人で始まる
-## ・もどる: 「<」で閉じて ≡ が出る。遊んだあとは、下のほうのステージでも、見える所に出して選んでおく
+## ・もどる: 「<」でも Android の「戻る」でも閉じて、≡ が出る。遊んだあとは、下のほうのステージでも、見える所に出して
+## 　選んでおく
 ## ・PC にもどす: キーやマウスを使うと、大きさと見た目が、タッチにする前とまったく同じにもどる
 
 ## 横長のスマホ（帯が広い）と、16:9 のスマホ（帯が狭い）。
@@ -190,6 +191,11 @@ func _check_back() -> bool:
 	var closed: bool = not _stages().visible
 	await _wait(TitleTouchLayout.MENU_BUTTON_DELAY + 0.15)
 	var menu_back: bool = (_title.get_node("TouchMenuButton") as CanvasItem).visible
+	_stages().open("")
+	await _wait(AFTER_LOCK_SECONDS)
+	get_tree().root.propagate_notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(3)
+	var closed_by_android: bool = not _stages().visible and TouchTexts.prefers_touch()
 	# 遊び終わったあとのタイトル。はじめからタッチのときは、行の高さが、一覧を開いたあとで変わる。
 	GameStart.opens_my_stages = true
 	GameStart.my_stage_path = _path("my_stage_01.txt")
@@ -198,10 +204,10 @@ func _check_back() -> bool:
 	var row: MyStageRow = _row("my_stage_01.txt")
 	var shown: bool = _stages().visible and _focused() == row.play_button \
 			and _screen_rect(_list()).grow(1.0).encloses(_screen_rect(row))
-	var ok: bool = closed and menu_back and shown
+	var ok: bool = closed and menu_back and closed_by_android and shown
 	if not ok:
-		print("  もどる: 「<」で閉じる %s・≡ が出る %s・遊んだステージが見える %s（一覧 %s・行 %s）" % [closed, menu_back, shown,
-				_screen_rect(_list()), _screen_rect(row)])
+		print("  もどる: 「<」で閉じる %s・≡ が出る %s・Android の「戻る」 %s・遊んだステージが見える %s（一覧 %s・行 %s）" % [
+				closed, menu_back, closed_by_android, shown, _screen_rect(_list()), _screen_rect(row)])
 	return ok
 
 

@@ -92,7 +92,11 @@ func _ready() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if visible and not _is_choosing_players() and event.is_action_pressed(&"ui_cancel"):
+	var key_event: InputEventKey = event as InputEventKey
+	if not visible or _is_choosing_players() or key_event == null or not key_event.pressed or key_event.echo:
+		return
+	# 操作の名前（ui_cancel）で調べると、Android の「戻る」（TouchControls が送る Esc）に気づけないので、キーで調べる。
+	if key_event.physical_keycode == KEY_ESCAPE:
 		# 先に「使い終わった」にしておく。同じ Esc が、ほかの画面で使われないように。
 		get_viewport().set_input_as_handled()
 		_back()
