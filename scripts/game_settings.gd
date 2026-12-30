@@ -122,11 +122,17 @@ static func _read_bool(file: ConfigFile, section: String, key: String, fallback:
 	return value as bool
 
 
+## 画面の出し方。スマホのアプリ（on_phone）では、設定にかかわらず、いつも全画面にする（仕様書 4-1）。
+## スマホでは「画面」の設定を出していないので、はじめの値（ウィンドウ）のままにすると、時計や「戻る」のバーが出たまま
+## になり、その分だけゲームの画面がせまくなるため。
+static func display_mode(enabled: bool, on_phone: bool) -> DisplayServer.WindowMode:
+	return DisplayServer.WINDOW_MODE_FULLSCREEN if enabled or on_phone else DisplayServer.WINDOW_MODE_WINDOWED
+
+
 static func _apply_display_mode(enabled: bool) -> void:
 	# ヘッドレス実行（自動テストなど）ではウィンドウがないため切り替えない。
 	if DisplayServer.get_name() == "headless":
 		return
-	var target_mode: DisplayServer.WindowMode = (DisplayServer.WINDOW_MODE_FULLSCREEN
-			if enabled else DisplayServer.WINDOW_MODE_WINDOWED)
+	var target_mode: DisplayServer.WindowMode = display_mode(enabled, OS.has_feature("mobile"))
 	if DisplayServer.window_get_mode() != target_mode:
 		DisplayServer.window_set_mode(target_mode)

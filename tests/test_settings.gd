@@ -5,6 +5,7 @@ extends Node
 ## ・保存と読み込み: 書いた音量を読み直せる。ファイルが無いときは BGM 70%・効果音 100%。数でない・はみ出した値は直す
 ## ・反映: BGM は 100% で約 +6 dB（2 倍）、70% で約 +2.9 dB（1.4 倍）、50% で 0 dB。効果音は 0% で消音、100% で 0 dB
 ## ・通り道: 効果音（Sfx）は SFX バス、本編の BGM は BGM バスに流れる
+## ・画面: PC では設定のとおり（ウィンドウか全画面）。スマホのアプリでは、設定にかかわらず全画面
 ## 本物の設定ファイルは書きかえない。終わったら、バスの音量を本物の設定に戻す。
 
 enum Check { WAITING, OK, NG }
@@ -29,8 +30,8 @@ const CHECK_BBCODE: Array[String] = [
 const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 
 var _label: RichTextLabel = null
-## 上から順に: バス、保存と読み込み、反映、通り道。
-var _checks: Array[Check] = [Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING]
+## 上から順に: バス、保存と読み込み、反映、通り道、画面。
+var _checks: Array[Check] = [Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING, Check.WAITING]
 
 
 func _ready() -> void:
@@ -39,6 +40,7 @@ func _ready() -> void:
 	_checks[1] = _check_save_load()
 	_checks[2] = _check_apply() if _checks[0] == Check.OK else Check.NG
 	_checks[3] = _check_routes()
+	_checks[4] = _check_display_mode()
 	_remove_test_file()
 	var real_settings: GameSettings = GameSettings.new()
 	real_settings.read()
@@ -51,8 +53,8 @@ func _process(_delta: float) -> void:
 
 
 func _summary(words: Array[String]) -> String:
-	return "バス %s   保存と読み込み %s   反映 %s   通り道 %s" % [
-			words[_checks[0]], words[_checks[1]], words[_checks[2]], words[_checks[3]]]
+	return "バス %s   保存と読み込み %s   反映 %s   通り道 %s   画面 %s" % [
+			words[_checks[0]], words[_checks[1]], words[_checks[2]], words[_checks[3]], words[_checks[4]]]
 
 
 func _make_hud() -> void:
@@ -156,6 +158,17 @@ func _check_routes() -> Check:
 	remove_child(main)
 	main.queue_free()
 	return Check.OK if ok else Check.NG
+
+
+## 画面なしの実行では本当には切りかわらないので、どちらにするかの決まりだけを調べる。
+func _check_display_mode() -> Check:
+	var windowed: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_WINDOWED
+	var full: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_FULLSCREEN
+	var on_pc: bool = (GameSettings.display_mode(false, false) == windowed
+			and GameSettings.display_mode(true, false) == full)
+	var on_phone: bool = (GameSettings.display_mode(false, true) == full
+			and GameSettings.display_mode(true, true) == full)
+	return Check.OK if on_pc and on_phone else Check.NG
 
 
 func _read_test_settings() -> GameSettings:
