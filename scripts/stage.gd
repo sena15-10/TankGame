@@ -19,6 +19,8 @@ const HOLE_EDGE_WIDTH: float = 2.5
 
 var _wall_cells: Array[Vector2i] = []
 var _hole_cells: Array[Vector2i] = []
+## ステージメイクの「街」の床では、穴をひび割れたアスファルトにする（CrackedHole）。
+var _cracked_holes: bool = false
 ## まだ壊れていない赤い壁のマス。
 var _breakable_cells: Array[Vector2i] = []
 ## 木の壁と赤い壁を合わせた「壁があるマス」。となりに壁があるかを調べるのに使う。
@@ -29,8 +31,6 @@ var _floor: FloorPainter = FloorPainter.new()
 var _dark_walls: bool = false
 ## 赤い壁の見た目。エクストラステージだけ、道路工事のバリケードにする（ExtraRoadStyle）。
 var _breakable_style: WallPainter.Style = WallPainter.Style.BRICK
-## ステージメイクの「街」の床では、穴をひび割れたアスファルトにする（CrackedHole）。
-var _cracked_holes: bool = false
 
 
 func _enter_tree() -> void:
