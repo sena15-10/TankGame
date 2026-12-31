@@ -8,6 +8,7 @@ extends Control
 ## ・残機: 決めた数から始まり、決めた面のクリアで、決めた数だけ増える。最大 9 で止まる
 ## ・フォルダ: 名前は set_01.txt から順につく。一覧に出て、読めないファイルは理由つきで出る。消せる
 ## ・記録: いちばん先まで着いた面を、ステージ集ごとに覚える。前の面に着いても、もどらない。消せる
+## ・回数: 面ごとに、遊んだ回数とやられた回数を覚える。1つの面だけ・全部の面を消せる。形のちがう値は 0 と読む
 ## 本物の保存場所はよごさないよう、確認用の場所を使い、終わったら消す。
 
 const TEST_FOLDER: String = "user://test_stage_set"
@@ -16,7 +17,7 @@ const SET_NAME: String = "わたしの冒険"
 const FILES: Array[String] = ["my_stage_03.txt", "my_stage_01.txt", "my_stage_03.txt"]
 const BONUSES: Array[int] = [0, 2, 1]
 const START_LIVES: int = 4
-const CHECK_NAMES: Array[String] = ["往復", "並べかえ", "壊れたファイル", "範囲", "残機", "フォルダ", "記録"]
+const CHECK_NAMES: Array[String] = ["往復", "並べかえ", "壊れたファイル", "範囲", "残機", "フォルダ", "記録", "回数"]
 const FONT_SIZE: int = 14
 const TEXT_MARGIN: float = 8.0
 ## 壊れたファイルの中身と、返ってくるはずの理由の一部。
@@ -43,6 +44,7 @@ func _ready() -> void:
 	_check(4, _lives())
 	_check(5, _folder())
 	_check(6, _record())
+	_check(7, _counts())
 	_clean()
 	var label: Label = Label.new()
 	label.position = Vector2(TEXT_MARGIN, TEXT_MARGIN)
@@ -197,6 +199,51 @@ func _record() -> String:
 		return "着いた面を、手前にできない"
 	if not again.clear("set_01.txt") or StageSetRecord.new(RECORD_PATH).is_cleared("set_01.txt") or StageSetRecord.new(RECORD_PATH).reached_stage("set_01.txt", 5) != 1:
 		return "消せない"
+	return ""
+
+
+func _counts() -> String:
+	var record: StageSetRecord = StageSetRecord.new(RECORD_PATH)
+	if record.tries("set_03.txt", "a.txt") != 0 or record.losses("set_03.txt", "a.txt") != 0:
+		return "はじめが 0 でない"
+	record.record_reached("set_03.txt", 3)
+	record.set_cleared("set_03.txt", true)
+	# a は 3回遊んで 2回やられた。b は 1回遊んで、やられていない。
+	for lost: bool in [true, false, true] as Array[bool]:
+		if not record.record_try("set_03.txt", "a.txt", lost):
+			return "書けない"
+	record.record_try("set_03.txt", "b.txt", false)
+	record.record_try("set_04.txt", "a.txt", true)
+	var again: StageSetRecord = StageSetRecord.new(RECORD_PATH)
+	var counts: Array[int] = [again.tries("set_03.txt", "a.txt"), again.losses("set_03.txt", "a.txt"),
+			again.tries("set_03.txt", "b.txt"), again.losses("set_03.txt", "b.txt"), again.tries("set_04.txt", "a.txt")]
+	if counts != [3, 2, 1, 0, 1]:
+		return "読み直すと %s" % [counts]
+	if not again.clear_counts("set_03.txt", "a.txt"):
+		return "1つの面を消せない"
+	again = StageSetRecord.new(RECORD_PATH)
+	if again.tries("set_03.txt", "a.txt") != 0 or again.losses("set_03.txt", "a.txt") != 0 or again.tries("set_03.txt", "b.txt") != 1:
+		return "1つの面だけが消えない"
+	again.record_try("set_03.txt", "a.txt", true)
+	again.clear_counts("set_03.txt")
+	again = StageSetRecord.new(RECORD_PATH)
+	if again.tries("set_03.txt", "a.txt") != 0 or again.tries("set_03.txt", "b.txt") != 0 or again.losses("set_03.txt", "a.txt") != 0:
+		return "全部の面が消えない"
+	if again.reached_stage("set_03.txt", 5) != 3 or not again.is_cleared("set_03.txt") or again.tries("set_04.txt", "a.txt") != 1:
+		return "回数のほかまで消えた"
+	# 手で書きかえて、形がちがうとき。
+	var config: ConfigFile = ConfigFile.new()
+	config.set_value("set_05.txt", StageSetRecord.TRIES_KEY, "たくさん")
+	config.set_value("set_05.txt", StageSetRecord.LOSSES_KEY, {"a.txt": "いっぱい", "b.txt": -4})
+	config.save(RECORD_PATH)
+	var odd: StageSetRecord = StageSetRecord.new(RECORD_PATH)
+	if odd.tries("set_05.txt", "a.txt") != 0 or odd.losses("set_05.txt", "a.txt") != 0 or odd.losses("set_05.txt", "b.txt") != 0:
+		return "形のちがう値を 0 と読まない"
+	if not odd.record_try("set_05.txt", "a.txt", true) or StageSetRecord.new(RECORD_PATH).tries("set_05.txt", "a.txt") != 1 \
+			or StageSetRecord.new(RECORD_PATH).losses("set_05.txt", "a.txt") != 1:
+		return "形のちがう値のあとに、足せない"
+	if not odd.clear("set_05.txt") or StageSetRecord.new(RECORD_PATH).tries("set_05.txt", "a.txt") != 0:
+		return "ステージ集ごと消せない"
 	return ""
 
 

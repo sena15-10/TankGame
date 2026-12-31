@@ -8,6 +8,10 @@ extends RefCounted
 const DEFAULT_PATH: String = "user://my_stage_set_records.cfg"
 const REACHED_KEY: String = "reached"
 const CLEARED_KEY: String = "cleared"
+## 面ごとの、遊んだ回数とやられた回数（ステージのファイル名 → 回数）。順番を変えても数が付いていくよう、
+## 面の番号ではなく、ファイル名で覚える。
+const TRIES_KEY: String = "tries"
+const LOSSES_KEY: String = "losses"
 const FIRST_STAGE: int = 1
 
 var path: String = DEFAULT_PATH
@@ -71,6 +75,54 @@ func set_cleared(set_file: String, cleared: bool) -> bool:
 		return true
 	_config.set_value(set_file, CLEARED_KEY, cleared)
 	return _config.save(path) == OK
+
+
+## stage_file の面を1回遊んだ（CLEAR か MISS で終わった）ことを足す。lost なら、やられた回数も足す。書けたかを返す。
+func record_try(set_file: String, stage_file: String, lost: bool) -> bool:
+	_add_one(set_file, TRIES_KEY, stage_file)
+	if lost:
+		_add_one(set_file, LOSSES_KEY, stage_file)
+	return _config.save(path) == OK
+
+
+## stage_file の面を遊んだ回数。
+func tries(set_file: String, stage_file: String) -> int:
+	return _count(_counts(set_file, TRIES_KEY), stage_file)
+
+
+## stage_file の面で、やられた回数。
+func losses(set_file: String, stage_file: String) -> int:
+	return _count(_counts(set_file, LOSSES_KEY), stage_file)
+
+
+## 遊んだ回数とやられた回数を消す。stage_file が空なら、全部の面。着いた面と「全部クリア」は消さない。
+func clear_counts(set_file: String, stage_file: String = "") -> bool:
+	for key: String in [TRIES_KEY, LOSSES_KEY] as Array[String]:
+		var counts: Dictionary = _counts(set_file, key)
+		if stage_file.is_empty():
+			counts.clear()
+		else:
+			counts.erase(stage_file)
+		if _config.has_section_key(set_file, key) or not counts.is_empty():
+			_config.set_value(set_file, key, counts)
+	return _config.save(path) == OK
+
+
+func _add_one(set_file: String, key: String, stage_file: String) -> void:
+	var counts: Dictionary = _counts(set_file, key)
+	counts[stage_file] = _count(counts, stage_file) + 1
+	_config.set_value(set_file, key, counts)
+
+
+## 手で書きかえられて、形がちがうときは、空（0 回）として読む。
+func _counts(set_file: String, key: String) -> Dictionary:
+	var value: Variant = _config.get_value(set_file, key, {})
+	return (value as Dictionary).duplicate() if value is Dictionary else {}
+
+
+static func _count(counts: Dictionary, stage_file: String) -> int:
+	var value: Variant = counts.get(stage_file, 0)
+	return maxi(int(value), 0) if value is int or value is float else 0
 
 
 ## set_file のステージ集の記録を、全部消す（ステージ集を消したとき・記録をリセットするとき）。

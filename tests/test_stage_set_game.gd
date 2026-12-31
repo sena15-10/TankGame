@@ -9,6 +9,7 @@ extends Node
 ## ・途中から: 始める面を決めて始めると、その面から、最初の残機で始まる
 ## ・ステージ集へ: 一時停止とリザルトの「ステージ集へ」で、タイトルにステージ集の画面を出す印が付く
 ## ・読めない: ステージ集か、中のステージのファイルがなければ、知らせてからステージ集の画面へもどる
+## ・回数: 面が CLEAR か MISS で終わるたびに、遊んだ回数（MISS なら、やられた回数も）が増える。途中でやめた回は数えない
 ## ・記録しない: 本編のセーブと記録のファイルを作らない
 
 const GAME_SCENE: PackedScene = preload("res://scenes/stage_set_game.tscn")
@@ -59,7 +60,8 @@ func _ready() -> void:
 	var results: PackedStringArray = PackedStringArray()
 	for item: Array in [["始まる", _check_start], ["次の面", _check_next], ["ミス", _check_miss],
 			["ゲームオーバー", _check_game_over], ["全クリア", _check_all_clear], ["途中から", _check_from_middle],
-			["ステージ集へ", _check_leave], ["読めない", _check_unreadable], ["記録しない", _check_no_records]]:
+			["ステージ集へ", _check_leave], ["読めない", _check_unreadable], ["回数", _check_counts],
+			["記録しない", _check_no_records]]:
 		var ok: bool = await (item[1] as Callable).call()
 		results.append("%s %s" % [item[0], "OK" if ok else "NG"])
 	_label.text = "ステージ集で遊ぶ画面の確認: " + " / ".join(results)
@@ -247,6 +249,42 @@ func _check_no_records() -> bool:
 
 
 ## ステージ集 path を、面 stage_number から始める。
+## 1面目で1回ミスしてからクリアし、2面目は途中でやめる。
+func _check_counts() -> bool:
+	var path: String = _write_set("set_05.txt", 2, ["my_stage_01.txt", "my_stage_02.txt"])
+	_start_game(path, 1)
+	await _wait_for(_is_playing)
+	_world().player.take_hit()
+	await _frames(2)
+	var after_miss: Array[int] = _counts("my_stage_01.txt")
+	await _wait_for(func() -> bool: return _message() == "STAGE 1")
+	await _wait_for(_is_playing)
+	_destroy_enemies()
+	await _frames(2)
+	var after_clear: Array[int] = _counts("my_stage_01.txt")
+	# クリアが決まったあとにやられても、数えない。
+	_world().player.take_hit()
+	await _frames(2)
+	var after_late_hit: Array[int] = _counts("my_stage_01.txt")
+	await _wait_for(func() -> bool: return _message() == "STAGE 2")
+	await _wait_for(_is_playing)
+	_game._pause()
+	(_game.get_node("Hud/PauseMenu/%TitleButton") as Button).pressed.emit()
+	get_tree().paused = false
+	_take_leave_mark()
+	var after_quit: Array[int] = _counts("my_stage_02.txt")
+	var ok: bool = after_miss == [1, 1] and after_clear == [2, 1] and after_late_hit == [2, 1] and after_quit == [0, 0]
+	if not ok:
+		print("  回数: ミス %s・クリア %s・クリアのあと %s・途中でやめる %s" % [after_miss, after_clear, after_late_hit, after_quit])
+	return ok
+
+
+## set_05.txt の、stage_file の面の [遊んだ回数, やられた回数]。
+func _counts(stage_file: String) -> Array[int]:
+	var record: StageSetRecord = StageSetRecord.new(SET_RECORD_PATH)
+	return [record.tries("set_05.txt", stage_file), record.losses("set_05.txt", stage_file)]
+
+
 func _start_game(path: String, stage_number: int) -> void:
 	_free_game()
 	GameStart.mode = GameStart.Mode.STAGE_SET

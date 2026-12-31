@@ -11,6 +11,7 @@ signal move_pressed(step: int)
 signal bonus_pressed(step: int)
 signal remove_pressed
 signal add_pressed
+signal clear_pressed
 
 const STAGE_FORMAT: String = "%d面目:"
 const NO_STAGE_TEXT: String = ""
@@ -36,6 +37,8 @@ const REMOVE_HINT: String = "外す＝この面を、ステージ集から外す
 const ADD_HINT: String = "面を入れる＝作ったステージを、いちばん後ろに入れる"
 
 var add_button: Button = null
+## 「記録を見る」のときに、「＋ 面を入れる」のかわりに出す「記録を消す」。
+var clear_button: Button = null
 var _stage_label: Label = null
 var _value_label: Label = null
 ## 選んでいる面に効くボタン（左から）。
@@ -66,6 +69,11 @@ func _init() -> void:
 	add_button.pressed.connect(func() -> void: add_pressed.emit())
 	MyStageHint.describe(add_button, ADD_HINT)
 	add_child(add_button)
+	clear_button = MyStageSetUi.make_button("ClearButton", MyStageSetStats.CLEAR_TEXT, ADD_SIZE)
+	clear_button.pressed.connect(func() -> void: clear_pressed.emit())
+	MyStageHint.describe(clear_button, MyStageSetStats.CLEAR_HINT)
+	clear_button.hide()
+	add_child(clear_button)
 
 
 ## 選んでいる面（number は 1 から。面がなければ 0）と、その面の「クリアで残機」を出す。
@@ -85,8 +93,18 @@ func buttons() -> Array[Button]:
 	for button: Button in _stage_buttons:
 		if not button.disabled:
 			pressable.append(button)
-	pressable.append(add_button)
+	pressable.append(right_button())
 	return pressable
+
+
+## 右はしのボタン（「ならべる」では「＋ 面を入れる」、「記録を見る」では「記録を消す」）。
+func right_button() -> Button:
+	return clear_button if clear_button.visible else add_button
+
+
+func set_stats_mode(stats: bool) -> void:
+	add_button.visible = not stats
+	clear_button.visible = stats
 
 
 func _add_stage_button(node_name: String, text: String, button_size: Vector2, hint: String, action: Callable) -> void:

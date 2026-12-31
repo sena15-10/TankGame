@@ -9,6 +9,8 @@ extends Node
 ## ・入れる: 窓に、作ったステージが並ぶ。入っているものと遊べないものは選べない。続けて入れられる。50面まで
 ## ・名前と消す: 名前を変えられる。消すと、ファイルと記録が消えて、一覧にもどる
 ## ・遊ぶ: 遊べるときだけ始まる。遊べないときは、わけを出す
+## ・記録: 「記録を見る」で、面の行が「11回 遊んで、7回 やられた（64%）」に変わる。% は 5回遊んでから。いちばんやられた面
+##   1つに印を付け、残機をふやす所のおすすめを出す。1つの面だけ・全部の面の記録を消せる
 ## ・キー: Tab と矢印キーで画面の外へ出ない。行で Enter → 下の列、下の列で ↑ → 行。押したあとも選択が残る。Esc で一覧へ
 ## 本物の保存場所はよごさないよう、確認用の場所を使い、終わったら消す。
 
@@ -43,7 +45,7 @@ func _ready() -> void:
 	var results: PackedStringArray = PackedStringArray()
 	for item: Array in [["開く", _check_open], ["残機", _check_lives], ["クリアで残機", _check_bonus], ["入れかえ", _check_move],
 			["外す", _check_remove], ["入れる", _check_add], ["名前と消す", _check_rename_delete], ["遊ぶ", _check_play],
-			["キー", _check_keys]]:
+			["記録", _check_stats], ["キー", _check_keys]]:
 		var ok: bool = await (item[1] as Callable).call()
 		results.append("%s %s" % [item[0], "OK" if ok else "NG"])
 	print("ステージ集を作る画面の確認: " + " / ".join(results))
@@ -61,8 +63,8 @@ func _check_open() -> bool:
 	var details: Array[String] = _details()
 	var rows: bool = details == ["クリアで残機 +1 ・ ミスなしなら 3 で始まる", "クリアで残機 +0 ・ ミスなしなら 4 で始まる",
 			"さいごの面 ・ ミスなしなら 4 で始まる"] and _row_names() == ["赤い門", "川の橋", "迷路"]
-	var selected: bool = _editor().selected_index() == 0 and _focused() == _editor()._rows.get_child(0) \
-			and _text("BonusValue") == "+1" and _editor()._bar._stage_label.text == "1面目:"
+	var selected: bool = _editor().selected_index() == 0 and _focused() == _editor()._view.rows.get_child(0) \
+			and _text("BonusValue") == "+1" and _editor()._view.bar._stage_label.text == "1面目:"
 	if not (top and rows and selected):
 		print("  開く: 上 %s・行 %s %s %s・選択 %s（%s）" % [top, rows, details, _row_names(), selected, _focus_name()])
 	return top and rows and selected
@@ -154,8 +156,8 @@ func _check_remove() -> bool:
 	_button("RemoveButton").grab_focus()
 	_button("RemoveButton").pressed.emit()
 	await _frames(2)
-	var empty: bool = _read().stage_count() == 0 and _editor()._empty_label.visible and not _editor()._scroll.visible \
-			and _editor()._bar.buttons().size() == 1 and _button("RemoveButton").disabled and _focus_name() == "AddButton" \
+	var empty: bool = _read().stage_count() == 0 and _editor()._view.empty_label.visible and not _editor()._view.scroll.visible \
+			and _editor()._view.bar.buttons().size() == 1 and _button("RemoveButton").disabled and _focus_name() == "AddButton" \
 			and _editor().selected_index() == -1 and _text("BonusValue") == ""
 	if not (removed and fixed and empty):
 		print("  外す: 外れる %s・記録 %s（%s）・全部外す %s（%s）" % [removed, fixed, _text("Notice"), empty, _focus_name()])
@@ -184,7 +186,7 @@ func _check_add() -> bool:
 	var read: StageSet = _read()
 	var added: bool = read.stage_count() == 3 and read.stage_files[0] == FILES[0] and read.has_stage(FILES[1]) \
 			and read.has_stage(FILES[2]) and read.bonuses == [0, 0, 0] and picker.get_ok_button().disabled \
-			and _editor()._rows.get_child_count() == 3 and _editor().selected_index() == 2 \
+			and _editor()._view.rows.get_child_count() == 3 and _editor().selected_index() == 2 \
 			and not StageSetRecord.new(RECORD_PATH).is_cleared(SET_FILE)
 	picker.hide()
 	_button("AddButton").pressed.emit()
@@ -197,7 +199,7 @@ func _check_add() -> bool:
 	await _open(many, [], 3)
 	_button("AddButton").pressed.emit()
 	await _frames(2)
-	var full: bool = not picker.visible and _text("Notice") == "50面までです" and _editor()._rows.get_child_count() == 50
+	var full: bool = not picker.visible and _text("Notice") == "50面までです" and _editor()._view.rows.get_child_count() == 50
 	if not (listed and stays and added and all_added and full):
 		print("  入れる: 窓 %s %s・閉じない %s・入る %s %s・全部入れた %s・50面 %s（%s）" % [listed, texts, stays, added,
 				_read().stage_files, all_added, full, _text("Notice")])
@@ -257,6 +259,69 @@ func _check_play() -> bool:
 	return blocked and started
 
 
+func _check_stats() -> bool:
+	await _open(FILES, [0, 0, 0], 3)
+	var record: StageSetRecord = StageSetRecord.new(RECORD_PATH)
+	record.record_reached(SET_FILE, 3)
+	for item: Array in [[FILES[0], 13, 2], [FILES[1], 11, 7], [FILES[2], 3, 1]]:
+		for index: int in int(item[1]):
+			record.record_try(SET_FILE, str(item[0]), index < int(item[2]))
+	var plain: bool = _details()[0].begins_with("クリアで残機") and _button("AddButton").visible and not _button("ClearButton").visible \
+			and _button("Mode0").text == "▶ ならべる"
+	# キーで「記録を見る」を選ぶと、すぐ切りかわる。
+	_button("Mode1").grab_focus()
+	await _frames(2)
+	var shown: bool = _details() == ["13回 遊んで、2回 やられた（15%）", "11回 遊んで、7回 やられた（64%） ← いちばんやられた面",
+			"3回 遊んで、1回 やられた"] and _text("Caption") == "遊んだ記録（このパソコンで、このステージ集を遊んだ分だけ）" \
+			and _text("Notice") == "残機をふやすなら、1面目の「クリアで残機」がおすすめ" and _button("Mode1").text == "▶ 記録を見る" \
+			and _button("ClearButton").visible and not _button("AddButton").visible and _focus_name() == "Mode1"
+	# 数字を見ながら、その場で「クリアで残機」を直せる。
+	_select(0)
+	_button("BonusPlusButton").pressed.emit()
+	var edits: bool = _read().bonuses == [1, 0, 0] and _details()[0] == "13回 遊んで、2回 やられた（15%）" and _text("BonusValue") == "+1"
+	# 順番を変えても、回数は面に付いていく。
+	_button("DownButton").pressed.emit()
+	var follows: bool = _details()[1] == "13回 遊んで、2回 やられた（15%）" and _details()[0].ends_with("← いちばんやられた面") \
+			and _text("Notice") == "残機をふやすなら、「最初の残機」がおすすめ"
+	# 「記録を消す」は、はじめは「やめる」を選んでおく。選んでいる面だけ消す。
+	_button("ClearButton").grab_focus()
+	_button("ClearButton").pressed.emit()
+	await _frames(3)
+	var choice: MyChoiceDialog = _stages._sets._choice
+	var texts: Array[String] = []
+	for button: Node in choice.find_children("*", "Button", true, false):
+		texts.append((button as Button).text)
+	var asks: bool = choice.visible and texts == ["2面目の記録だけ消す", "全部の面の記録を消す", "やめる"] and _focus_name() == "CancelChoice"
+	(choice.find_child("Choice0", true, false) as Button).pressed.emit()
+	await _frames(3)
+	record = StageSetRecord.new(RECORD_PATH)
+	var one: bool = _details()[1] == "まだ遊んでいません" and _details()[0].begins_with("11回") and record.tries(SET_FILE, FILES[0]) == 0 \
+			and record.tries(SET_FILE, FILES[1]) == 11 and _text("Notice") == "2面目の記録を消しました" and _focus_name() == "ClearButton"
+	_button("ClearButton").pressed.emit()
+	await _frames(3)
+	(choice.find_child("Choice1", true, false) as Button).pressed.emit()
+	await _frames(3)
+	record = StageSetRecord.new(RECORD_PATH)
+	var all: bool = _details() == ["まだ遊んでいません", "まだ遊んでいません", "まだ遊んでいません"] \
+			and _text("Notice") == "全部の面の記録を消しました" and record.tries(SET_FILE, FILES[1]) == 0 \
+			and record.reached_stage(SET_FILE, 3) == 3
+	# 「ならべる」にもどすと、元の字にもどる。開き直すと、いつも「ならべる」から。
+	_button("Mode1").grab_focus()
+	await _press(KEY_LEFT)
+	await _frames(2)
+	var back: bool = _focus_name() == "Mode0" and _details()[0].begins_with("クリアで残機") and _button("AddButton").visible \
+			and _text("Caption") == "面の順番（全 3面）"
+	_button("Mode1").grab_focus()
+	await _frames(2)
+	_editor().open(SET_FOLDER.path_join(SET_FILE))
+	await _frames(2)
+	var reopened: bool = _details()[0].begins_with("クリアで残機") and _button("Mode0").text == "▶ ならべる" and _button("AddButton").visible
+	if not (plain and shown and edits and follows and asks and one and all and back and reopened):
+		print("  記録: はじめ %s・見る %s %s「%s」・直せる %s・付いていく %s・聞く %s %s・1つ消す %s・全部消す %s・もどす %s・開き直す %s（%s）" % [
+				plain, shown, _details(), _text("Notice"), edits, follows, asks, texts, one, all, back, reopened, _focus_name()])
+	return plain and shown and edits and follows and asks and one and all and back and reopened
+
+
 func _check_keys() -> bool:
 	await _open(FILES, [0, 0, 0], 3)
 	var inside: bool = true
@@ -267,9 +332,9 @@ func _check_keys() -> bool:
 		seen[_focus_name()] = true
 	var reached: bool = seen.has("BackButton") and seen.has("LivesPlusButton") and seen.has("AddButton") and seen.has("UpButton")
 	# 行で ↓ → 次の行。Enter → 下の列。下の列で押しても選択は残り、↑ で、選んでいた行へもどる。
-	(_editor()._rows.get_child(0) as Control).grab_focus()
+	(_editor()._view.rows.get_child(0) as Control).grab_focus()
 	await _press(KEY_DOWN)
-	var second: bool = _editor().selected_index() == 1 and _focused() == _editor()._rows.get_child(1)
+	var second: bool = _editor().selected_index() == 1 and _focused() == _editor()._view.rows.get_child(1)
 	await _press(KEY_ENTER)
 	await _frames(1)
 	var to_bar: bool = _focus_name() == "UpButton" and _editor().selected_index() == 1
@@ -279,7 +344,7 @@ func _check_keys() -> bool:
 	var stays: bool = _focus_name() == "DownButton" and _editor().selected_index() == 2 \
 			and _read().stage_files == [FILES[0], FILES[2], FILES[1]]
 	await _press(KEY_UP)
-	var to_row: bool = _focused() == _editor()._rows.get_child(2)
+	var to_row: bool = _focused() == _editor()._view.rows.get_child(2)
 	var hint: String = ""
 	_button("RemoveButton").grab_focus()
 	await _frames(2)
@@ -330,19 +395,19 @@ func _text(node_name: String) -> String:
 
 
 func _select(index: int) -> void:
-	(_editor()._rows.get_child(index) as Control).grab_focus()
+	(_editor()._view.rows.get_child(index) as Control).grab_focus()
 
 
 func _details() -> Array[String]:
 	var details: Array[String] = []
-	for row: Node in _editor()._rows.get_children():
+	for row: Node in _editor()._view.rows.get_children():
 		details.append((row as MyStageSetStageRow).detail_text())
 	return details
 
 
 func _row_names() -> Array[String]:
 	var names: Array[String] = []
-	for row: Node in _editor()._rows.get_children():
+	for row: Node in _editor()._view.rows.get_children():
 		names.append((row.find_child("NameLabel", true, false) as Label).text)
 	return names
 

@@ -7,7 +7,8 @@ extends "res://scripts/game.gd"
 ## ・残機は、ステージ集で決めた数から始まり、面ごとに決めた数だけ、クリアで増える（StageSetLives）
 ## ・ミスのやり直しは本編と同じ（倒した敵は出てこない）。残機が 0 で GAME OVER
 ## ・敵は置いたとおりで、人数に合わせて足さない。強さは、いつも「ふつう」（作ったステージを1つ遊ぶときと同じ）
-## ・本編のセーブ・称号・メダルには残さない。いちばん先まで着いた面だけを、ステージ集の記録（StageSetRecord）に残す
+## ・本編のセーブ・称号・メダルには残さない。いちばん先まで着いた面と、面ごとの遊んだ回数・やられた回数を、
+##   ステージ集の記録（StageSetRecord）に残す。回数は、面が CLEAR か MISS で終わるたびに足す（途中でやめた回は数えない）
 ## ・本編のセーブ・称号・メダルには残さないが、最後の面までクリアしたことは、ステージ集の記録に残す
 ## ・GAME OVER のリザルトの左のボタンは、着いた面からやり直す（残機は最初の数にもどる）。1面目からは、ステージ集の画面で選ぶ
 ## ・やめたときと、リザルトの「ステージ集へ」では、タイトルに出すステージ集の画面へもどる
@@ -80,6 +81,24 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	if not keep_defeated:
 		_record().record_reached(GameStart.stage_set_path.get_file(), stage_number)
 	super(stage_number, keep_defeated)
+
+
+## 面をクリアした回を、遊んだ回数に足す。
+func _celebrate_clear() -> void:
+	_record_try(false)
+	super()
+
+
+## やられた回を、遊んだ回数とやられた回数に足す（ミスが決まったときだけ。クリアのあとの流れ弾などは数えない）。
+func _on_player_destroyed() -> void:
+	if _phase == Phase.PLAYING:
+		_record_try(true)
+	super()
+
+
+func _record_try(lost: bool) -> void:
+	if _stage_number >= 1 and _stage_number <= _stage_set.stage_count():
+		_record().record_try(GameStart.stage_set_path.get_file(), _stage_set.stage_files[_stage_number - 1], lost)
 
 
 ## 本編の面ではないので、ヒントと「NEW!」は出さない。かわりに、ヒントの所に、そのステージの名前を出す。
