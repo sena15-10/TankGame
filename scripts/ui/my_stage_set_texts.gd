@@ -6,7 +6,11 @@ extends RefCounted
 const START_LIVES_LABEL: String = "最初の残機"
 const DELETE_TEXT: String = "消す"
 const CAPTION_FORMAT: String = "面の順番（全 %d面）"
-const EMPTY_TEXT: String = "「＋ 面を入れる」で、ステージをならべよう"
+const EMPTY_TEXT: String = "「＋ 新しく作る」か「＋ 面を入れる」で、ステージをならべよう"
+const MAKE_TEXT: String = "＋ 新しく作る"
+const MAKE_HINT: String = "新しく作る＝ステージを作って、このステージ集のいちばん後ろに入れる"
+const EDIT_TEXT: String = "編集"
+const EDIT_HINT: String = "編集＝この面のステージを直す（ほかのステージ集に入っていれば、そこでも変わる）"
 ## 面の行の2行目。「クリアで残機 +1 ・ ミスなしなら 3 で始まる」。いちばん後ろの面は、クリアしても残機が増えない。
 const DETAIL_FORMAT: String = "クリアで残機 +%d ・ ミスなしなら %d で始まる"
 const LAST_DETAIL_FORMAT: String = "さいごの面 ・ ミスなしなら %d で始まる"
@@ -17,6 +21,8 @@ const BOTTOM_NOTICE: String = "いちばん下です"
 const LIVES_RANGE_NOTICE: String = "最初の残機は %d〜%d です" % [StageSet.MIN_START_LIVES, StageSet.MAX_START_LIVES]
 const BONUS_RANGE_NOTICE: String = "クリアで残機は +0〜+%d です" % StageSet.EDIT_MAX_BONUS
 const LAST_BONUS_NOTICE: String = "さいごの面は、クリアしても残機はふえません"
+const MISSING_NOTICE: String = "このステージのファイルが見つかりません。外してください"
+const ADDED_NOTICE_FORMAT: String = "「%s」を、いちばん後ろに入れました"
 const REMOVED_NOTICE: String = "外しました。ステージは消えていません"
 const FULL_NOTICE: String = "%d面までです" % StageSet.EDIT_MAX_STAGES
 const NO_STAGE_NOTICE: String = "作ったステージがまだありません。一覧の「ステージ」で作ってください"

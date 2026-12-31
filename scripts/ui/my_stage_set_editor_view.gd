@@ -1,7 +1,7 @@
 class_name MyStageSetEditorView
 extends Control
 ## ステージ集を作る画面（MyStageSetEditor）の、部品の並べ方とキーのつなぎ方（仕様書 8-2「ステージ集」）。
-## 上から: [もどる] 名前 [名前][消す][遊ぶ] ／ 最初の残機 [－] 3 [＋]　[ならべる][記録を見る] ／ 見出し ／
+## 上から: [もどる] 名前 [名前][消す][遊ぶ] ／ 最初の残機 [－] 3 [＋]　[ならべる][記録を見る] ／ 見出し [＋ 新しく作る] ／
 ## 面の行 ／ 選んでいる面に効くボタンの列（MyStageSetBar）／ 知らせの行。
 ## 押したときにすることは、MyStageSetEditor がつなぐ（ここは、置くだけ）。
 
@@ -12,6 +12,7 @@ const SMALL_SIZE: Vector2 = Vector2(76.0, 46.0)
 const STEP_SIZE: Vector2 = Vector2(46.0, 44.0)
 const LIVES_VALUE_WIDTH: float = 40.0
 const ROW_SEPARATION: int = 3
+const MAKE_SIZE: Vector2 = Vector2(148.0, 40.0)
 
 var back_button: Button = null
 var name_label: Label = null
@@ -23,6 +24,8 @@ var lives_plus: Button = null
 var lives_value: Label = null
 var modes: MyStageSetStats = MyStageSetStats.new()
 var caption: Label = null
+## 見出しの右の「＋ 新しく作る」（ステージを作って、このステージ集に入れる）。
+var make_button: Button = null
 var scroll: ScrollContainer = ScrollContainer.new()
 var rows: VBoxContainer = VBoxContainer.new()
 var empty_label: Label = null
@@ -71,7 +74,11 @@ func _init() -> void:
 	lives.add_child(modes)
 	caption = MyStageSetUi.make_label("", MyStageSetUi.TEXT_FONT_SIZE)
 	caption.name = "Caption"
-	content.add_child(caption)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var caption_line: HBoxContainer = _add_line(content)
+	caption_line.add_child(caption)
+	make_button = _add_button(caption_line, "MakeButton", MyStageSetTexts.MAKE_TEXT, MAKE_SIZE)
+	MyStageHint.describe(make_button, MyStageSetTexts.MAKE_HINT)
 	scroll.name = "StageScroll"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -99,13 +106,20 @@ func link_focus() -> void:
 	stage_rows.assign(rows.get_children())
 	var bar_buttons: Array[Control] = []
 	bar_buttons.assign(bar.buttons())
-	DifficultySelect._link_focus(top + lives + stage_rows + bar_buttons)
+	# 「記録を見る」の間は、「＋ 新しく作る」を出さない（面を足す所ではないため）。
+	var makes: Array[Control] = []
+	if make_button.visible:
+		makes.append(make_button)
+	DifficultySelect._link_focus(top + lives + makes + stage_rows + bar_buttons)
 	var first_row: Control = stage_rows[0] if not stage_rows.is_empty() else bar_buttons[0]
+	var below_lives: Control = make_button if make_button.visible else first_row
+	var above_rows: Control = make_button if make_button.visible else lives_minus
 	MyStageSetEdits.link_line(top, top[0], lives_minus)
-	MyStageSetEdits.link_line(lives, back_button, first_row)
+	MyStageSetEdits.link_line(lives, back_button, below_lives)
+	MyStageSetEdits.link_line(makes, lives_minus, first_row)
 	for index: int in stage_rows.size():
 		var row: Control = stage_rows[index]
-		row.focus_neighbor_top = row.get_path_to(stage_rows[index - 1] if index > 0 else lives_minus)
+		row.focus_neighbor_top = row.get_path_to(stage_rows[index - 1] if index > 0 else above_rows)
 		row.focus_neighbor_bottom = row.get_path_to(stage_rows[index + 1] if index < stage_rows.size() - 1 else bar_buttons[0])
 		row.focus_neighbor_left = row.get_path_to(row)
 		row.focus_neighbor_right = row.get_path_to(row)

@@ -5,6 +5,8 @@ extends Control
 ## ・各行の「名前」で、名前を変える窓（MyStageRename）を開く。変えたら、一覧を読み直して、その行を選んでおく
 ## ・スタート位置が2つ以上あるステージは、遊ぶ前に人数をえらぶ（PlayerSelect。そのステージで遊べる人数まで）
 ## ・PC では、見出しの下の切りかえで「ステージ集」の一覧に変えられる（ステージ集の部品は MyStageSetsHost が受け持つ）
+## ・PC では、「＋ 新しく作る」の右の段（StageFilterBar）で、ステージ集と名前でしぼりこめる。行には、入っている
+## 　ステージ集の名前が出る
 ## 行の並べ方と動かし方は MyStageList、1行の中身は MyStageRow が受け持つ。
 ## 何が選ばれたかはシグナルで知らせるだけにして、画面の切りかえは、タイトル画面がする。
 
@@ -14,6 +16,8 @@ signal play_selected(path: String, player_count: int)
 signal edit_selected(path: String)
 ## ステージ集の「遊ぶ」で、ステージ集のファイルと、始める面（1 から）と、人数が決まった。
 signal set_play_selected(path: String, stage_number: int, player_count: int)
+## ステージ集の画面の「＋ 新しく作る」「編集」が押された（stage_path が空なら新しく作る）。
+signal set_make_selected(set_path: String, stage_path: String)
 ## 「もどる」か Esc で閉じた。
 signal cancelled
 
@@ -22,6 +26,8 @@ const HEADING_TEXT: String = "ステージメイク"
 const NEW_TEXT: String = "＋ 新しく作る"
 const BACK_TEXT: String = "もどる"
 const EMPTY_TEXT: String = "作ったステージは、まだありません。\n「＋ 新しく作る」で作って保存すると、ここから遊べます"
+## しぼりこんだら、出すステージがなくなったとき。
+const NO_MATCH_TEXT: String = "あてはまるステージがありません。\nしぼりこみを「すべてのステージ」にするか、さがす字を消してください"
 ## 幕の色。行の間に、後ろのタイトルの字が透けて読めてしまわないよう、ほかの重ねる画面（0.92）より濃くする。
 const DIM_COLOR: Color = Color(0.08, 0.08, 0.08, 0.97)
 const HEADING_FONT_SIZE: int = 40
@@ -29,7 +35,8 @@ const HEADING_OUTLINE_SIZE: int = 8
 const EMPTY_FONT_SIZE: int = 20
 const HINT_COLOR: Color = Color(0.85, 0.85, 0.85)
 const BUTTON_FONT_SIZE: int = 22
-const NEW_BUTTON_SIZE: Vector2 = Vector2(300.0, 46.0)
+## 右に、しぼりこみの段をならべるので、3つが画面の幅に入る大きさにする。
+const NEW_BUTTON_SIZE: Vector2 = Vector2(260.0, 46.0)
 const BACK_BUTTON_SIZE: Vector2 = Vector2(200.0, 46.0)
 const SEPARATION: int = 10
 ## 画面のはしから中身までのすきま（左右・上・下の px）。
@@ -57,6 +64,9 @@ var _player_select: PlayerSelect = null
 var _pending_row: MyStageRow = null
 var _rename: MyStageRename = MyStageRename.new()
 var _sets: MyStageSetsHost = null
+## 「＋ 新しく作る」と、しぼりこみの段をならべる行。
+var _tool_row: HBoxContainer = HBoxContainer.new()
+var _filter_bar: StageFilterBar = StageFilterBar.new()
 
 
 func _init() -> void:
@@ -82,6 +92,13 @@ func _ready() -> void:
 	heading.add_theme_constant_override(&"outline_size", HEADING_OUTLINE_SIZE)
 	var tab_slot: int = _content.get_child_count()
 	_new_button = _add_button("NewButton", NEW_TEXT, NEW_BUTTON_SIZE, func() -> void: edit_selected.emit(""))
+	_tool_row.name = "ToolRow"
+	_tool_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tool_row.add_theme_constant_override(&"separation", SEPARATION)
+	_content.add_child(_tool_row)
+	_new_button.reparent(_tool_row)
+	_tool_row.add_child(_filter_bar)
+	_filter_bar.filter_changed.connect(_on_filter_changed)
 	_empty_label = _add_label(EMPTY_TEXT, EMPTY_FONT_SIZE, HINT_COLOR)
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_empty_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -108,10 +125,13 @@ func _ready() -> void:
 	_sets.play_selected.connect(func(path: String, stage_number: int, player_count: int) -> void:
 		set_play_selected.emit(path, stage_number, player_count))
 	_sets.cover_changed.connect(func(covered: bool) -> void: _content.visible = not covered)
+	_sets.make_selected.connect(func(set_path: String, stage_path: String) -> void:
+		set_make_selected.emit(set_path, stage_path))
 	_list.top = _sets.tabs.get_child(0) as Control
 	_list.focus_linked.connect(_sets.relink_tabs)
+	_list.focus_linked.connect(_link_filter)
 	_kit = TouchMenuKit.new(self, _back, _content)
-	_kit.look.hide_in_touch([_back_button, hint, _sets.tabs] as Array[CanvasItem])
+	_kit.look.hide_in_touch([_back_button, hint, _sets.tabs, _filter_bar] as Array[CanvasItem])
 	_kit.look.enlarge([_new_button] as Array[Button], TOUCH_NEW_BUTTON_SIZE, TOUCH_NEW_FONT_SIZE)
 	_kit.touch_changed.connect(_on_touch_changed)
 	add_child(_kit)
@@ -135,11 +155,15 @@ func open(selected_path: String = "") -> void:
 	show()
 	_sets.set_tab(false)
 	_sets.page.hide()
+	_tool_row.show()
 	_new_button.show()
 	# タッチかどうかは、_kit が気づく（次のコマ）より先に調べる（行の見た目を、すぐ付け直さなくてすむように）。
-	var has_entries: bool = _list.fill(folder, TouchTexts.prefers_touch(), _new_button, _back_button)
-	_list.visible = has_entries
-	_empty_label.visible = not has_entries
+	var touch: bool = TouchTexts.prefers_touch()
+	# ステージ集は PC だけなので、タッチでは、しぼりこまない（しぼりこみの段も、行のステージ集の名前も出さない）。
+	if touch:
+		_filter_bar.reset()
+	_filter_bar.refresh(set_folder)
+	_show_rows(_list.fill(folder, touch, _new_button, _back_button, _filter_bar.filter))
 	_sets.link_tabs(_new_button)
 	if not _list.select(selected_path):
 		_new_button.grab_focus()
@@ -153,10 +177,36 @@ func open_sets(selected_path: String = "") -> void:
 	show()
 	_sets.set_tab(true)
 	_sets.set_paths(set_folder, folder, set_record_path)
-	for control: Control in [_new_button, _list, _empty_label] as Array[Control]:
+	for control: Control in [_tool_row, _new_button, _list, _empty_label] as Array[Control]:
 		control.hide()
 	_sets.page.open(selected_path, _sets.current_tab(), _back_button)
 	_sets.link_tabs(_sets.page.new_button)
+
+
+## ステージ集の一覧の上に、path のステージ集を作る画面を出す（編集画面からもどったとき）。stage_file の面を選んでおく。
+func open_set_editor(path: String, stage_file: String, added: bool) -> void:
+	open_sets(path)
+	if not TouchTexts.prefers_touch():
+		_sets.editor.open(path, stage_file, added)
+
+
+## 一覧か、「ありません」の字を出す。ステージが1つもないときは、しぼりこみの段も出さない。
+func _show_rows(has_rows: bool) -> void:
+	_list.visible = has_rows
+	_empty_label.visible = not has_rows
+	_empty_label.text = EMPTY_TEXT if _list.total() == 0 else NO_MATCH_TEXT
+	_filter_bar.visible = _list.total() > 0 and not TouchTexts.prefers_touch()
+
+
+## しぼりこみが変わった。選択は、しぼりこみの段に残す（字を打っている途中で、行へ移らないように）。
+func _on_filter_changed() -> void:
+	_show_rows(_list.refill())
+
+
+## 一覧が Tab と矢印キーの順をつなぎ直したあとに、しぼりこみの段をつなぐ。
+func _link_filter() -> void:
+	if _filter_bar.is_visible_in_tree():
+		_filter_bar.link_focus(_new_button)
 
 
 ## 切りかえで、出す一覧を変える。選択は、切りかえのボタンに残す。
@@ -234,6 +284,13 @@ func _on_touch_changed(touch: bool) -> void:
 		open("")
 	_apply_look(touch)
 	_list.set_touch(touch)
+	if visible and not _sets.is_sets():
+		# タッチでは、しぼりこみの段が見えないので、しぼりこんだままにしない。
+		var has_rows: bool = _list.visible
+		if touch and _filter_bar.filter.is_active():
+			_filter_bar.reset()
+			has_rows = _list.refill()
+		_show_rows(has_rows)
 
 
 ## 中身の置き場所と、ボタンの見た目を、PC かタッチに合わせる。PC のボタンは編集画面と同じ見た目にして、

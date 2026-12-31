@@ -80,7 +80,7 @@ func _layout_problem() -> String:
 	var problems: PackedStringArray = PackedStringArray()
 	var view: Rect2 = get_viewport().get_visible_rect()
 	var list_rect: Rect2 = _screen_rect(_list())
-	var new_button: Button = _stages().get_node("Content/NewButton") as Button
+	var new_button: Button = _stages().get_node("Content/ToolRow/NewButton") as Button
 	for path: String in ["TouchBackButton", "TouchBackCaption"]:
 		var part: Control = _stages().get_node(path) as Control
 		var rect: Rect2 = _screen_rect(part)
@@ -131,7 +131,7 @@ func _check_taps() -> bool:
 	await _tap(_row("my_stage_06.txt").edit_button)
 	var edited: bool = GameStart.edit_stage_path == _path("my_stage_06.txt") and GameStart.my_stage_path == NOTHING
 	_clear_choice()
-	await _tap(_stages().get_node("Content/NewButton") as Button)
+	await _tap(_stages().get_node("Content/ToolRow/NewButton") as Button)
 	var made: bool = GameStart.edit_stage_path.is_empty() and GameStart.my_stage_path == NOTHING
 	var ok: bool = locked and played and edited and made
 	if not ok:

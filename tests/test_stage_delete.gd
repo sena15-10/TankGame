@@ -220,6 +220,9 @@ func _delete(row: MyStageRow) -> void:
 func _texts_fit(row: MyStageRow) -> bool:
 	for node: Node in row.find_children("*", "Label", true, false):
 		var label: Label = node as Label
+		# タッチでは出さない行（入っているステージ集の名前）は、調べない。
+		if not label.visible:
+			continue
 		var width: float = label.get_theme_font(&"font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 				label.get_theme_font_size(&"font_size")).x
 		if width > label.size.x + 1.0 or label.get_global_rect().end.x > row.delete_button.global_position.x + 1.0:

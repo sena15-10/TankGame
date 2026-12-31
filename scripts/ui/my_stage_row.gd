@@ -7,6 +7,7 @@ extends PanelContainer
 ## ・読めないファイルは、名前のかわりにファイルの名前とわけを灰色で出し、ボタンは「消す」だけ出す（わけの頭に「！」を付けて、
 ## 　色だけに頼らずに分かるようにする）
 ## ・PC では、選んだ・マウスを乗せたボタンの説明が、画面の下の行に出る（MyStageHint）
+## ・PC では、中身の下に、入っているステージ集の名前を出す（ステージ集は PC だけなので、タッチでは出さない）
 ## ボタンの上からなぞっても一覧が動くように、行の中の部品は、受けた指を親（一覧）へも通す（MOUSE_FILTER_PASS）。
 
 signal play_pressed
@@ -45,6 +46,9 @@ const BUTTON_FONT_SIZES: Array[int] = [22, 26]
 const NAME_WIDTHS: Array[float] = [290.0, 250.0]
 const MIN_NAME_FONT_SIZE: int = 16
 const DETAIL_FONT_SIZE: int = 16
+## 入っているステージ集の名前の行。中身の行より小さく、うすくする（行の高さを、なるべく変えないように）。
+const SETS_FONT_SIZE: int = 13
+const SETS_COLOR: Color = Color(0.66, 0.74, 0.82)
 const SEPARATION: int = 12
 const PANEL_COLOR: Color = Color(0.2, 0.19, 0.18)
 const PANEL_EDGE_COLOR: Color = Color(0.42, 0.39, 0.36)
@@ -62,11 +66,13 @@ var play_button: Button = null
 var _thumb: StageThumb = null
 var _name_label: Label = null
 var _detail_label: Label = null
+## 入っているステージ集の名前の行。出さない行（読めないファイル・名前をもらっていない）では null。
+var _sets_label: Label = null
 ## いまタッチの見た目か。
 var _is_touch: bool = false
 
 
-func _init(stage_entry: CustomStageStore.Entry, touch: bool) -> void:
+func _init(stage_entry: CustomStageStore.Entry, touch: bool, sets_text: String = "") -> void:
 	entry = stage_entry
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	add_theme_stylebox_override(&"panel", new_panel())
@@ -85,6 +91,10 @@ func _init(stage_entry: CustomStageStore.Entry, touch: bool) -> void:
 	_name_label = _add_label(texts, entry.file_name if is_broken else entry.stage_name,
 			BROKEN_COLOR if is_broken else Color.WHITE)
 	_detail_label = _add_label(texts, _detail_text(), BROKEN_COLOR if is_broken else DETAIL_COLOR)
+	if not is_broken and not sets_text.is_empty():
+		_sets_label = _add_label(texts, sets_text, SETS_COLOR)
+		_sets_label.name = "SetsLabel"
+		_sets_label.add_theme_font_size_override(&"font_size", SETS_FONT_SIZE)
 	delete_button = _add_button(box, "DeleteButton", DELETE_TEXT, delete_pressed)
 	MyStageHint.describe(delete_button, DELETE_HINT)
 	if not is_broken:
@@ -151,6 +161,8 @@ func _apply_look(touch: bool) -> void:
 	if edit_button == null:
 		return
 	_detail_label.text = _detail_text()
+	if _sets_label != null:
+		_sets_label.visible = not touch
 	_thumb.custom_minimum_size = THUMB_SIZES[index]
 	rename_button.custom_minimum_size = RENAME_SIZES[index]
 	rename_button.visible = not touch

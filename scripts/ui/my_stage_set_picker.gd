@@ -5,6 +5,7 @@ extends ConfirmationDialog
 ## ・新しく保存したステージほど上。「入れる」・Enter・ダブルクリックで入れる。入れても閉じない（続けて入れられる）
 ## ・もう入っているステージ、まだ遊べないステージ、読めないファイルは、うすい字にして、選べなくする
 ## 　（同じステージは、1つのステージ集に1回だけ）
+## ・上の段（StageFilterBar）で、ステージ集と名前でしぼりこめる（ステージが多くても、入れたいものを見つけやすいように）
 
 ## file_name のステージが選ばれた。
 signal stage_picked(file_name: String)
@@ -16,10 +17,17 @@ const ITEM_FORMAT: String = "%s　%s"
 const ADDED_FORMAT: String = "%s（入っています）"
 const NOT_PLAYABLE_FORMAT: String = "%s（まだ遊べません）"
 const BROKEN_FORMAT: String = "%s（読めません）"
-const DIALOG_SIZE: Vector2i = Vector2i(560, 320)
+const EMPTY_TEXT: String = "（あてはまるステージがありません）"
+const DIALOG_SIZE: Vector2i = Vector2i(560, 380)
 const FONT_SIZE: int = 16
+const SEPARATION: int = 8
 
+var filter_bar: StageFilterBar = StageFilterBar.new()
 var _list: ItemList = ItemList.new()
+## 開いている間の、ステージ集と、作ったステージ（しぼりこみが変わったら、並べ直すため）。
+var _stage_set: StageSet = null
+var _stages: Dictionary[String, CustomStageStore.Entry] = {}
+var _set_folder: String = StageSetStore.DEFAULT_FOLDER
 ## 一覧の行と同じ順番の、ステージのファイル名。
 var _files: Array[String] = []
 
@@ -32,9 +40,16 @@ func _init() -> void:
 	size = DIALOG_SIZE
 	# 続けて入れられるよう、入れても閉じない。
 	dialog_hide_on_ok = false
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", SEPARATION)
+	add_child(box)
+	filter_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	filter_bar.filter_changed.connect(_fill)
+	box.add_child(filter_bar)
 	_list.name = "StageList"
+	_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list.add_theme_font_size_override(&"font_size", FONT_SIZE)
-	add_child(_list)
+	box.add_child(_list)
 	MyStageSetUi.style_dialog_buttons(self, MyStageRename.BUTTON_SIZE)
 	confirmed.connect(_pick)
 	_list.item_activated.connect(func(_index: int) -> void: _pick())
@@ -48,20 +63,37 @@ static func has_choice(stage_set: StageSet, stages: Dictionary[String, CustomSta
 	return false
 
 
-## 窓を開く。stage_set に、もう入っているステージは選べなくする。
-func ask(stage_set: StageSet, stages: Dictionary[String, CustomStageStore.Entry]) -> void:
+## 窓を開く。stage_set に、もう入っているステージは選べなくする。set_folder は、しぼりこみに出すステージ集のフォルダ。
+## しぼりこみは、開くたびに「すべてのステージ」にもどす。
+func ask(stage_set: StageSet, stages: Dictionary[String, CustomStageStore.Entry],
+		set_folder: String = StageSetStore.DEFAULT_FOLDER) -> void:
+	_stage_set = stage_set
+	_stages = stages
+	_set_folder = set_folder
+	filter_bar.reset()
+	filter_bar.refresh(set_folder)
+	_fill()
+	popup_centered()
+	_list.grab_focus()
+
+
+## しぼりこみに合うステージを、並べ直す。
+func _fill() -> void:
 	var entries: Array[CustomStageStore.Entry] = []
-	entries.assign(stages.values())
+	entries.assign(_stages.values())
 	entries.sort_custom(MyStageList._comes_first)
 	_list.clear()
 	_files.clear()
 	for entry: CustomStageStore.Entry in entries:
-		var can_add: bool = _can_add(stage_set, entry)
-		_list.add_item(_item_text(stage_set, entry), null, can_add)
+		if not filter_bar.filter.matches(entry):
+			continue
+		var can_add: bool = _can_add(_stage_set, entry)
+		_list.add_item(_item_text(_stage_set, entry), null, can_add)
 		_list.set_item_disabled(_list.item_count - 1, not can_add)
 		_files.append(entry.file_name)
-	popup_centered()
-	_list.grab_focus()
+	if _files.is_empty():
+		_list.add_item(EMPTY_TEXT, null, false)
+		_list.set_item_disabled(0, true)
 	_select_next(0)
 
 
@@ -74,6 +106,8 @@ func mark_added(file_name: String) -> void:
 	_list.set_item_disabled(index, true)
 	_list.set_item_selectable(index, false)
 	_select_next(index)
+	# 入れたステージが、「どこにも入っていない」などのしぼりこみに、すぐ合うように読み直す。
+	filter_bar.filter.read_sets(_set_folder)
 
 
 func _pick() -> void:

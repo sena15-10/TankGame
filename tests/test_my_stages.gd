@@ -156,7 +156,8 @@ func _check_keys() -> bool:
 	var sides: bool = moves == ["07編", "07名", "07消", "07消", "06消", "06名", "05名", "06名", "06編", "06遊", "06遊"]
 	var tabs: PackedStringArray = PackedStringArray()
 	# 行のボタンは「消す」「名前」「編集」「遊ぶ」の4つ（敵なしの行は3つ、読めない行は「消す」だけ）。
-	for step: int in (NAMES.size() - 1) * 4 + 7:
+	# 「＋ 新しく作る」の次に、しぼりこみのえらびと、名前でさがす欄を通る。
+	for step: int in (NAMES.size() - 1) * 4 + 9:
 		await _press(KEY_TAB)
 		tabs.append(_focus_name())
 		inside = inside and _focused() != null and _stages().is_ancestor_of(_focused())
@@ -233,7 +234,7 @@ func _check_edit() -> bool:
 	# 画面の切りかえは、ふさがる前に編集画面を消すと起きない。壁が片づくまでは、キーを受けつけないので待つ。
 	_free(maker)
 	marked = await _wait_for(func() -> bool: return not is_instance_valid(ScreenWipe._current)) and marked
-	(_stages().get_node("Content/NewButton") as Button).pressed.emit()
+	(_stages().get_node("Content/ToolRow/NewButton") as Button).pressed.emit()
 	maker = await _open_maker()
 	menu = maker.get_node("%FileMenu") as StageMakerFileMenu
 	var fresh: bool = menu.current_path.is_empty() and maker.data.enemy_cells.is_empty()
@@ -316,7 +317,7 @@ func _check_empty() -> bool:
 	stages.open("")
 	await _frames(3)
 	var ok: bool = stages._empty_label.is_visible_in_tree() and not _list().visible \
-			and _focused() == stages.get_node("Content/NewButton")
+			and _focused() == stages.get_node("Content/ToolRow/NewButton")
 	await _press(KEY_DOWN)
 	ok = ok and _focus_name() == "もどる"
 	await _press(KEY_DOWN)
