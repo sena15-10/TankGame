@@ -110,7 +110,7 @@ func _check_rows() -> bool:
 	var broken: MyStageRow = _row(BROKEN_FILE)
 	var no_enemy: MyStageRow = _row(NO_ENEMY_FILE)
 	var states: bool = broken.buttons().is_empty() and _texts(broken)[0] == BROKEN_FILE \
-			and _texts(broken)[1].begins_with("読めません: ") and no_enemy.play_button.disabled \
+			and _texts(broken)[1].begins_with("！読めません: ") and no_enemy.play_button.disabled \
 			and no_enemy.buttons() == ([no_enemy.rename_button, no_enemy.edit_button] as Array[Button]) and _texts(no_enemy)[1] == MyStageRow.NOT_PLAYABLE_TEXT
 	var first: Array[String] = _texts(_row("my_stage_01.txt"))
 	var details: bool = first[0] == "たろうの面" and first[1].begins_with("敵 1台 ・ 1人用 ・ 20") \

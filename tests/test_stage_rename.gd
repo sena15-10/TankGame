@@ -70,10 +70,23 @@ func _check_open() -> bool:
 	var opened: bool = _dialog().visible and edit.text == FIRST_NAME and edit.get_selected_text() == FIRST_NAME \
 			and edit.has_focus()
 	var limit: bool = edit.max_length == CustomStageFile.MAX_NAME_LENGTH
+	# 文字の数（「5/20」）、後ろの暗い幕、一覧と同じ大きさのボタン。
+	var count: Label = _dialog().find_child("Count", true, false) as Label
+	var counted: bool = count.text == "%d/%d" % [FIRST_NAME.length(), CustomStageFile.MAX_NAME_LENGTH]
+	edit.text = "あ"
+	edit.text_changed.emit(edit.text)
+	counted = counted and count.text == "1/%d" % CustomStageFile.MAX_NAME_LENGTH
+	var curtain: ColorRect = _dialog().get_parent().get_node("RenameCurtain") as ColorRect
+	var dimmed: bool = curtain.visible
+	var big: bool = _dialog().get_ok_button().size.y >= MyStageRename.BUTTON_SIZE.y \
+			and _dialog().get_ok_button().text == MyStageRename.OK_TEXT
 	_dialog().hide()
-	var ok: bool = shown and opened and limit
+	await _frames(1)
+	dimmed = dimmed and not curtain.visible
+	var ok: bool = shown and opened and limit and counted and dimmed and big
 	if not ok:
-		print("  開く: ボタン %s・窓 %s（%s）・文字数 %s" % [shown, opened, edit.text, limit])
+		print("  開く: ボタン %s・窓 %s（%s）・文字数 %s・数える %s（%s）・幕 %s・大きいボタン %s" % [shown, opened, edit.text,
+				limit, counted, count.text, dimmed, big])
 	return ok
 
 
@@ -117,7 +130,7 @@ func _check_empty() -> bool:
 	_dialog().get_ok_button().pressed.emit()
 	await _frames(2)
 	var problem: String = _problem()
-	var stays: bool = _dialog().visible and problem == MyStageRename.NO_NAME
+	var stays: bool = _dialog().visible and problem == "！" + MyStageRename.NO_NAME
 	var unchanged: bool = _read(FIRST_FILE).stage_name == NEW_NAME
 	_dialog().hide()
 	# 次に開いたときは、前のわけが残っていない。
@@ -166,7 +179,7 @@ func _check_missing() -> bool:
 	_dialog().get_ok_button().pressed.emit()
 	await _frames(2)
 	var problem: String = _problem()
-	var ok: bool = _dialog().visible and problem.begins_with("このステージは読めません") \
+	var ok: bool = _dialog().visible and problem.begins_with("！このステージは読めません") \
 			and not FileAccess.file_exists(_folder.path_join(SECOND_FILE))
 	if not ok:
 		print("  読めない: 窓 %s・わけ「%s」" % [_dialog().visible, problem])

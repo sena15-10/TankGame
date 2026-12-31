@@ -18,14 +18,12 @@ const PLAYER_SELECT_SCENE: PackedScene = preload("res://scenes/ui/player_select.
 const HEADING_TEXT: String = "ステージメイク"
 const NEW_TEXT: String = "＋ 新しく作る"
 const BACK_TEXT: String = "もどる"
-const HINT_TEXT: String = "矢印キーで選ぶ ・ Enter で決める ・ Esc でもどる"
 const EMPTY_TEXT: String = "作ったステージは、まだありません。\n「＋ 新しく作る」で作って保存すると、ここから遊べます"
 ## 幕の色。行の間に、後ろのタイトルの字が透けて読めてしまわないよう、ほかの重ねる画面（0.92）より濃くする。
 const DIM_COLOR: Color = Color(0.08, 0.08, 0.08, 0.97)
 const HEADING_FONT_SIZE: int = 40
 const HEADING_OUTLINE_SIZE: int = 8
 const EMPTY_FONT_SIZE: int = 20
-const HINT_FONT_SIZE: int = 16
 const HINT_COLOR: Color = Color(0.85, 0.85, 0.85)
 const BUTTON_FONT_SIZE: int = 22
 const NEW_BUTTON_SIZE: Vector2 = Vector2(300.0, 46.0)
@@ -88,7 +86,9 @@ func _ready() -> void:
 	_content.add_child(_list)
 	_back_button = _add_button("BackButton", BACK_TEXT, BACK_BUTTON_SIZE, _back)
 	_back_button.focus_entered.connect(_list.show_end)
-	var hint: Label = _add_label(HINT_TEXT, HINT_FONT_SIZE, HINT_COLOR)
+	# いちばん下の行には、選んだ・マウスを乗せたボタンの説明と、キーの説明を出す。
+	var hint: MyStageHint = MyStageHint.new()
+	_content.add_child(hint)
 	_kit = TouchMenuKit.new(self, _back, _content)
 	_kit.look.hide_in_touch([_back_button, hint] as Array[CanvasItem])
 	_kit.look.enlarge([_new_button] as Array[Button], TOUCH_NEW_BUTTON_SIZE, TOUCH_NEW_FONT_SIZE)
