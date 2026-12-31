@@ -297,8 +297,7 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_world = World.new()
 	_world.name = "World"
 	add_child(_world)
-	# スペシャルモードでは、1P が選んだ色の戦車に乗る（それ以外は空で、ふつうの自機）。
-	_world.ride_type = GameStart.active_ride_type()
+	_prepare_world()
 	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty),
 			clampi(GameStart.player_count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS),
 			DIFFICULTY_DATA.get_stat_overrides(_difficulty))
@@ -313,6 +312,12 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_phase = Phase.INTRO
 	_show_message(_stage_label(stage_number), "")
 	_begin_intro(keep_defeated)
+
+
+## 作る前の面に、自機の決まりを入れる。
+func _prepare_world() -> void:
+	# スペシャルモードでは、1P が選んだ色の戦車に乗る（それ以外は空で、ふつうの自機）。
+	_world.ride_type = GameStart.active_ride_type()
 
 
 ## 面 stage_number に、何人ぶんの敵を置くか（Wi-Fi で、とちゅうから1人になった面だけ、遊ぶ人数とちがう）。
@@ -351,7 +356,7 @@ func _on_phase_timer_timeout() -> void:
 			_show_message("", "")
 			_play_bgm()
 		Phase.CLEARED:
-			ScreenWipe.run(self, _start_stage.bind(_stage_number + 1))
+			_go_to_next_stage()
 		Phase.MISSED:
 			if _lives.is_empty():
 				_finish_game(Phase.GAME_OVER, ResultScreen.HEADING_GAME_OVER)
@@ -359,6 +364,11 @@ func _on_phase_timer_timeout() -> void:
 				ScreenWipe.run(self, _start_stage.bind(_stage_number, true))
 		Phase.GAME_OVER, Phase.ALL_CLEAR:
 			_show_result()
+
+
+## クリア表示のあと、次の面へ進む（「強化あり」では、先にパーツを選ぶ）。
+func _go_to_next_stage() -> void:
+	ScreenWipe.run(self, _start_stage.bind(_stage_number + 1))
 
 
 func _on_enemy_destroyed(enemies_left: int) -> void:

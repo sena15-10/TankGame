@@ -46,6 +46,8 @@ var player: Player = null
 var players: Array[Player] = []
 ## 1P が乗る色（"yellow" など。スペシャルモード）。空なら、ふつうの自機。build の前に入れる。
 var ride_type: String = ""
+## 1P の性能（「強化あり」で、パーツの分を足したもの）。null なら、自機のデータのまま。build の前に入れる。
+var player_stats: TankStats = null
 var enemies_left: int = 0
 ## 撃破された敵の開始マス（撃破された順）。ミスのあと同じ面をやり直すときに、倒れた敵を置かないよう
 ## game.gd が読む（仕様書 4-2）。開始マスで見分けられるのは、ローダーが開始マスの重なりをエラーに
@@ -166,7 +168,10 @@ func _add_players(data: StageData, player_count: int) -> void:
 ## index 番目（0 が 1P）の自機を作る。スペシャルモードの 1P だけ、ride_type の色の戦車にする。
 func _make_player(index: int) -> Player:
 	if index > 0 or ride_type.is_empty():
-		return PLAYER_SCENE.instantiate() as Player
+		var normal_player: Player = PLAYER_SCENE.instantiate() as Player
+		if index == 0 and player_stats != null:
+			normal_player.stats = player_stats
+		return normal_player
 	var ride_player: RidePlayer = RIDE_PLAYER_SCENE.instantiate() as RidePlayer
 	ride_player.ride_type = ride_type
 	return ride_player
