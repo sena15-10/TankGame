@@ -1,9 +1,9 @@
 class_name TankDecoration
 extends Node2D
-## 戦車の下に落ちる影と、まわりの明るい縁取り（仕様書 11-4）。
+## 戦車の下に落ちる影と、まわりの縁取り（仕様書 11-4）。
 ## 影は木の壁と同じく右下にずらして、光が左上から当たっているように見せる。
-## 縁取りは、茶色の木の壁や床と戦車を見分けやすくするためのもの。
-## 車体・砲台の画像を黒や明るい色で塗った「写し」を、本物の下に重ねて描く。
+## 縁取りは、床や壁と戦車を見分けやすくするためのもの。戦車の色を暗くした色で、太さはどこも同じ。
+## 車体・砲台の画像を1色で塗った「写し」を、本物の下に重ねて描く（なめらかに描く材料は TankEdge）。
 ## 当たり判定やルールには関わらない。
 
 const NODE_NAME: String = "Decoration"
@@ -11,10 +11,10 @@ const NODE_NAME: String = "Decoration"
 ## 壁より背が低く見えるようにする。
 const SHADOW_OFFSET: Vector2 = Vector2(4.0, 4.0)
 const SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.28)
-## 縁取りは、本物より少し大きい写しを明るい色で塗って、本物の後ろに置く。
-## 1.12倍だと、縁の太さが約2pxになる。
+## 縁取りの色は、戦車の色にこの割合を掛けて暗くする（青い戦車なら紺になる）。
+const OUTLINE_DARKEN: float = 0.22
+## 金の黒いふちと、ダークレッドの赤いふち（どちらも拡大した写し）の大きさ。
 const OUTLINE_SCALE: float = 1.12
-const OUTLINE_COLOR: Color = Color(1.0, 0.98, 0.92, 0.9)
 ## 画像の形（透明でない所）だけを使い、色は1色でぬりつぶすシェーダー。
 ## modulate だけでは画像の暗い所（キャタピラなど）が暗いまま残り、縁が明るく見えないため。
 const SILHOUETTE_SHADER_CODE: String = """
@@ -57,10 +57,14 @@ static func attach(tank: Node2D, body: Node2D, body_sprite: Sprite2D, turret: No
 
 func _ready() -> void:
 	# 描く順は、影（車体→砲台）、縁取り（車体→砲台）。どれも本物の車体・砲台より先に描く。
-	_shadow_body = _make_copy(SHADOW_COLOR)
-	_shadow_turret = _make_copy(SHADOW_COLOR)
-	_outline_body = _make_copy(OUTLINE_COLOR)
-	_outline_turret = _make_copy(OUTLINE_COLOR)
+	_shadow_body = _make_copy(TankEdge.get_shadow_material())
+	_shadow_turret = _make_copy(TankEdge.get_shadow_material())
+	_outline_body = _make_copy(TankEdge.get_outline_material())
+	_outline_turret = _make_copy(TankEdge.get_outline_material())
+	_shadow_body.modulate = SHADOW_COLOR
+	_shadow_turret.modulate = SHADOW_COLOR
+	_smooth_sprites(_body)
+	_smooth_sprites(_turret)
 	_sync()
 
 
@@ -69,12 +73,20 @@ func _process(_delta: float) -> void:
 	_sync()
 
 
-func _make_copy(color: Color) -> Sprite2D:
+func _make_copy(copy_material: ShaderMaterial) -> Sprite2D:
 	var sprite: Sprite2D = Sprite2D.new()
-	sprite.modulate = color
-	sprite.material = _get_silhouette_material()
+	sprite.material = copy_material
 	add_child(sprite)
 	return sprite
+
+
+## 本物の絵も、なめらかに描く。灰＋茶の後ろ半分のように、重ねてある絵もふくめる。
+## 金のように専用の材料を使う戦車は、このあとで自分の材料に付けかえる。
+static func _smooth_sprites(part: Node2D) -> void:
+	for child: Node in part.get_children():
+		var sprite: Sprite2D = child as Sprite2D
+		if sprite != null and sprite.material == null:
+			sprite.material = TankEdge.get_image_material()
 
 
 ## 弾の目印（BulletAura）も、同じぬり方を使う。
@@ -93,20 +105,28 @@ static func _get_silhouette_material() -> ShaderMaterial:
 
 
 func _sync() -> void:
-	_copy(_shadow_body, _body, _body_sprite, SHADOW_OFFSET, 1.0)
-	_copy(_shadow_turret, _turret, _turret_sprite, SHADOW_OFFSET, 1.0)
-	_copy(_outline_body, _body, _body_sprite, Vector2.ZERO, OUTLINE_SCALE)
-	_copy(_outline_turret, _turret, _turret_sprite, Vector2.ZERO, OUTLINE_SCALE)
+	_copy(_shadow_body, _body, _body_sprite, SHADOW_OFFSET)
+	_copy(_shadow_turret, _turret, _turret_sprite, SHADOW_OFFSET)
+	_copy(_outline_body, _body, _body_sprite, Vector2.ZERO)
+	_copy(_outline_turret, _turret, _turret_sprite, Vector2.ZERO)
+	# 2P〜4P の色などは、あとから付くことがあるので、ここで毎回そろえる。
+	_outline_body.modulate = _outline_color(_body_sprite.modulate)
+	_outline_turret.modulate = _outline_color(_turret_sprite.modulate)
+
+
+static func _outline_color(tank_color: Color) -> Color:
+	return Color(tank_color.r * OUTLINE_DARKEN, tank_color.g * OUTLINE_DARKEN,
+			tank_color.b * OUTLINE_DARKEN)
 
 
 ## copy を、source（車体か砲台）とそのスプライトに合わせる。影は向きに関係なく右下へずらすので、
 ## source の子にせず、ここでずらす。本物が隠れているとき（仮の敵など）は写しも隠す。
-static func _copy(copy: Sprite2D, source: Node2D, source_sprite: Sprite2D, offset: Vector2,
-		scale_factor: float) -> void:
+static func _copy(copy: Sprite2D, source: Node2D, source_sprite: Sprite2D,
+		offset: Vector2) -> void:
 	if copy == null or source == null or source_sprite == null:
 		return
 	copy.visible = source.visible and source_sprite.visible
 	copy.texture = source_sprite.texture
 	copy.position = source.position + offset
 	copy.rotation = source.rotation
-	copy.scale = source.scale * source_sprite.scale * scale_factor
+	copy.scale = source.scale * source_sprite.scale
