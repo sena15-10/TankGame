@@ -64,7 +64,7 @@ static func _normal_ids(power_ups: PowerUps, picked: Array[StringName]) -> Array
 static func _ids_of(power_ups: PowerUps, rarity: PowerUps.Rarity, picked: Array[StringName]) -> Array[StringName]:
 	var ids: Array[StringName] = []
 	for id: StringName in PowerUps.PARTS:
-		if PowerUps.PARTS[id].rarity == rarity and power_ups.can_add(id) and not picked.has(id):
+		if PowerUps.PARTS[id].rarity == rarity and power_ups.is_offered(id) and not picked.has(id):
 			ids.append(id)
 	return ids
 

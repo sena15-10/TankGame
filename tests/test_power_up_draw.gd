@@ -5,6 +5,7 @@ extends Control
 ## ・同じくじ: 同じゲーム・同じ面なら、何回引いても同じ候補。ゲームが変わると、変わる
 ## ・上限: Lv2 まで取ったパーツは出ない。全部取ると、候補は 0
 ## ・性能: パーツを取ると、弾・地雷・移動の数が仕様書のとおり変わり、もとのデータは変わらない
+## ・めずらしさ: レアは10面から、だいたい3回に1回。設定で自分の弾が当たらないときは、リターンガードが出ない
 ## ・もらう面: 5・10・…・45面だけ（50面では選ばない）
 
 const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
@@ -23,6 +24,7 @@ func _ready() -> void:
 	_check("上限", _check_max_level())
 	_check("性能", _check_stats())
 	_check("もらう面", _check_stages())
+	_check("めずらしさ", _check_rarity())
 	var label: Label = Label.new()
 	label.text = "\n".join(_results)
 	label.add_theme_font_size_override("font_size", FONT_SIZE)
@@ -93,6 +95,23 @@ func _check_stats() -> bool:
 	return stats.max_bounces == 3 and stats.max_mines == 4 and is_equal_approx(stats.move_speed, 124.8) \
 			and is_equal_approx(stats.bullet_speed, 237.44) and PLAYER_STATS.max_mines == 2 \
 			and power_ups.next_label(PowerUps.FAST_TANK) != ""
+
+
+func _check_rarity() -> bool:
+	var rares: int = 0
+	for run_seed: int in SEED_COUNT:
+		if _has_rarity(PowerUpDraw.draw(PowerUps.new(), 5, run_seed), PowerUps.Rarity.RARE):
+			return false
+		if _has_rarity(PowerUpDraw.draw(PowerUps.new(), 10, run_seed), PowerUps.Rarity.RARE):
+			rares += 1
+	Bullet.hits_allies = false
+	var guarded: bool = PowerUps.new().is_offered(PowerUps.RETURN_GUARD)
+	Bullet.hits_allies = true
+	return absf(float(rares) / float(SEED_COUNT) - PowerUpDraw.RARE_RATE) < 0.08 and not guarded
+
+
+func _has_rarity(ids: Array[StringName], rarity: PowerUps.Rarity) -> bool:
+	return ids.any(func(id: StringName) -> bool: return PowerUps.PARTS[id].rarity == rarity)
 
 
 func _check_stages() -> bool:

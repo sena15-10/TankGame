@@ -174,6 +174,11 @@ func take_hit() -> void:
 	queue_free()
 
 
+## 地雷の爆風にかかったときに呼ぶ。「強化あり」の自機（PowerUpPlayer）だけ、やられないことがある。
+func take_blast(_mine: Mine) -> void:
+	take_hit()
+
+
 ## origin から direction（長さ1）へ length だけ飛ぶ弾（速さ speed）を、よけきれるか。
 ## 味方の敵が、撃つ前にたずねる（FireLineGuard.is_helpless_ally_near_path）。
 ## 土台の Tank はよけないので false（敵は Enemy で、自分のよけ方にあわせて答えなおす）。
@@ -233,6 +238,11 @@ func mark_own_bullet(bullet: Bullet) -> void:
 	bullet.aura_color = get_bullet_aura_color()
 
 
+## 撃つ弾の半径。「強化あり」の自機（PowerUpPlayer）だけが変える。
+func _bullet_radius() -> float:
+	return Bullet.RADIUS
+
+
 ## この戦車の弾に付ける目印の色（BulletAura）。敵の弾には付けないので、透明を返す。自機（Player）は自分の色を返す。
 func get_bullet_aura_color() -> Color:
 	return Color.TRANSPARENT
@@ -271,7 +281,7 @@ func _find_muzzle_obstacle() -> Object:
 		return ray_hit["collider"] as Object
 
 	var circle: CircleShape2D = CircleShape2D.new()
-	circle.radius = Bullet.RADIUS
+	circle.radius = _bullet_radius()
 	var shape_query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
 	shape_query.shape = circle
 	shape_query.transform = Transform2D(0.0, muzzle_position)

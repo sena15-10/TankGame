@@ -66,6 +66,13 @@ var shooter_id: int = 0
 ## 撃った自機の色。弾に、この色の目印を付ける（BulletAura。仕様書 5-2）。透明（はじめの値）なら付けない（敵の弾）。
 ## どちらも、撃った戦車が、ツリーに入れる前に入れる（Tank.mark_own_bullet）。
 var aura_color: Color = Color.TRANSPARENT
+## 下の3つは「強化あり」のパーツの効き目（PowerUpPlayer が、ツリーに入れる前に入れる。仕様書 4-8）。
+## 弾の半径。
+var radius: float = RADIUS
+## 撃った本人を通りぬけるか。
+var passes_shooter: bool = false
+## 敵の弾とぶつかっても消えずにすむ、残りの回数。
+var bullet_passes: int = 0
 var _speed: float = SPEED
 var _bounces_left: int = MAX_BOUNCES
 var _flame_time: float = 0.0
@@ -92,10 +99,15 @@ func _ready() -> void:
 	collision_mask = (Constants.LAYER_WALL | Constants.LAYER_PLAYER
 			| Constants.LAYER_ENEMY | Constants.LAYER_BULLET | Constants.LAYER_MINE)
 	var circle: CircleShape2D = CircleShape2D.new()
-	circle.radius = RADIUS
+	circle.radius = radius
 	_match_ally_rule()
 	($CollisionShape2D as CollisionShape2D).shape = circle
 	_sprite.rotation = direction.angle()
+	_sprite.scale *= radius / RADIUS
+	if passes_shooter:
+		var shooter: Tank = instance_from_id(shooter_id) as Tank
+		if shooter != null:
+			add_collision_exception_with(shooter)
 	if is_fast():
 		_sprite.modulate = FAST_TINT
 		_sprite.scale.x *= FAST_LENGTH_SCALE
@@ -132,7 +144,7 @@ func _match_ally_rule() -> void:
 		var tank: Tank = node as Tank
 		if tank == null or (tank.collision_layer & Constants.LAYER_PLAYER) == 0:
 			continue
-		if _passes_allies:
+		if _passes_allies or _passes_own(tank):
 			add_collision_exception_with(tank)
 		else:
 			remove_collision_exception_with(tank)
@@ -141,7 +153,28 @@ func _match_ally_rule() -> void:
 ## この弾が tank を通りぬけるか（設定が「当たらない」で、自機の弾が自機たちに向かうとき）。
 ## 設定を変えた直後は、弾の側の除外（_match_ally_rule）がまだ入っていないコマがあるので、戦車の側（Tank.move_tank）でも見る。
 func passes(tank: Tank) -> bool:
+	if _passes_own(tank):
+		return true
 	return not hits_allies and not from_enemy and (tank.collision_layer & Constants.LAYER_PLAYER) != 0
+
+
+func _passes_own(tank: Tank) -> bool:
+	return passes_shooter and tank.get_instance_id() == shooter_id
+
+
+## other とぶつかっても、この弾は消えないか（自機の弾と敵の弾のときだけ）。
+func _survives_bullet(other: Bullet) -> bool:
+	return from_enemy != other.from_enemy and bullet_passes > 0
+
+
+## other とぶつかったあとの、この弾。消えないときは、同じ弾に続けてぶつからないようにして true を返す。
+func _end_or_pass(survives: bool, other: Bullet) -> bool:
+	if not survives:
+		queue_free()
+		return false
+	bullet_passes -= 1
+	add_collision_exception_with(other)
+	return true
 
 
 ## 通常弾より速い弾（高速弾）か。
@@ -219,9 +252,14 @@ func _physics_process(delta: float) -> void:
 			Vfx.spawn_bullet_cancel(get_parent(), collision.get_position())
 			Sfx.play(self, Sfx.BULLET_HIT, 2.0, 0.06)
 			cancelled.emit(collision.get_position())
-			(collider as Bullet).queue_free()
-			queue_free()
-			return
+			# どちらが残るかを先に決めてから、両方に反映する。
+			var other: Bullet = collider as Bullet
+			var survives: bool = _survives_bullet(other)
+			other._end_or_pass(other._survives_bullet(self), self)
+			if not _end_or_pass(survives, other):
+				return
+			motion = collision.get_remainder()
+			continue
 		# ここから下は壁に当たった場合。
 		var wall_normal: Vector2 = _snap_to_axis(collision.get_normal())
 		if _bounces_left <= 0:

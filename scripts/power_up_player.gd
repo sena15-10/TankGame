@@ -17,6 +17,25 @@ func _ready() -> void:
 		guide.tank = self
 		guide.smart = power_ups.has(PowerUps.TRACE_SIGHT)
 		guide.max_bounces = stats.max_bounces
+		guide.bullet_radius = _bullet_radius()
+
+
+func _bullet_radius() -> float:
+	return PowerUps.HEAVY_BULLET_RADIUS if power_ups.has(PowerUps.HEAVY_BULLET) else super()
+
+
+func mark_own_bullet(bullet: Bullet) -> void:
+	super(bullet)
+	bullet.radius = _bullet_radius()
+	bullet.passes_shooter = power_ups.has(PowerUps.RETURN_GUARD)
+	bullet.bullet_passes = PowerUps.IRON_PASSES if power_ups.has(PowerUps.IRON_BULLET) else 0
+
+
+## ブラストアーマーがあれば、自分の地雷の爆風ではやられない（ほかの地雷につられて爆発したときも）。
+func take_blast(mine: Mine) -> void:
+	if mine.placer_id == get_instance_id() and power_ups.has(PowerUps.BLAST_ARMOR):
+		return
+	super(mine)
 
 
 func _prepare_mine(mine: Mine) -> void:

@@ -18,6 +18,8 @@ const SELF_TURN_RATIO: float = 0.5
 ## 反射点から壁の法線方向へ少し離す距離（同じ壁に再ヒットしないため）。
 const BOUNCE_OFFSET: float = 0.5
 
+## なぞる弾の半径。
+var bullet_radius: float = Bullet.RADIUS
 var _cast_query: PhysicsShapeQueryParameters2D = null
 ## 直前の trace で自機に当たったとき、それまでに壁で跳ね返った回数（0 ならまっすぐの線）。
 ## ピンクが「跳ね返る線を先に選ぶ」ために見る。当たらなかったときは変えない。
@@ -97,7 +99,7 @@ func cast_bullet(
 		exclude: Array[RID]) -> Dictionary:
 	if _cast_query == null:
 		var circle: CircleShape2D = CircleShape2D.new()
-		circle.radius = Bullet.RADIUS
+		circle.radius = bullet_radius
 		_cast_query = PhysicsShapeQueryParameters2D.new()
 		_cast_query.shape = circle
 	_cast_query.collision_mask = mask

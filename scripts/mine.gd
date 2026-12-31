@@ -104,7 +104,7 @@ func explode() -> void:
 	for hit: Dictionary in hits:
 		var collider: Object = hit["collider"] as Object
 		if collider is Tank:
-			(collider as Tank).take_hit()
+			(collider as Tank).take_blast(self)
 		elif collider is Bullet:
 			(collider as Bullet).queue_free()
 		elif collider is Mine:

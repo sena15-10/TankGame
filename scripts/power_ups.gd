@@ -34,6 +34,11 @@ const TRACE_SIGHT: StringName = &"aim_line"
 const BIG_BLAST: StringName = &"big_blast"
 const FIRST_STRIKE: StringName = &"first_move"
 const SNIPE_SCAN: StringName = &"enemy_aim"
+const FULL_MAGAZINE: StringName = &"more_bullets"
+const RETURN_GUARD: StringName = &"own_bullet_guard"
+const HEAVY_BULLET: StringName = &"big_bullet"
+const IRON_BULLET: StringName = &"hard_bullet"
+const BLAST_ARMOR: StringName = &"own_mine_guard"
 
 ## Lv ごとの数（0番目はパーツなし。自機のデータ data/player_stats.tres の値に、足す・掛ける）。
 const EXTRA_BOUNCES: Array[int] = [0, 1, 2]
@@ -44,6 +49,10 @@ const MOVE_SPEED_RATES: Array[float] = [1.0, 1.15, 1.3]
 const BLAST_RATES: Array[float] = [1.0, 1.2, 1.4]
 ## ファーストストライクで、じゅんびタイムに足す秒数。
 const FIRST_STRIKE_SECONDS: float = 1.0
+const EXTRA_BULLETS: int = 2
+const HEAVY_BULLET_RADIUS: float = 7.0
+## アイアンバレットが、敵の弾とぶつかっても消えない回数（1発につき）。
+const IRON_PASSES: int = 1
 
 ## いま効き目まで作ってあるパーツ。候補には、ここにあるものだけが出る（選んでも何も起きないカードを出さないため）。
 ## アイコンの絵は、パーツの名前と同じファイル（assets/power_ups/名前.png）。
@@ -64,6 +73,16 @@ static var PARTS: Dictionary[StringName, Part] = {
 			["面の始まりで、敵が撃たない時間が1秒長い"]),
 	SNIPE_SCAN: Part.new("スナイプスキャン", Rarity.NORMAL, Group.MOVE,
 			["敵の射線が、6秒ごとに見える", "敵の射線が、4秒ごとに跳ね返りの先まで見える"]),
+	FULL_MAGAZINE: Part.new("フルマガジン", Rarity.RARE, Group.NONE,
+			["同時に撃てる弾が、5発から7発になる"]),
+	RETURN_GUARD: Part.new("リターンガード", Rarity.RARE, Group.NONE,
+			["自分の弾が、自分を通りぬける"]),
+	HEAVY_BULLET: Part.new("ヘビーバレット", Rarity.RARE, Group.NONE,
+			["弾が1.4倍の大きさになる"]),
+	IRON_BULLET: Part.new("アイアンバレット", Rarity.RARE, Group.NONE,
+			["敵の弾とぶつかっても、1回は消えない"]),
+	BLAST_ARMOR: Part.new("ブラストアーマー", Rarity.RARE, Group.NONE,
+			["自分の地雷の爆風でやられない"]),
 }
 
 ## 持っているパーツ → Lv（1 から）。持っていないパーツは入れない。
@@ -81,6 +100,14 @@ func has(id: StringName) -> bool:
 ## まだ取れるか（いちばん上の Lv まで取っていないか）。
 func can_add(id: StringName) -> bool:
 	return PARTS.has(id) and level_of(id) < PARTS[id].max_level()
+
+
+## いま、候補に出してよいか。取っても意味のないときは出さない。
+func is_offered(id: StringName) -> bool:
+	if not can_add(id):
+		return false
+	# 設定で自分の弾が当たらないなら、もう自分を通りぬけている。
+	return id != RETURN_GUARD or Bullet.hits_allies
 
 
 ## パーツを1つ取る。もう持っていれば Lv が1上がる。
@@ -123,5 +150,6 @@ func make_stats(base: TankStats) -> TankStats:
 	stats.max_bounces += EXTRA_BOUNCES[level_of(BOUNCE_BULLET)]
 	stats.bullet_speed *= BULLET_SPEED_RATES[level_of(FAST_BULLET)]
 	stats.max_mines += EXTRA_MINES[level_of(MORE_MINES)]
+	stats.max_bullets += EXTRA_BULLETS if has(FULL_MAGAZINE) else 0
 	stats.move_speed *= MOVE_SPEED_RATES[level_of(FAST_TANK)]
 	return stats

@@ -14,6 +14,9 @@ func _ready() -> void:
 	await _check_trace_sight()
 	await _check_big_blast()
 	await _check_snipe_scan()
+	await _check_return_guard()
+	await _check_bullets()
+	await _check_blast_armor()
 	print("パーツの効き目の確認: " + " / ".join(_results))
 	print("結果: " + ("NG" if _failed else "全部 OK"))
 
@@ -71,6 +74,95 @@ func _check_snipe_scan() -> void:
 			counts.append(-1)
 		enemy.modulate.a = 1.0
 	_check("スナイプスキャン", counts.size() == 2 and counts[0] > 0 and counts[1] > counts[0])
+
+
+## 自分に向かう自分の弾が、通りぬけるか。止まっているときと、動いてぶつかるときの両方。敵の弾は通りぬけない。
+func _check_return_guard() -> void:
+	var alive: Array[bool] = []
+	for row: Array in [[{}, false], [{PowerUps.RETURN_GUARD: 1}, false], [{PowerUps.RETURN_GUARD: 1}, true]]:
+		await _build(row[0])
+		var bullet: Bullet = _shoot_at_player(row[1])
+		await _frames(40)
+		alive.append(is_instance_valid(_player) and not _player.is_queued_for_deletion())
+		if is_instance_valid(bullet):
+			bullet.queue_free()
+	await _build({PowerUps.RETURN_GUARD: 1})
+	_shoot_at_player(false)
+	for frame: int in 40:
+		_player.move_tank(Vector2.RIGHT, 1.0 / 60.0)
+		await _frames(1)
+	alive.append(is_instance_valid(_player) and not _player.is_queued_for_deletion())
+	_check("リターンガード", alive == [false, true, false, true])
+
+
+## フルマガジンは7発、ヘビーバレットは半径7px、アイアンバレットは敵の弾2発のうち1発目だけ消して進む。
+func _check_bullets() -> void:
+	await _build({PowerUps.FULL_MAGAZINE: 1, PowerUps.HEAVY_BULLET: 1})
+	_player.try_fire()
+	var own: Bullet = _last_bullet()
+	var shape: CircleShape2D = (own.get_node("CollisionShape2D") as CollisionShape2D).shape as CircleShape2D
+	_check("弾の数と大きさ", _player.stats.max_bullets == 7 and is_equal_approx(shape.radius, 7.0))
+	var left: Array[int] = []
+	for levels: Dictionary in [{}, {PowerUps.IRON_BULLET: 1}]:
+		left.append_array(await _meet_enemy_bullets(levels, 1))
+	left.append_array(await _meet_enemy_bullets({PowerUps.IRON_BULLET: 1}, 2))
+	# [自機の弾, 敵の弾] の残り。なし・1発と・2発と。
+	_check("アイアンバレット", left == [0, 0, 1, 0, 0, 0])
+
+
+## 自機の弾の先に、敵の弾を count 発置く。少したったあとの [自機の弾, 敵の弾] の残りの数。
+func _meet_enemy_bullets(levels: Dictionary, count: int) -> Array[int]:
+	await _build(levels)
+	_player.aim_turret_at(_player.position + Vector2.RIGHT)
+	_player.try_fire()
+	for index: int in count:
+		_add_enemy_bullet(_player.position + Vector2(70.0 + 25.0 * index, 0.0), Vector2.LEFT)
+	await _frames(25)
+	var left: Array[int] = [0, 0]
+	for node: Node in get_tree().get_nodes_in_group(Bullet.GROUP):
+		left[1 if (node as Bullet).from_enemy else 0] += 1
+	return left
+
+
+## 自分の地雷の爆風ではやられず、敵の地雷の爆風ではやられる。
+func _check_blast_armor() -> void:
+	var alive: Array[bool] = []
+	for by_enemy: bool in [false, true]:
+		await _build({PowerUps.BLAST_ARMOR: 1})
+		alive.append(await _survives_mine(by_enemy))
+	_check("ブラストアーマー", alive == [true, false])
+
+
+func _survives_mine(by_enemy: bool) -> bool:
+	var mine: Mine = _place_mine()
+	if by_enemy:
+		mine.setup(_world.get_enemies()[0])
+	await _frames(2)
+	mine.explode()
+	return is_instance_valid(_player) and not _player.is_queued_for_deletion()
+
+
+func _shoot_at_player(by_enemy: bool) -> Bullet:
+	var from: Vector2 = _player.position + Vector2(60.0, 0.0)
+	if by_enemy:
+		return _add_enemy_bullet(from, Vector2.LEFT)
+	var bullet: Bullet = Tank.BULLET_SCENE.instantiate() as Bullet
+	bullet.setup(from, Vector2.LEFT)
+	_player.mark_own_bullet(bullet)
+	_world.add_child(bullet)
+	return bullet
+
+
+func _add_enemy_bullet(from: Vector2, direction: Vector2) -> Bullet:
+	var bullet: Bullet = Tank.BULLET_SCENE.instantiate() as Bullet
+	bullet.setup(from, direction)
+	bullet.from_enemy = true
+	_world.add_child(bullet)
+	return bullet
+
+
+func _last_bullet() -> Bullet:
+	return get_tree().get_nodes_in_group(Bullet.GROUP).back() as Bullet
 
 
 ## levels のパーツを持った自機を、1面に置く。敵は撃たず、動かない。
