@@ -98,7 +98,7 @@ static var PARTS: Dictionary[StringName, Part] = {
 	RETURN_GUARD: Part.new("リターンガード", Rarity.RARE, Group.NONE,
 			["自分の弾が、自分を通りぬける"]),
 	HEAVY_BULLET: Part.new("ヘビーバレット", Rarity.RARE, Group.NONE,
-			["弾が1.4倍の大きさになる"]),
+			["弾の大きさが1.4倍"]),
 	IRON_BULLET: Part.new("アイアンバレット", Rarity.RARE, Group.NONE,
 			["敵の弾とぶつかっても、1回は消えない"]),
 	BLAST_ARMOR: Part.new("ブラストアーマー", Rarity.RARE, Group.NONE,

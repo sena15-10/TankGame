@@ -24,9 +24,10 @@ const DIM_COLOR: Color = Color(0.05, 0.05, 0.07, 0.93)
 const SUB_COLOR: Color = Color(0.85, 0.87, 0.92)
 const HEADING_FONT_SIZE: int = 32
 const TEXT_FONT_SIZE: int = 18
-const SEPARATION: int = 14
+const SEPARATION: int = 8
 const CARD_SEPARATION: int = 18
-const OWNED_FONT_SIZE: int = 14
+const HINT_FONT_SIZE: int = 15
+const OWNED_FONT_SIZE: int = 13
 const LIVES_ROW_SEPARATION: int = 24
 const LIFE_ICON_SIZE: float = 30.0
 const LIFE_ICON: String = "life"
@@ -75,6 +76,8 @@ func _ready() -> void:
 		icon.texture = load(PowerUpCard.ICON_PATH_FORMAT % LIFE_ICON) as Texture2D
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.custom_minimum_size = Vector2.ONE * LIFE_ICON_SIZE
+		# おまけの知らせで行が高くなっても、ハートが縦にのびないようにする。
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		lives_row.add_child(icon)
 	_lives_label = _label(TEXT_FONT_SIZE, Color.WHITE)
 	lives_row.add_child(_lives_label)
@@ -84,7 +87,7 @@ func _ready() -> void:
 	_owned_label = _label(OWNED_FONT_SIZE, SUB_COLOR)
 	_owned_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_content.add_child(_owned_label)
-	_hint = _label(TEXT_FONT_SIZE, SUB_COLOR)
+	_hint = _label(HINT_FONT_SIZE, SUB_COLOR)
 	_content.add_child(_hint)
 
 

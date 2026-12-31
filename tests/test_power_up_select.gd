@@ -1,10 +1,11 @@
 extends Control
 ## 「強化あり」のカードを選ぶ画面の確認用（仕様書 4-8）。次のことを自動で調べて OK / NG を出したあと、
-## 30面をクリアしたときの画面を出したままにする（←→ と Enter、マウスで選べる。選ぶと、もう一度出る）:
+## パーツをたくさん持って40面をクリアしたときの画面を出したままにする（←→ と Enter、マウスで選べる。選ぶと、もう一度出る）:
 ## ・枚数: 25面までは3枚、30面からは残機のカードを足して4枚。残機が9のときは、残機のカードを出さない
 ## ・すぐ押せない: 開いてすぐは決まらず、少したつと決まる
 ## ・知らせる名前: 選んだカードの名前が届き、画面が閉じる
 ## ・はみ出し: 4枚ならべても、画面からはみ出さない
+## ・いちばん多いとき: パーツとおまけをたくさん持っていても、縦にはみ出さない
 
 const SCREEN_SIZE: Vector2 = Vector2(832.0, 576.0)
 const CANDIDATES: Array[StringName] = [PowerUps.BOUNCE_BULLET, PowerUps.MORE_MINES, PowerUps.FAST_TANK]
@@ -36,11 +37,17 @@ func _ready() -> void:
 	_select.cards()[3].pressed.emit()
 	_check("すぐ押せない", locked and _last != &"")
 	_check("知らせる名前", _last == PowerUpSelect.LIFE_ID and not _select.visible)
+	_open_full()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_check("いちばん多いとき", _select._content.get_combined_minimum_size().y <= SCREEN_SIZE.y)
 	print("カードを選ぶ画面の確認: " + " / ".join(_results))
 	print("結果: " + ("NG" if _failed else "全部 OK"))
 	_select.selected.connect(func(_id: StringName) -> void: _open.call_deferred(2))
-	_open(2)
-	# いちばん多く持っているときの見た目（50面近く）。おまけの知らせも出しておく。
+
+
+## いちばん多く持っているとき（45面近く）。おまけの知らせも出しておく。
+func _open_full() -> void:
 	for id: StringName in [PowerUps.MORE_MINES, PowerUps.FAST_TANK, PowerUps.SNIPE_SCAN, PowerUps.FULL_MAGAZINE,
 			PowerUps.RETURN_GUARD, PowerUps.AEGIS_BARRIER]:
 		_power_ups.add(id)
