@@ -2,9 +2,10 @@ extends Node
 ## PC のタイトル画面の、使いやすさの確認用（TitleHint・TitleCursor・Title のボタンのつなぎ方）。始まるとすぐ、
 ## 次のことを自動で調べて OK / NG を出す:
 ## ・説明: 下の行に、選んでいるボタンの説明と、キーの使い方が出る。セーブがないときは「はじめから」が選ばれている
-## ・乗せる: マウスを乗せたボタンが、そのまま選んでいるボタンになる。押せない「つづきから」とメダルは、説明だけ出る
+## ・乗せる: マウスを乗せたボタンが、そのまま選んでいるボタンになる。メダルは、説明だけ出る。セーブがないときは
+## 　「ロード」が出ていない
 ## ・上下: いちばん上で ↑ を押すといちばん下へ、いちばん下で ↓ を押すといちばん上へ行く。←→ では動かない
-## ・つづき: セーブがあるときは、最初から「つづきから」が選ばれている
+## ・つづき: セーブがあるときは、最初から「ロード」が選ばれている
 ## ・タッチ: タッチのときは、下の行は「タップで選ぶ」のまま（隠れる）。PC にもどすと、説明がまた出る
 
 enum Check { WAITING, OK, NG }
@@ -65,16 +66,15 @@ func _check_text() -> bool:
 func _check_hover() -> bool:
 	await _move_mouse(_center(_button("SpecialButton")))
 	var moved: bool = _focus() == _button("SpecialButton") and _shows(TitleHint.TEXTS["SpecialButton"])
-	# 押せない「つづきから」は、選ばれない。なぜ押せないかだけが出る。
-	await _move_mouse(_center(_button("ContinueButton")))
-	var locked: bool = _focus() == _button("SpecialButton") and _shows(TitleHint.LOCKED_CONTINUE_TEXT)
+	# つづきから遊べるものがないので、「ロード」は出ていない。
+	var locked: bool = not _button("ContinueButton").visible
 	await _move_mouse(_center(_title.get_node("MedalPanel/Rows/MedalRow") as Control))
 	var medal: bool = _focus() == _button("SpecialButton") and _shows(TitleHint.TEXTS["MedalRow"])
 	# マウスをどけると、選んでいるボタンの説明にもどる。
 	await _move_mouse(EMPTY_POINT)
 	var back: bool = _shows(TitleHint.TEXTS["SpecialButton"])
 	if not (moved and locked and medal and back):
-		print("  乗せる: 選ぶ %s / 押せない %s / メダル %s / どける %s（下の行「%s」）" % [moved, locked, medal, back, _hint().text])
+		print("  乗せる: 選ぶ %s / ロードなし %s / メダル %s / どける %s（下の行「%s」）" % [moved, locked, medal, back, _hint().text])
 	return moved and locked and medal and back
 
 
@@ -83,7 +83,7 @@ func _check_wrap() -> bool:
 	var last: Button = _button("SettingsButton")
 	var wraps: bool = first.find_valid_focus_neighbor(SIDE_TOP) == last \
 			and last.find_valid_focus_neighbor(SIDE_BOTTOM) == first
-	# 押せない「つづきから」と、まだ出ていない「エクストラ」は、とばす。
+	# 出ていない「ロード」と「エクストラ」は、とばす。
 	var skips: bool = first.find_valid_focus_neighbor(SIDE_BOTTOM) == _button("SpecialButton")
 	var stays: bool = first.find_valid_focus_neighbor(SIDE_LEFT) == first \
 			and last.find_valid_focus_neighbor(SIDE_RIGHT) == last
@@ -130,6 +130,9 @@ func _open_title() -> void:
 	_title.save_path = SAVE_PATH
 	_title.record_path = RECORD_PATH
 	_title.my_stages_folder = STAGES_FOLDER
+	# 本物のステージ集の進み具合で、「ロード」が出たり消えたりしないように。
+	_title.stage_sets_folder = "user://test_no_stage_sets"
+	_title.stage_set_record_path = "user://test_no_stage_set_records.cfg"
 	add_child(_title)
 	await _move_mouse(EMPTY_POINT)
 	await _frames(6)

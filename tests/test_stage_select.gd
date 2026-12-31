@@ -1,6 +1,6 @@
 extends Node
 ## 「面をえらぶ（テスト用）」の確認用。タイトル画面を出し、次のことを自動で調べて OK / NG を出す:
-## ・ボタン: エディタから動かすと、左下に「面をえらぶ（テスト用）」が出る。タイトルの6つの並び（Menu）には入らない
+## ・ボタン: エディタから動かすと、左下に「面をえらぶ（テスト用）」が出る。タイトルの5つの並び（Menu。「ロード」は、つづきがないので出ない）には入らない
 ## ・面のボタン: 押すと、ステージファイルの数だけ「1」「2」…のボタンが並び、最初の面が選ばれている
 ## ・もどる: 「もどる」でタイトルの5つの並びに戻る
 ## ・選んだ面: 面のボタンを押して難易度を選ぶと、その面が GameStart に入る
@@ -15,7 +15,7 @@ const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
 const GAME_SCENE: PackedScene = preload("res://scenes/main.tscn")
 ## 選んでみる面。面がそれより少なければ、最後の面を選ぶ。
 const PICK_STAGE: int = 25
-const MENU_BUTTONS: int = 6
+const MENU_BUTTONS: int = 5
 ## 本物のセーブの代わりに読むファイル（作らないので、いつも「まだ何もクリアしていない」になる）。
 const TEST_SAVE_PATH: String = "user://test_stage_select_save.cfg"
 ## 面や「はじめから」のあとに選ぶ難易度のボタンの文字（仕様書 4-5）。
@@ -45,6 +45,9 @@ func _ready() -> void:
 	_title.game_scene_path = ""
 	# 本編をクリア済みの人が動かしても、「エクストラ」が増えてボタンの数が変わらないように。
 	_title.save_path = TEST_SAVE_PATH
+	# 本物のステージ集の進み具合で、「ロード」が出たり消えたりしないように。
+	_title.stage_sets_folder = "user://test_no_stage_sets"
+	_title.stage_set_record_path = "user://test_no_stage_set_records.cfg"
 	add_child(_title)
 	_title.stage_selected.connect(func(stage_number: int) -> void: _selected_signal = stage_number)
 	_make_hud()
@@ -62,9 +65,9 @@ func _process(_delta: float) -> void:
 func _run_checks() -> void:
 	var menu: Control = _title.get_node("Menu") as Control
 	var select_button: Button = _title.get_node("%StageSelectButton") as Button
-	# 隠れているボタン（本編をクリアするまで出ない「エクストラ」）は数えない。
+	# 隠れているボタン（本編をクリアするまで出ない「エクストラ」と、つづきがないと出ない「ロード」）は数えない。
 	var menu_buttons: int = 0
-	for button: Button in menu.find_children("*", "Button", false, false):
+	for button: Button in menu.find_children("*", "Button", true, false):
 		menu_buttons += 1 if button.visible else 0
 	_record("ボタン", select_button.visible and select_button.get_parent() != menu
 			and menu_buttons == MENU_BUTTONS, "Menu のボタン %d 個" % menu_buttons)

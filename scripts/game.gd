@@ -178,10 +178,10 @@ func _has_lives() -> bool:
 	return true
 
 
-## このゲームの難易度。ふだんは、タイトルの難易度をえらぶ画面で選んだ難易度。「つづきから」は、
-## セーブしてある難易度（いちばん先の面にたどり着いたときの難易度）。
+## このゲームの難易度。ふだんは、タイトルの難易度をえらぶ画面で選んだ難易度。「ロード」のつづきは、そこで選んだ
+## 難易度。Wi-Fi の「つづきから」は、セーブしてある難易度（いちばん先の面にたどり着いたときの難易度）。
 func _game_difficulty() -> Difficulty.Level:
-	if GameStart.mode != GameStart.Mode.CONTINUE:
+	if GameStart.mode != GameStart.Mode.CONTINUE or GameStart.continues_chosen_level:
 		return GameStart.difficulty
 	var save: SaveData = SaveData.new(save_path)
 	save.read()
@@ -195,7 +195,7 @@ func _first_stage() -> int:
 	if GameStart.mode == GameStart.Mode.CONTINUE:
 		var save: SaveData = SaveData.new(save_path)
 		save.read()
-		return save.continue_stage(_stage_count)
+		return save.continue_stage_for(_game_difficulty(), _stage_count)
 	return clampi(GameStart.stage_number, GameStart.FIRST_STAGE, maxi(_stage_count, GameStart.FIRST_STAGE))
 
 
@@ -530,9 +530,9 @@ func _continue_label() -> String:
 		return ""
 	var save: SaveData = SaveData.new(save_path)
 	save.read()
-	if not save.can_continue():
+	if save.reached_for(_difficulty) <= GameStart.FIRST_STAGE:
 		return ""
-	return CourseStages.label(GameStart.course, save.continue_stage(_stage_count))
+	return CourseStages.label(GameStart.course, save.continue_stage_for(_difficulty, _stage_count))
 
 
 func _resume() -> void:

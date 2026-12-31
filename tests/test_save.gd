@@ -5,8 +5,8 @@ extends Node
 ## ・難易度: 面といっしょに難易度を名前（easy・normal・hard）で書き、読み直せる。記録より前の面では
 ##   難易度も書きかえない。難易度を書く前のセーブや、知らない名前・文字でない値は、ふつう（知らない
 ##   難易度の値を書くときも、ふつうの名前で書く）
-## ・タイトル: 記録が無いと「つづきから」は灰色。あると押せて「つづきから（STAGE n・難易度）」と出て、
-##   押すと GameStart に「つづきから」が入る
+## ・タイトル: 記録が無いと「ロード」は出ない。あると出て、押すと「ロード」の画面に「本編・難易度　STAGE n から」
+##   の行が出る。行を押すと GameStart に「つづきから」と、その難易度が入る
 ## 本物のセーブ（user://save.cfg）は使わない。確認用のファイルは、終わったら消す。
 
 enum Check { WAITING, OK, NG }
@@ -36,8 +36,8 @@ const DIFFICULTY_FILES: Dictionary[String, Difficulty.Level] = {
 ## 難易度をファイルに書くときの名前（ステージファイルの enemies と同じ名前。仕様書 8章）。
 const HARD_KEY: String = "hard"
 const NORMAL_KEY: String = "normal"
-## 記録が無いときの「つづきから」の文字（title.tscn に書いてある文字）。
-const NO_SAVE_TEXT: String = "つづきから"
+## 「ロード」のボタンの文字（title.tscn に書いてある文字）。
+const NO_SAVE_TEXT: String = "ロード"
 ## タイトル画面より手前に、確認の結果を出す。
 const PANEL_LAYER: int = 2
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
@@ -151,7 +151,7 @@ func _check_title() -> Check:
 	_remove_test_file()
 	var title: Title = _add_title()
 	var button: Button = title.get_node("%ContinueButton") as Button
-	var ok: bool = button.disabled and button.focus_mode == Control.FOCUS_NONE and button.text == NO_SAVE_TEXT
+	var ok: bool = not button.visible and button.focus_mode == Control.FOCUS_NONE and button.text == NO_SAVE_TEXT
 	_remove_title(title)
 	_write_save(SAVED_STAGE, Difficulty.Level.HARD)
 	title = _add_title()
@@ -159,26 +159,35 @@ func _check_title() -> Check:
 	var counts: Dictionary[String, int] = {"continue": 0}
 	title.continue_selected.connect(func() -> void: counts["continue"] += 1)
 	GameStart.mode = GameStart.Mode.TRIAL
+	GameStart.continues_chosen_level = false
 	button.pressed.emit()
-	# 押すと、ゲームの画面へ「つづきから」で始めることを渡す（確認用なので、ゲームの画面には移らない）。
-	ok = (ok and not button.disabled and button.focus_mode == Control.FOCUS_ALL
-			and button.text == "つづきから（STAGE %d・むずかしい）" % SAVED_STAGE and counts["continue"] == 1
-			and GameStart.mode == GameStart.Mode.CONTINUE)
+	var rows: Array[Button] = (title.get_node("LoadScreen") as LoadScreen).row_buttons()
+	ok = (ok and button.visible and not button.disabled and button.focus_mode == Control.FOCUS_ALL and rows.size() == 1
+			and rows[0].text == LoadRows.MAIN_FORMAT % ["むずかしい", SAVED_STAGE] and counts["continue"] == 0)
+	if not rows.is_empty():
+		rows[0].pressed.emit()
+	# 行を押すと、ゲームの画面へ「つづきから」で始めることを渡す（確認用なので、ゲームの画面には移らない）。
+	ok = (ok and counts["continue"] == 1 and GameStart.mode == GameStart.Mode.CONTINUE
+			and GameStart.continues_chosen_level and GameStart.difficulty == Difficulty.Level.HARD)
+	GameStart.continues_chosen_level = false
+	GameStart.difficulty = Difficulty.DEFAULT_LEVEL
 	_remove_title(title)
 	# 面のファイルの数より先の記録は、最後の面にそろえて出す。
 	var stage_count: int = StageLoader.count_stages()
 	_write_save(stage_count + 1, Difficulty.Level.EASY)
-	ok = ok and _continue_text() == "つづきから（STAGE %d・やさしい）" % stage_count
+	ok = ok and _continue_text() == LoadRows.MAIN_FORMAT % ["やさしい", stage_count]
 	# 難易度を書く前のセーブは、ふつうで続ける。
 	_write_text(OLD_SAVE_TEXT)
-	ok = ok and _continue_text() == "つづきから（STAGE %d・ふつう）" % OLD_SAVE_STAGE
+	ok = ok and _continue_text() == LoadRows.MAIN_FORMAT % ["ふつう", OLD_SAVE_STAGE]
 	return Check.OK if ok else Check.NG
 
 
-## いまの確認用のセーブを読んだタイトル画面の、「つづきから」の文字。
+## いまの確認用のセーブを読んだタイトル画面で「ロード」を押したときの、いちばん上の行の文字。
 func _continue_text() -> String:
 	var title: Title = _add_title()
-	var text: String = (title.get_node("%ContinueButton") as Button).text
+	(title.get_node("%ContinueButton") as Button).pressed.emit()
+	var rows: Array[Button] = (title.get_node("LoadScreen") as LoadScreen).row_buttons()
+	var text: String = "" if rows.is_empty() else rows[0].text
 	_remove_title(title)
 	return text
 
@@ -188,6 +197,9 @@ func _add_title() -> Title:
 	var title: Title = TITLE_SCENE.instantiate() as Title
 	title.game_scene_path = ""
 	title.save_path = TEST_PATH
+	# 本物のステージ集の進み具合で、「ロード」が出たり消えたりしないように。
+	title.stage_sets_folder = "user://test_no_stage_sets"
+	title.stage_set_record_path = "user://test_no_stage_set_records.cfg"
 	add_child(title)
 	return title
 

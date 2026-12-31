@@ -3,13 +3,14 @@ extends Control
 ## タイトル画面（仕様書 4-3 の 1）。「はじめから」「つづきから」「あそびかた」「ステージメイク」「設定」を並べる。
 ## まだ作っていないものも、完成形の並びが今から分かるように、灰色の押せないボタンとして置いておく
 ## （作ったら、title.tscn でそのボタンの disabled と focus_mode を戻し、ここで pressed をつなぐ）。
-## 「つづきから」は、セーブ（1 面をクリアした記録）があるときだけ押せるようにする。
+## 「ロード」（ノード名は ContinueButton）は、つづきから遊べるもの（LoadRows）があるときだけ出す。押すと、どれの
+## つづきから遊ぶかをえらぶ画面（LoadScreen）を開く。
 ## エディタから動かしたときだけ、左下に「面をえらぶ（テスト用）」を出す。好きな面から遊んで確かめるための
 ## もので、書き出したゲームには出さない（仕様書のタイトル画面の4つの並びは変えない）。
 ## ゲームを起動すると最初に開く画面なので、保存しておいた音量もここで反映する。
 ## 「はじめから」と「面をえらぶ（テスト用）」は、人数とモードをえらぶ画面（PlayerSelect）→ 難易度をえらぶ画面
 ## （DifficultySelect）の順に選んでから始める（仕様書 4-3 の 1）。難易度の画面の「もどる」は、人数の画面へ戻る。
-## 「つづきから」は、セーブに人数を書いていないので、1人で始める。
+## 「ロード」のつづきは、セーブに人数を書いていないので、1人で始める。
 ## 人数の画面の「Wi-Fi で2人」は、部屋の画面（TitleWifi）で2人そろってから、難易度をえらんで始める。セーブの面から
 ## 2人で遊ぶときは、部屋の画面の「つづきから」を使う（仕様書 8-1）。
 ## タイトルの下に、通しの記録（「はじめから」で、つづきからを使わずに進めた面）の称号を出す。
@@ -23,7 +24,7 @@ extends Control
 
 ## 「はじめから」のあと、難易度が選ばれた（GameStart に始め方を入れたあと）。
 signal start_selected
-## 「つづきから」が押された。
+## 「ロード」で本編のつづきが選ばれた（Wi-Fi の部屋の「つづきから」でも出す）。
 signal continue_selected
 ## 「あそびかた」が押された（遊び方の練習 scenes/ui/tutorial.tscn へ移る）。
 signal how_to_play_selected
@@ -32,7 +33,7 @@ signal stage_make_selected
 ## 「面をえらぶ（テスト用）」で、面と難易度が選ばれた（GameStart に始め方を入れたあと）。
 signal stage_selected(stage_number: int)
 
-## セーブがあるときの「つづきから」の文字。%d に始める面、%s に難易度の名前（つづきから遊ぶ難易度）が入る。
+## Wi-Fi の部屋の「つづきから」の文字。%d に始める面、%s に難易度の名前（つづきから遊ぶ難易度）が入る。
 const CONTINUE_TEXT_FORMAT: String = "つづきから（STAGE %d・%s）"
 ## 通しの記録の称号の文字。%s に称号、難易度の名前、どこまで行ったか（例: 23面まで）が入る。
 const RECORD_TEXT_FORMAT: String = "称号：%s（%s・%s）"
@@ -72,6 +73,9 @@ var save_path: String = SaveData.DEFAULT_PATH
 var record_path: String = RunRecord.DEFAULT_PATH
 ## 作ったステージのフォルダ。確認用シーンでは、本物のステージを使わないよう別のフォルダにする。
 var my_stages_folder: String = CustomStageStore.DEFAULT_FOLDER
+## ステージ集のフォルダと、その記録のファイル。確認用シーンでは、本物を使わないよう別の場所にする。
+var stage_sets_folder: String = StageSetStore.DEFAULT_FOLDER
+var stage_set_record_path: String = StageSetRecord.DEFAULT_PATH
 
 ## 難易度をえらぶ画面で難易度を選んだあとの始め方と、始める面（開いたボタンで決まる）と、人数の画面で選んだ人数。
 var _pending_mode: GameStart.Mode = GameStart.Mode.NEW_GAME
@@ -83,6 +87,8 @@ var _bgm_player: AudioStreamPlayer = null
 var _wifi: TitleWifi = null
 ## 作ったステージの一覧。
 var _my_stages: MyStages = null
+## 「ロード」の画面。
+var _load_screen: LoadScreen = null
 
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
@@ -124,7 +130,6 @@ func _ready() -> void:
 	_how_to_play_button.pressed.connect(_on_how_to_play_button_pressed)
 	_stage_make_button.pressed.connect(_on_stage_make_button_pressed)
 	_settings_button.pressed.connect(_on_settings_button_pressed)
-	_update_continue_button()
 	_update_extra_button()
 	_update_record_label()
 	_update_medal_row()
@@ -153,11 +158,18 @@ func _ready() -> void:
 	_difficulty_select.cancelled.connect(_on_difficulty_select_cancelled)
 	_my_stages = MyStages.new()
 	_my_stages.folder = my_stages_folder
+	_my_stages.set_folder = stage_sets_folder
+	_my_stages.set_record_path = stage_set_record_path
 	_my_stages.play_selected.connect(_on_my_stage_play_selected)
 	_my_stages.edit_selected.connect(_on_my_stage_edit_selected)
 	_my_stages.set_play_selected.connect(_on_stage_set_play_selected)
 	_my_stages.cancelled.connect(_stage_make_button.grab_focus)
 	add_child(_my_stages)
+	_load_screen = LoadScreen.new()
+	_load_screen.row_selected.connect(_on_load_row_selected)
+	_load_screen.cancelled.connect(func() -> void: _continue_button.grab_focus())
+	add_child(_load_screen)
+	_update_continue_button()
 	_link_menu_focus()
 	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初からボタンを選んでおく。
 	# セーブがある人は「つづきから」（前の面へ Enter 1回で入れるように）、ない人は「はじめから」。
@@ -202,8 +214,29 @@ func _on_ride_selected(type: String, random_enemies: bool) -> void:
 
 
 func _on_continue_button_pressed() -> void:
-	# 何面から・どの難易度で始めるかは、ゲームの画面がセーブを読んで決める（「やり直す」のときも読み直すため）。
+	_load_screen.open(_load_rows())
+
+
+## いま、つづきから遊べるもの。ステージ集は PC だけ（タッチでは、ステージ集の画面を出さないため）。
+func _load_rows() -> Array[LoadRows.Row]:
+	var rows: Array[LoadRows.Row] = LoadRows.main_rows(save_path, StageLoader.count_stages())
+	if not TouchTexts.prefers_touch():
+		rows.append_array(LoadRows.set_rows(stage_sets_folder, my_stages_folder, stage_set_record_path))
+	return rows
+
+
+func _on_load_row_selected(row: LoadRows.Row) -> void:
+	# ゲームへ移らない確認用シーンでは、画面を閉じる。移るときは、画面がふさがるまで出したままにする。
+	if game_scene_path.is_empty():
+		_load_screen.hide()
+		(_continue_button if _continue_button.visible else _start_button).grab_focus()
+	if not row.set_path.is_empty():
+		_on_stage_set_play_selected(row.set_path, row.stage, GameStart.MIN_PLAYERS)
+		return
+	# 何面から始めるかは、ゲームの画面がセーブを読んで決める（「やり直す」のときも読み直すため）。
 	GameStart.mode = GameStart.Mode.CONTINUE
+	GameStart.continues_chosen_level = true
+	GameStart.difficulty = row.level
 	GameStart.course = RunRecord.Course.MAIN
 	# セーブには人数を書いていないので、1人で始める（前に「はじめから」で選んだ人数を引きつがない）。
 	GameStart.player_count = GameStart.MIN_PLAYERS
@@ -262,13 +295,17 @@ func _on_players_selected(count: int) -> void:
 ## 「はじめから」から来たときだけ、部屋の画面に「つづきから」も出す（エクストラと面えらびには、つづきからが無い）。
 func _on_wifi_selected() -> void:
 	var from_start: bool = _pending_mode == GameStart.Mode.NEW_GAME and _pending_course == RunRecord.Course.MAIN
-	_wifi.open(_continue_button.text if from_start and not _continue_button.disabled else "")
+	var save: SaveData = SaveData.new(save_path)
+	save.read()
+	_wifi.open(CONTINUE_TEXT_FORMAT % [save.continue_stage(StageLoader.count_stages()),
+			Difficulty.LABELS[save.difficulty]] if from_start and save.can_continue() else "")
 
 
 ## Wi-Fi のホストが「はじめる」か「つづきから」を押した。「つづきから」の難易度は、セーブしてあるもの。
 func _on_wifi_start_requested(continues: bool) -> void:
 	if continues:
 		GameStart.mode = GameStart.Mode.CONTINUE
+		GameStart.continues_chosen_level = false
 		GameStart.course = RunRecord.Course.MAIN
 		continue_selected.emit()
 		_change_to_game()
@@ -325,17 +362,12 @@ func _leave_to(scene_path: String) -> void:
 	ScreenWipe.change_scene(self, scene_path)
 
 
-## セーブがあれば「つづきから」を押せるようにして、始める面と難易度を出す。無ければ灰色のままにする。
+## つづきから遊べるものがあれば「ロード」を出す。無ければ消す（押せないボタンを、ずっと見せておかない）。
 func _update_continue_button() -> void:
-	var save: SaveData = SaveData.new(save_path)
-	save.read()
-	var can_continue: bool = save.can_continue()
+	var can_continue: bool = not _load_rows().is_empty()
+	_continue_button.visible = can_continue
 	_continue_button.disabled = not can_continue
-	# 押せないときは、Enter や矢印キーの選択が止まらないようにする。
 	_continue_button.focus_mode = Control.FOCUS_ALL if can_continue else Control.FOCUS_NONE
-	if can_continue:
-		_continue_button.text = CONTINUE_TEXT_FORMAT % [
-				save.continue_stage(StageLoader.count_stages()), Difficulty.LABELS[save.difficulty]]
 
 
 ## 本編の最後の面をクリアしていれば「エクストラ」を出す。ボタンの数に合わせて、枠に入るように詰める。

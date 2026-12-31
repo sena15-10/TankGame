@@ -51,6 +51,9 @@ func _ready() -> void:
 	_title.game_scene_path = ""
 	_title.settings_path = TEST_SETTINGS_PATH
 	_title.save_path = TEST_SAVE_PATH
+	# 本物のステージ集の進み具合で、「ロード」が出たり消えたりしないように。
+	_title.stage_sets_folder = "user://test_no_stage_sets"
+	_title.stage_set_record_path = "user://test_no_stage_set_records.cfg"
 	add_child(_title)
 	_players = _title.get_node("PlayerSelect") as PlayerSelect
 	_difficulty = _title.get_node("DifficultySelect") as DifficultySelect
@@ -158,9 +161,9 @@ func _check_remember(start_button: Button) -> bool:
 	return ok and GameStart.player_count == 2
 
 
-## セーブが無いので「つづきから」は灰色だが、押されたときの決め方だけを、合図を出して確かめる。
+## セーブが無いので「ロード」は出ていないが、行が選ばれたときの決め方だけを、合図を出して確かめる。
 func _check_continue() -> bool:
-	(_title.get_node("%ContinueButton") as Button).pressed.emit()
+	(_title.get_node("LoadScreen") as LoadScreen).row_selected.emit(LoadRows.Row.new())
 	return GameStart.mode == GameStart.Mode.CONTINUE and GameStart.player_count == 1
 
 

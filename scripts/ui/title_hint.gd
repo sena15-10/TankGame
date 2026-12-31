@@ -11,7 +11,7 @@ const KEYS_TEXT: String = "↑↓ で選ぶ ・ Enter かクリックで決め�
 ## 説明（ノードの名前 → 文）。枠の中に1行で入るよう、全角 22 字までにする。
 const TEXTS: Dictionary[String, String] = {
 	"StartButton": "1面から遊ぶ。称号とメダルをねらえる",
-	"ContinueButton": "つづきの面から1人で遊ぶ（称号には入らない）",
+	"ContinueButton": "つづきから遊ぶものを選ぶ（称号には入らない）",
 	"ExtraButton": "もっと手ごわい EX の面。EX-1 から遊ぶ",
 	"SpecialButton": "敵の色の戦車に乗って、1人で遊ぶ",
 	"HowToPlayButton": "うごかし方とルールを、5つの練習でおぼえる",
@@ -22,9 +22,7 @@ const TEXTS: Dictionary[String, String] = {
 }
 ## セーブがまだ無いとき（「つづきから」が押せないとき）の文。
 const FIRST_START_TEXT: String = "1面から遊ぶ。はじめてなら「あそびかた」が先"
-const LOCKED_CONTINUE_TEXT: String = "1面をクリアすると、ここから遊べるよ"
 const START_NAME: String = "StartButton"
-const CONTINUE_NAME: String = "ContinueButton"
 
 ## 「つづきから」のボタン（押せるかどうかで、文が変わる）。
 @export var continue_button: Button = null
@@ -61,8 +59,6 @@ func _describe(control: Control) -> String:
 		var node_name: String = String(node.name)
 		if TEXTS.has(node_name):
 			var is_locked: bool = continue_button != null and continue_button.disabled
-			if node_name == CONTINUE_NAME and is_locked:
-				return LOCKED_CONTINUE_TEXT
 			return FIRST_START_TEXT if node_name == START_NAME and is_locked else TEXTS[node_name]
 		node = node.get_parent()
 	return ""

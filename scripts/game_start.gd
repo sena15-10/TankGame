@@ -3,8 +3,9 @@ extends RefCounted
 ## タイトル画面からゲームの画面（scenes/main.tscn）へ、「何面から始めるか」と「どう始めたか」と「難易度」を渡す。
 ## シーンを切り替えると、タイトルのノードは消えてしまうので、消えない static 変数に置いておく。
 ## ふだんの「はじめから」は 1面。エディタから動かしたときだけ出る「面をえらぶ（テスト用）」で変わる。
-## 「つづきから」のときは、何面から・どの難易度で始めるかをゲームの画面がセーブから読む
-## （stage_number と difficulty は使わない）。
+## 「つづきから」のときは、何面から始めるかをゲームの画面がセーブから読む（stage_number は使わない）。
+## タイトルの「ロード」で難易度を選んだとき（continues_chosen_level）は、difficulty の難易度のつづきから始める。
+## Wi-Fi の「つづきから」は、いちばん先の面と、そのときの難易度をセーブから読む（difficulty は使わない）。
 
 ## どう始めたか。リザルトの「やり直す」も、同じ始め方でやり直す。
 enum Mode {
@@ -28,6 +29,8 @@ static var mode: Mode = Mode.TRIAL
 ## 難易度をえらぶ画面で選んだ難易度。タイトルを通らずに動かしたときは、ふつう。
 ## 次に難易度をえらぶ画面を開くときも、この難易度を選んだ状態で開く。
 static var difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
+## 「つづきから」を、「ロード」で選んだ難易度（difficulty）のつづきから始めるか。false なら、いちばん先の面のセーブ。
+static var continues_chosen_level: bool = false
 ## どのコースを遊ぶか（本編か、エクストラステージか）。タイトルを通らずに動かしたときは本編。
 ## エクストラは「はじめから」と同じく 1 面目（EX-1）から始め、つづきからのセーブはしない（CourseStages）。
 static var course: RunRecord.Course = RunRecord.Course.MAIN

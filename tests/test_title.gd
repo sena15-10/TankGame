@@ -1,7 +1,7 @@
 extends Node
 ## タイトル画面の確認用。タイトル画面を出し、次のことを自動で調べて OK / NG を出す:
-## ・ボタンが「はじめから」「つづきから」「スペシャル」「あそびかた」「ステージメイク」「設定」の順に6つある
-## ・「はじめから」「スペシャル」「あそびかた」「ステージメイク」「設定」は押せて、「つづきから」（記録がないとき）は灰色（押せない）
+## ・ボタンが「はじめから」「スペシャル」「あそびかた」「ステージメイク」「設定」の順に5つある
+## ・5つとも押せて、「ロード」（つづきから遊べるものがないとき）は出ていない
 ## ・最初から「はじめから」が選ばれている（Enter ですぐ始められる）
 ## ・「はじめから」を押すと人数をえらぶ画面が出て、1人を選ぶと難易度をえらぶ画面が出て、難易度を選ぶと
 ##   start_selected が出る（人数の画面のくわしい確認は test_player_select、難易度は test_difficulty_select）
@@ -12,17 +12,17 @@ enum Check { WAITING, OK, NG }
 const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
 ## 上から順に並んでいるはずのボタンのノード名と、文字の書き出し。
 const EXPECTED_BUTTONS: Array[String] = [
-	"StartButton", "ContinueButton", "SpecialButton", "HowToPlayButton", "StageMakeButton", "SettingsButton",
+	"StartButton", "SpecialButton", "HowToPlayButton", "StageMakeButton", "SettingsButton",
 ]
-const EXPECTED_TEXTS: Array[String] = ["はじめから", "つづきから", "スペシャル", "あそびかた", "ステージメイク", "設定"]
+const EXPECTED_TEXTS: Array[String] = ["はじめから", "スペシャル", "あそびかた", "ステージメイク", "設定"]
 ## 上から順に、押せない（灰色）はずか。
-const EXPECTED_DISABLED: Array[bool] = [false, true, false, false, false, false]
+const EXPECTED_DISABLED: Array[bool] = [false, false, false, false, false]
 ## 「はじめから」のあとに選んでみる難易度のボタンの文字（仕様書 4-5）。
 const NORMAL_LABEL: String = "ふつう"
 ## 本物の設定を書きかえないよう、確認用のファイルを使う（読むだけで、書くことはない）。
 const TEST_SETTINGS_PATH: String = "user://test_title_settings.cfg"
-## セーブも、本物の記録の有る無しで結果が変わらないよう、作らないファイルを読ませる（「つづきから」は灰色）。
-## セーブがあるときの「つづきから」は test_save で調べる。
+## セーブも、本物の記録の有る無しで結果が変わらないよう、作らないファイルを読ませる（「ロード」は出ない）。
+## セーブがあるときの「ロード」は test_save と test_load_screen で調べる。
 const TEST_SAVE_PATH: String = "user://test_title_save.cfg"
 const PANEL_COLOR: Color = Color(0.0, 0.0, 0.0, 0.6)
 const PANEL_HEIGHT: float = 44.0
@@ -51,6 +51,9 @@ func _ready() -> void:
 	_title.tutorial_scene_path = ""
 	_title.settings_path = TEST_SETTINGS_PATH
 	_title.save_path = TEST_SAVE_PATH
+	# 本物のステージ集の進み具合で、「ロード」が出たり消えたりしないように。
+	_title.stage_sets_folder = "user://test_no_stage_sets"
+	_title.stage_set_record_path = "user://test_no_stage_set_records.cfg"
 	add_child(_title)
 	_title.start_selected.connect(_on_start_selected)
 	_make_hud()
@@ -106,6 +109,8 @@ func _check_buttons() -> void:
 		# 押せないボタンに Enter や矢印キーの選択が止まらないこと。
 		if should_be_disabled and button.focus_mode != Control.FOCUS_NONE:
 			_enabled_check = Check.NG
+	if (_title.get_node("%ContinueButton") as Button).visible:
+		_enabled_check = Check.NG
 
 
 func _check_focus() -> void:
