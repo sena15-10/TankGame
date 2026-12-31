@@ -72,6 +72,8 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 		_go_to_next_stage()
 		return
 	super(stage_number, keep_defeated)
+	if _world != null and power_ups.has(PowerUps.SNIPE_SCAN):
+		_world.add_child(EnemyAimLines.new(power_ups.level_of(PowerUps.SNIPE_SCAN)))
 
 
 func _prepare_world() -> void:

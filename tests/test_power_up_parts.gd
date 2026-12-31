@@ -13,6 +13,7 @@ func _ready() -> void:
 	await _check_stats()
 	await _check_trace_sight()
 	await _check_big_blast()
+	await _check_snipe_scan()
 	print("パーツの効き目の確認: " + " / ".join(_results))
 	print("結果: " + ("NG" if _failed else "全部 OK"))
 
@@ -46,6 +47,30 @@ func _check_big_blast() -> void:
 		mine.explode()
 		alive.append(is_instance_valid(enemy) and not enemy.is_queued_for_deletion())
 	_check("メガブラスト", alive == [true, false])
+
+
+## Lv1 は最初の壁まで、Lv2 は1回跳ね返った先まで。見せる時間が終わると消え、消えている白の線は出ない。
+func _check_snipe_scan() -> void:
+	await _build({})
+	var enemy: Enemy = _world.get_enemies()[0]
+	enemy.stats = enemy.stats.duplicate() as TankStats
+	enemy.stats.max_bounces = 1
+	var counts: Array[int] = []
+	for level: int in [1, 2]:
+		var lines: EnemyAimLines = EnemyAimLines.new(level)
+		_world.add_child(lines)
+		await _frames(2)
+		counts.append(lines._dots_of(enemy).size())
+		var shown: bool = lines._dots.size() > 0
+		lines._elapsed = EnemyAimLines.SHOW_SECONDS[level - 1] + 0.1
+		await _frames(2)
+		if not shown or not lines._dots.is_empty():
+			counts.append(-1)
+		enemy.modulate.a = 0.0
+		if not lines._dots_of(enemy).is_empty():
+			counts.append(-1)
+		enemy.modulate.a = 1.0
+	_check("スナイプスキャン", counts.size() == 2 and counts[0] > 0 and counts[1] > counts[0])
 
 
 ## levels のパーツを持った自機を、1面に置く。敵は撃たず、動かない。

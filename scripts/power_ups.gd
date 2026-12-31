@@ -33,6 +33,7 @@ const FAST_TANK: StringName = &"fast_tank"
 const TRACE_SIGHT: StringName = &"aim_line"
 const BIG_BLAST: StringName = &"big_blast"
 const FIRST_STRIKE: StringName = &"first_move"
+const SNIPE_SCAN: StringName = &"enemy_aim"
 
 ## Lv ごとの数（0番目はパーツなし。自機のデータ data/player_stats.tres の値に、足す・掛ける）。
 const EXTRA_BOUNCES: Array[int] = [0, 1, 2]
@@ -61,6 +62,8 @@ static var PARTS: Dictionary[StringName, Part] = {
 			["自分の地雷の爆風が1.2倍に広がる", "自分の地雷の爆風が1.4倍に広がる"]),
 	FIRST_STRIKE: Part.new("ファーストストライク", Rarity.NORMAL, Group.MOVE,
 			["面の始まりで、敵が撃たない時間が1秒長い"]),
+	SNIPE_SCAN: Part.new("スナイプスキャン", Rarity.NORMAL, Group.MOVE,
+			["敵の射線が、6秒ごとに見える", "敵の射線が、4秒ごとに跳ね返りの先まで見える"]),
 }
 
 ## 持っているパーツ → Lv（1 から）。持っていないパーツは入れない。
