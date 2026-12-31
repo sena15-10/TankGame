@@ -40,6 +40,13 @@ func _ready() -> void:
 	print("結果: " + ("NG" if _failed else "全部 OK"))
 	_select.selected.connect(func(_id: StringName) -> void: _open.call_deferred(2))
 	_open(2)
+	# いちばん多く持っているときの見た目（50面近く）。おまけの知らせも出しておく。
+	for id: StringName in [PowerUps.MORE_MINES, PowerUps.FAST_TANK, PowerUps.SNIPE_SCAN, PowerUps.FULL_MAGAZINE,
+			PowerUps.RETURN_GUARD, PowerUps.AEGIS_BARRIER]:
+		_power_ups.add(id)
+	_power_ups.extras.assign([PowerUps.LUCKY_CLOVER, PowerUps.SLIM_BODY, PowerUps.GHOST_EYE, PowerUps.MINE_SCOPE])
+	_select.open(40, _power_ups, [PowerUps.FAST_TANK, PowerUps.HEAVY_BULLET, PowerUps.PIERCE_CANNON] as Array[StringName],
+			4, 0, 2, PowerUps.MINE_SCOPE)
 
 
 func _open(life_card: int) -> void:

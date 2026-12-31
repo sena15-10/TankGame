@@ -26,6 +26,8 @@ const HEADING_FONT_SIZE: int = 32
 const TEXT_FONT_SIZE: int = 18
 const SEPARATION: int = 14
 const CARD_SEPARATION: int = 18
+const OWNED_FONT_SIZE: int = 14
+const LIVES_ROW_SEPARATION: int = 24
 const LIFE_ICON_SIZE: float = 30.0
 const LIFE_ICON: String = "life"
 ## 開いてから決められない時間（秒）。戦っていた手のまま、クリックやスペースで選んでしまわないように。
@@ -40,6 +42,7 @@ var _heading: Label = null
 var _lives_label: Label = null
 var _owned_label: Label = null
 var _hint: Label = null
+var _extra_note: ExtraNote = null
 
 
 func _ready() -> void:
@@ -65,6 +68,7 @@ func _ready() -> void:
 	_content.add_child(_cards)
 	var lives_row: HBoxContainer = HBoxContainer.new()
 	lives_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	lives_row.add_theme_constant_override(&"separation", LIVES_ROW_SEPARATION)
 	_content.add_child(lives_row)
 	if VisualStyle.use_images:
 		var icon: TextureRect = TextureRect.new()
@@ -74,7 +78,10 @@ func _ready() -> void:
 		lives_row.add_child(icon)
 	_lives_label = _label(TEXT_FONT_SIZE, Color.WHITE)
 	lives_row.add_child(_lives_label)
-	_owned_label = _label(TEXT_FONT_SIZE, SUB_COLOR)
+	_extra_note = ExtraNote.new()
+	_extra_note.hide()
+	lives_row.add_child(_extra_note)
+	_owned_label = _label(OWNED_FONT_SIZE, SUB_COLOR)
 	_owned_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_content.add_child(_owned_label)
 	_hint = _label(TEXT_FONT_SIZE, SUB_COLOR)
@@ -93,8 +100,9 @@ func _process(delta: float) -> void:
 
 
 ## 画面を出す。gained_lives はこのクリアでもう増えた残機、life_card は残機のカードで増える数（0 ならカードを出さない）。
+## extra は、このクリアでもらったおまけ（なければ空）。
 func open(stage_number: int, power_ups: PowerUps, candidates: Array[StringName], lives: int,
-		gained_lives: int, life_card: int) -> void:
+		gained_lives: int, life_card: int, extra: StringName = &"") -> void:
 	for child: Node in _cards.get_children():
 		_cards.remove_child(child)
 		child.queue_free()
@@ -108,6 +116,7 @@ func open(stage_number: int, power_ups: PowerUps, candidates: Array[StringName],
 	_clear_label.text = GAINED_TEXT % [stage_number, gained_lives] if gained_lives > 0 else CLEAR_TEXT % stage_number
 	_heading.text = HEADING_WITH_LIFE_TEXT if life_card > 0 else HEADING_TEXT
 	_lives_label.text = LIVES_TEXT % lives
+	_extra_note.show_extra(extra)
 	_owned_label.text = _owned_text(power_ups)
 	_hint.text = TOUCH_HINT_TEXT if TouchTexts.prefers_touch() else HINT_TEXT
 	_lock_left = LOCK_SECONDS
@@ -167,11 +176,13 @@ static func _frame_of(rarity: PowerUps.Rarity) -> PowerUpCard.Frame:
 
 
 static func _owned_text(power_ups: PowerUps) -> String:
-	if power_ups.levels.is_empty():
+	if power_ups.levels.is_empty() and power_ups.extras.is_empty():
 		return NOTHING_OWNED_TEXT
 	var names: PackedStringArray = PackedStringArray()
 	for id: StringName in power_ups.levels:
 		names.append(power_ups.owned_label(id))
+	for id: StringName in power_ups.extras:
+		names.append(PowerUps.EXTRAS[id].label)
 	return OWNED_TEXT + "・".join(names)
 
 

@@ -6,6 +6,7 @@ extends Control
 ## ・上限: Lv2 まで取ったパーツは出ない。全部取ると、候補は 0
 ## ・性能: パーツを取ると、弾・地雷・移動の数が仕様書のとおり変わり、もとのデータは変わらない
 ## ・めずらしさ: レアは10面から、だいたい3回に1回。設定で自分の弾が当たらないときは、リターンガードが出ない
+## ・おまけ: 10・20・30・40面で1つずつ、同じものは出ない。ゴーストアイは30面まで、ラッキークローバーは20面まで
 ## ・もらう面: 5・10・…・45面だけ（50面では選ばない）
 
 const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
@@ -25,6 +26,7 @@ func _ready() -> void:
 	_check("性能", _check_stats())
 	_check("もらう面", _check_stages())
 	_check("めずらしさ", _check_rarity())
+	_check("おまけ", _check_extras())
 	var label: Label = Label.new()
 	label.text = "\n".join(_results)
 	label.add_theme_font_size_override("font_size", FONT_SIZE)
@@ -108,6 +110,28 @@ func _check_rarity() -> bool:
 	var guarded: bool = PowerUps.new().is_offered(PowerUps.RETURN_GUARD)
 	Bullet.hits_allies = true
 	return absf(float(rares) / float(SEED_COUNT) - PowerUpDraw.RARE_RATE) < 0.08 and not guarded
+
+
+func _check_extras() -> bool:
+	var seen: Dictionary[StringName, bool] = {}
+	for run_seed: int in SEED_COUNT:
+		var power_ups: PowerUps = PowerUps.new()
+		for stage: int in range(1, STAGE_COUNT + 1):
+			var id: StringName = PowerUpDraw.draw_extra(power_ups, stage, STAGE_COUNT, run_seed)
+			if (id != &"") != (stage in [10, 20, 30, 40]) or power_ups.has_extra(id):
+				return false
+			if id == PowerUps.GHOST_EYE and stage > 30 or id == PowerUps.LUCKY_CLOVER and stage > 20:
+				return false
+			if id != &"":
+				power_ups.extras.append(id)
+				seen[id] = true
+	var lucky: PowerUps = PowerUps.new()
+	lucky.extras.append(PowerUps.LUCKY_CLOVER)
+	var rares: int = 0
+	for run_seed: int in SEED_COUNT:
+		if _has_rarity(PowerUpDraw.draw(lucky, 10, run_seed), PowerUps.Rarity.RARE):
+			rares += 1
+	return seen.size() == PowerUps.EXTRAS.size() and absf(float(rares) / float(SEED_COUNT) - 0.5) < 0.09
 
 
 func _has_rarity(ids: Array[StringName], rarity: PowerUps.Rarity) -> bool:

@@ -71,6 +71,7 @@ func _check_load() -> void:
 	# 10面のカードを選ぶ前にやめたところ。
 	slot.stage = 11
 	slot.choosing = true
+	slot.extras.assign([PowerUps.GHOST_EYE, PowerUps.REVENGE_TIME])
 	PowerUpSave.new(TEST_SAVE_PATH).record(Difficulty.Level.NORMAL, slot)
 	var seen: Array = []
 	for attempt: int in 2:
@@ -82,6 +83,11 @@ func _check_load() -> void:
 	await _choose(1)
 	var resumed: bool = await _wait_for(_is_playing.bind(11))
 	slot = PowerUpSave.new(TEST_SAVE_PATH).read(Difficulty.Level.NORMAL)
+	# おまけも残り、白とじゅんびタイムに効く。
+	var plain_seconds: float = _game._prepare_seconds()
+	_game._is_retry = true
+	saved = saved and slot.extras.size() == 2 and is_equal_approx(_game._prepare_seconds(), plain_seconds + 1.0)
+	saved = saved and is_equal_approx(_game._stat_overrides()["white"][&"ghost_hide_delay"], 5.0)
 	_check("ロード", saved and loaded and resumed and seen[0] == seen[1] and not slot.choosing)
 	_end()
 	GameStart.continues_power_ups = false

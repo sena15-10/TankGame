@@ -41,6 +41,9 @@ var placer_id: int = 0
 var placed_by_enemy: bool = false
 ## この地雷の爆風の半径。「強化あり」のパーツで広くなる。
 var blast_radius: float = BLAST_RADIUS
+## この地雷の、自動で爆発するまでの時間と、近づいても反応しない時間（秒）。「強化あり」のおまけで変わる。
+var fuse_seconds: float = FUSE_SECONDS
+var arm_seconds: float = ARM_SECONDS
 
 var _elapsed: float = 0.0
 var _exploded: bool = false
@@ -64,10 +67,10 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_elapsed += delta
-	if _elapsed >= FUSE_SECONDS:
+	if _elapsed >= fuse_seconds:
 		explode()
 		return
-	if _elapsed >= ARM_SECONDS and _is_tank_near():
+	if _elapsed >= arm_seconds and _is_tank_near():
 		explode()
 		return
 	_update_lamp()
@@ -140,10 +143,10 @@ func _is_tank_near() -> bool:
 
 
 func _is_lamp_on() -> bool:
-	if _elapsed < ARM_SECONDS:
+	if _elapsed < arm_seconds:
 		return false
 	var blink: float = BLINK_SECONDS
-	if _elapsed >= FUSE_SECONDS - WARNING_SECONDS:
+	if _elapsed >= fuse_seconds - WARNING_SECONDS:
 		blink = WARNING_BLINK_SECONDS
 	return fmod(_elapsed, blink * 2.0) < blink
 

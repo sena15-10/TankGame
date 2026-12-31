@@ -1,10 +1,11 @@
 class_name PowerUps
 extends RefCounted
 ## 「強化あり」（仕様書 4-8）のパーツの表と、いま持っているパーツ。
+## おまけ（10・20・30・40面のクリアで、くじで1つもらう小さなパーツ）は、選ぶパーツとは別の表 EXTRAS に分ける。
 ## 表には、名前・めずらしさ・型・いちばん上の Lv・カードに出す説明（Lv ごと）を書く。効き目の数もここにまとめる。
 ## どのパーツが候補に出るかは PowerUpDraw、カードの見た目は PowerUpSelect が決める。
 
-enum Rarity { NORMAL, RARE, SUPER_RARE }
+enum Rarity { NORMAL, RARE, SUPER_RARE, EXTRA }
 ## パーツの型。候補は「集めている型」と「まだ持っていない型」から出す（PowerUpDraw）。レアと超レアは NONE。
 enum Group { NONE, BOUNCE, BULLET, MINE, MOVE }
 
@@ -42,6 +43,13 @@ const BLAST_ARMOR: StringName = &"own_mine_guard"
 const AEGIS_BARRIER: StringName = &"barrier"
 const MINE_JAMMER: StringName = &"enemy_mine_guard"
 const PIERCE_CANNON: StringName = &"pierce"
+const QUICK_MINE: StringName = &"quick_mine"
+const LONG_MINE: StringName = &"long_mine"
+const SLIM_BODY: StringName = &"small_body"
+const MINE_SCOPE: StringName = &"mine_glasses"
+const GHOST_EYE: StringName = &"find_white"
+const REVENGE_TIME: StringName = &"recover"
+const LUCKY_CLOVER: StringName = &"good_luck"
 
 ## Lv ごとの数（0番目はパーツなし。自機のデータ data/player_stats.tres の値に、足す・掛ける）。
 const EXTRA_BOUNCES: Array[int] = [0, 1, 2]
@@ -58,6 +66,13 @@ const HEAVY_BULLET_RADIUS: float = 7.0
 const IRON_PASSES: int = 1
 ## イージスバリアで防げる回数（取ったときと、5の倍数の面をクリアしたときに、ここまでもどる）。
 const BARRIER_COUNT: int = 1
+## おまけの数。
+const QUICK_MINE_ARM_SECONDS: float = 1.2
+const LONG_MINE_FUSE_SECONDS: float = 15.0
+const SLIM_BODY_RATE: float = 0.9
+const REVENGE_SECONDS: float = 1.0
+## ゴーストアイがあるときの、白の性能の上書き（消えるまでの秒数と、撃ったときに見える秒数）。
+const GHOST_EYE_STATS: Dictionary = {&"ghost_hide_delay": 5.0, &"ghost_reveal_seconds": 1.0}
 
 ## いま効き目まで作ってあるパーツ。候補には、ここにあるものだけが出る（選んでも何も起きないカードを出さないため）。
 ## アイコンの絵は、パーツの名前と同じファイル（assets/power_ups/名前.png）。
@@ -96,10 +111,23 @@ static var PARTS: Dictionary[StringName, Part] = {
 			["弾が、敵と敵の弾をつらぬいて進む"]),
 }
 
+## おまけの表。
+static var EXTRAS: Dictionary[StringName, Part] = {
+	QUICK_MINE: Part.new("クイックマイン", Rarity.EXTRA, Group.NONE, ["自分の地雷が、置いて1.2秒後から反応する"]),
+	LONG_MINE: Part.new("ロングマイン", Rarity.EXTRA, Group.NONE, ["自分の地雷が、15秒たつまで残る"]),
+	SLIM_BODY: Part.new("スリムボディ", Rarity.EXTRA, Group.NONE, ["戦車の当たり判定が、1割小さくなる"]),
+	MINE_SCOPE: Part.new("マインスコープ", Rarity.EXTRA, Group.NONE, ["敵の地雷の爆風の広さが、赤い点の円で見える"]),
+	GHOST_EYE: Part.new("ゴーストアイ", Rarity.EXTRA, Group.NONE, ["白が消えるまで5秒、撃つと1秒見える"]),
+	REVENGE_TIME: Part.new("リベンジタイム", Rarity.EXTRA, Group.NONE, ["ミスのやり直しで、敵が撃たない時間が1秒長い"]),
+	LUCKY_CLOVER: Part.new("ラッキークローバー", Rarity.EXTRA, Group.NONE, ["レアと超レアが出やすくなる"]),
+}
+
 ## 持っているパーツ → Lv（1 から）。持っていないパーツは入れない。
 var levels: Dictionary[StringName, int] = {}
 ## イージスバリアの残り。0 なら、もう使ったか、持っていない。
 var barrier_left: int = 0
+## もらったおまけ（もらった順）。
+var extras: Array[StringName] = []
 
 
 func level_of(id: StringName) -> int:
@@ -108,6 +136,10 @@ func level_of(id: StringName) -> int:
 
 func has(id: StringName) -> bool:
 	return level_of(id) > 0
+
+
+func has_extra(id: StringName) -> bool:
+	return extras.has(id)
 
 
 ## まだ取れるか（いちばん上の Lv まで取っていないか）。

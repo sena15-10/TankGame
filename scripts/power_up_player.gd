@@ -19,9 +19,19 @@ func _ready() -> void:
 		guide.smart = power_ups.has(PowerUps.TRACE_SIGHT)
 		guide.max_bounces = stats.max_bounces
 		guide.bullet_radius = _bullet_radius()
+	if power_ups.has_extra(PowerUps.SLIM_BODY):
+		_shrink_body()
 	if power_ups.barrier_left > 0:
 		_barrier = BarrierRing.new()
 		add_child(_barrier)
+
+
+## スリムボディの分だけ、当たり判定を小さくする。形はほかの戦車と共通のものなので、写しを変える。
+func _shrink_body() -> void:
+	var shape_node: CollisionShape2D = $CollisionShape2D as CollisionShape2D
+	var circle: CircleShape2D = shape_node.shape.duplicate() as CircleShape2D
+	circle.radius *= PowerUps.SLIM_BODY_RATE
+	shape_node.shape = circle
 
 
 func _bullet_radius() -> float:
@@ -64,3 +74,7 @@ func triggers_mine(mine: Mine) -> bool:
 
 func _prepare_mine(mine: Mine) -> void:
 	mine.blast_radius *= PowerUps.BLAST_RATES[power_ups.level_of(PowerUps.BIG_BLAST)]
+	if power_ups.has_extra(PowerUps.QUICK_MINE):
+		mine.arm_seconds = PowerUps.QUICK_MINE_ARM_SECONDS
+	if power_ups.has_extra(PowerUps.LONG_MINE):
+		mine.fuse_seconds = PowerUps.LONG_MINE_FUSE_SECONDS

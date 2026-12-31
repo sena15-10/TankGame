@@ -19,6 +19,10 @@ var power_ups: PowerUps = PowerUps.new()
 var _draw_seed: int = 0
 ## いまのクリアで増えた残機（選ぶ画面にも出す）。
 var _gained_lives: int = 0
+## いまのクリアでもらったおまけ（なければ空）。
+var _gained_extra: StringName = &""
+## ミスのあとのやり直しか（リベンジタイムが効く）。
+var _is_retry: bool = false
 ## 面を始めるかわりに、前の面のカードを選ぶ画面から始めるか（選ぶ前にやめたゲームを、ロードしたとき）。
 var _resumes_choice: bool = false
 ## いまの面の、敵の強化。
@@ -51,6 +55,7 @@ func _start_new_game() -> void:
 		if slot.can_continue():
 			power_ups.levels = slot.levels
 			power_ups.barrier_left = slot.barrier_left
+			power_ups.extras = slot.extras
 			_draw_seed = slot.run_seed
 			_resumes_choice = slot.choosing
 	super()
@@ -70,11 +75,15 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 		_stage_number = stage_number - 1
 		_stats.reached_stage = _stage_number
 		_gained_lives = 0
+		_gained_extra = &""
 		_phase = Phase.CLEARED
 		_result_screen.hide()
 		_go_to_next_stage()
 		return
+	_is_retry = keep_defeated
 	super(stage_number, keep_defeated)
+	if _world != null and power_ups.has_extra(PowerUps.MINE_SCOPE):
+		_world.add_child(MineScope.new())
 	if _world != null and power_ups.has(PowerUps.SNIPE_SCAN):
 		_world.add_child(EnemyAimLines.new(power_ups.level_of(PowerUps.SNIPE_SCAN)))
 
@@ -87,6 +96,9 @@ func _prepare_world() -> void:
 ## 敵のくじは、カードのくじと同じもとから、面と色ごとに引く（EnemyBoosts）。
 func _stat_overrides() -> Dictionary[String, Dictionary]:
 	_boosts = EnemyBoosts.new(_stage_data.enemy_types, _stage_number, _draw_seed, DIFFICULTY_DATA, _difficulty)
+	if power_ups.has_extra(PowerUps.GHOST_EYE):
+		var white: Dictionary = _boosts.overrides.get_or_add("white", {})
+		white.merge(PowerUps.GHOST_EYE_STATS, true)
 	return _boosts.overrides
 
 
@@ -95,7 +107,12 @@ func _enemy_boosts() -> EnemyBoosts:
 
 
 func _prepare_seconds() -> float:
-	return super() + (PowerUps.FIRST_STRIKE_SECONDS if power_ups.has(PowerUps.FIRST_STRIKE) else 0.0)
+	var seconds: float = super()
+	if power_ups.has(PowerUps.FIRST_STRIKE):
+		seconds += PowerUps.FIRST_STRIKE_SECONDS
+	if _is_retry and power_ups.has_extra(PowerUps.REVENGE_TIME):
+		seconds += PowerUps.REVENGE_SECONDS
+	return seconds
 
 
 func _show_clear(bonus_lives: int) -> void:
@@ -116,7 +133,8 @@ func _go_to_next_stage() -> void:
 	if _world != null:
 		_world.process_mode = Node.PROCESS_MODE_DISABLED
 	_show_message("", "")
-	_select.open(_stage_number, power_ups, candidates, _lives.count, _gained_lives, life_card)
+	_select.open(_stage_number, power_ups, candidates, _lives.count, _gained_lives, life_card,
+			_gained_extra)
 
 
 func _on_card_selected(id: StringName) -> void:
@@ -133,10 +151,14 @@ func _save() -> PowerUpSave:
 	return PowerUpSave.new(save_path)
 
 
-## 面をクリアしたら残す。カードを選ぶ面なら、選ぶ前だと書いておく。バリアは、残す前にもどす。
+## 面をクリアしたら残す。カードを選ぶ面なら、選ぶ前だと書いておく。バリアをもどすのと、
+## おまけをもらうのは、残す前に済ませる。
 func _save_progress(stage: int) -> void:
 	if PowerUpDraw.has_choice(stage - 1, _stage_count):
 		power_ups.restore_barrier()
+	_gained_extra = PowerUpDraw.draw_extra(power_ups, stage - 1, _stage_count, _draw_seed)
+	if _gained_extra != &"":
+		power_ups.extras.append(_gained_extra)
 	_record_progress(stage, PowerUpDraw.has_choice(stage - 1, _stage_count))
 
 
@@ -147,6 +169,7 @@ func _record_progress(stage: int, choosing: bool) -> void:
 	slot.run_seed = _draw_seed
 	slot.levels = power_ups.levels
 	slot.barrier_left = power_ups.barrier_left
+	slot.extras = power_ups.extras
 	if _save().record(_difficulty, slot) != OK:
 		push_warning("強化ありのセーブができなかった: " + save_path)
 

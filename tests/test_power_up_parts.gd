@@ -20,6 +20,7 @@ func _ready() -> void:
 	await _check_barrier()
 	await _check_mine_jammer()
 	await _check_pierce()
+	await _check_extras()
 	print("パーツの効き目の確認: " + " / ".join(_results))
 	print("結果: " + ("NG" if _failed else "全部 OK"))
 
@@ -190,6 +191,26 @@ func _check_pierce() -> void:
 	_check("ピアスキャノン", beaten == [1, 2] and offered and not power_ups.is_offered(PowerUps.IRON_BULLET))
 
 
+## おまけの地雷の秒数・当たり判定の大きさ・爆風の円。ほかの戦車の当たり判定は変わらない。
+func _check_extras() -> void:
+	await _build({}, [PowerUps.QUICK_MINE, PowerUps.LONG_MINE, PowerUps.SLIM_BODY])
+	var mine: Mine = _place_mine()
+	var ok: bool = is_equal_approx(mine.arm_seconds, 1.2) and is_equal_approx(mine.fuse_seconds, 15.0)
+	ok = ok and is_equal_approx(_body_radius(_player), _body_radius(_world.get_enemies()[0]) * 0.9)
+	var scope: MineScope = MineScope.new()
+	_world.add_child(scope)
+	await _frames(2)
+	ok = ok and scope._dots.is_empty()
+	mine.setup(_world.get_enemies()[0])
+	await _frames(2)
+	_check("おまけ", ok and not scope._dots.is_empty()
+			and is_equal_approx(scope._dots[0].distance_to(mine.global_position), Mine.BLAST_RADIUS))
+
+
+func _body_radius(tank: Tank) -> float:
+	return ((tank.get_node("CollisionShape2D") as CollisionShape2D).shape as CircleShape2D).radius
+
+
 func _survives_mine(by_enemy: bool) -> bool:
 	var mine: Mine = _place_mine()
 	if by_enemy:
@@ -223,7 +244,7 @@ func _last_bullet() -> Bullet:
 
 
 ## levels のパーツを持った自機を、1面に置く。敵は撃たず、動かない。
-func _build(levels: Dictionary) -> void:
+func _build(levels: Dictionary, extras: Array[StringName] = []) -> void:
 	if _world != null:
 		_world.queue_free()
 		await _frames(1)
@@ -231,6 +252,7 @@ func _build(levels: Dictionary) -> void:
 	for id: StringName in levels:
 		for count: int in levels[id]:
 			power_ups.add(id)
+	power_ups.extras.assign(extras)
 	_world = World.new()
 	add_child(_world)
 	_world.power_ups = power_ups
