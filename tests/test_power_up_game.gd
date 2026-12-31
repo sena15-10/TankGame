@@ -112,13 +112,10 @@ func _check_lives() -> void:
 	_check("残機の数え方", one and lives.card_count(45) == 0 and lives.add_clear(25) == 0 and lives.card_count(25) == 0)
 
 
-## いまの自機の性能が、持っているパーツのとおりか（もとの性能のままでないかも見る）。
+## いまの自機が、持っているパーツのとおりか（パーツごとの効き目は、test_power_up_parts で調べる）。
 func _has_part_stats() -> bool:
-	var stats: TankStats = _game._world.player.stats
-	var base: TankStats = PowerUpGame.PLAYER_STATS
-	var want: TankStats = _game.power_ups.make_stats(base)
-	var values: Callable = func(of: TankStats) -> Array: return [of.max_bounces, of.bullet_speed, of.max_mines, of.move_speed]
-	return values.call(stats) == values.call(want) and values.call(stats) != values.call(base)
+	var player: PowerUpPlayer = _game._world.player as PowerUpPlayer
+	return player != null and not player.power_ups.levels.is_empty() and player.power_ups.levels == _game.power_ups.levels
 
 
 func _start_at(stage: int) -> void:

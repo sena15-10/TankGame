@@ -9,8 +9,6 @@ extends "res://scripts/game.gd"
 ##   持って、着いた面から始める。カードを選ぶ前にやめたときは、選ぶ画面から始める
 ## シーン（scenes/power_up_game.tscn）は main.tscn と同じ中身で、スクリプトだけがちがう。
 
-## 自機のもとの性能。
-const PLAYER_STATS: TankStats = preload("res://data/player_stats.tres")
 
 ## リザルトに出す、強化ありだけの記録。%s に難易度の名前と、どこまで行ったかが入る。
 const RECORD_TEXT: String = "強化あり（%s）の記録：%s"
@@ -78,7 +76,11 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 
 func _prepare_world() -> void:
 	super()
-	_world.player_stats = power_ups.make_stats(PLAYER_STATS)
+	_world.power_ups = power_ups
+
+
+func _prepare_seconds() -> float:
+	return super() + (PowerUps.FIRST_STRIKE_SECONDS if power_ups.has(PowerUps.FIRST_STRIKE) else 0.0)
 
 
 func _show_clear(bonus_lives: int) -> void:

@@ -30,12 +30,19 @@ const BOUNCE_BULLET: StringName = &"bounce_bullet"
 const FAST_BULLET: StringName = &"fast_bullet"
 const MORE_MINES: StringName = &"more_mines"
 const FAST_TANK: StringName = &"fast_tank"
+const TRACE_SIGHT: StringName = &"aim_line"
+const BIG_BLAST: StringName = &"big_blast"
+const FIRST_STRIKE: StringName = &"first_move"
 
 ## Lv ごとの数（0番目はパーツなし。自機のデータ data/player_stats.tres の値に、足す・掛ける）。
 const EXTRA_BOUNCES: Array[int] = [0, 1, 2]
 const BULLET_SPEED_RATES: Array[float] = [1.0, 1.2, 1.4]
 const EXTRA_MINES: Array[int] = [0, 1, 2]
 const MOVE_SPEED_RATES: Array[float] = [1.0, 1.15, 1.3]
+## 地雷の爆風の半径（1.5 マス → 1.8 → 2.1）。
+const BLAST_RATES: Array[float] = [1.0, 1.2, 1.4]
+## ファーストストライクで、じゅんびタイムに足す秒数。
+const FIRST_STRIKE_SECONDS: float = 1.0
 
 ## いま効き目まで作ってあるパーツ。候補には、ここにあるものだけが出る（選んでも何も起きないカードを出さないため）。
 ## アイコンの絵は、パーツの名前と同じファイル（assets/power_ups/名前.png）。
@@ -48,6 +55,12 @@ static var PARTS: Dictionary[StringName, Part] = {
 			["地雷を3個まで置ける", "地雷を4個まで置ける"]),
 	FAST_TANK: Part.new("ターボエンジン", Rarity.NORMAL, Group.MOVE,
 			["戦車の速さが1.15倍", "戦車の速さが1.3倍"]),
+	TRACE_SIGHT: Part.new("トレースサイト", Rarity.NORMAL, Group.BOUNCE,
+			["エイム線が、跳ね返りの先まで見える"]),
+	BIG_BLAST: Part.new("メガブラスト", Rarity.NORMAL, Group.MINE,
+			["自分の地雷の爆風が1.2倍に広がる", "自分の地雷の爆風が1.4倍に広がる"]),
+	FIRST_STRIKE: Part.new("ファーストストライク", Rarity.NORMAL, Group.MOVE,
+			["面の始まりで、敵が撃たない時間が1秒長い"]),
 }
 
 ## 持っているパーツ → Lv（1 から）。持っていないパーツは入れない。
@@ -56,6 +69,10 @@ var levels: Dictionary[StringName, int] = {}
 
 func level_of(id: StringName) -> int:
 	return levels.get(id, 0)
+
+
+func has(id: StringName) -> bool:
+	return level_of(id) > 0
 
 
 ## まだ取れるか（いちばん上の Lv まで取っていないか）。

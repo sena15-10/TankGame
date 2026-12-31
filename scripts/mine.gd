@@ -39,6 +39,8 @@ var placer_id: int = 0
 ## 敵が置いた地雷か。敵が置いた地雷は、自機が近づいたときだけ爆発する
 ## （敵どうしで勝手に自滅していかないようにするため。時間切れと、弾が当たったときは爆発する）。
 var placed_by_enemy: bool = false
+## この地雷の爆風の半径。「強化あり」のパーツで広くなる。
+var blast_radius: float = BLAST_RADIUS
 
 var _elapsed: float = 0.0
 var _exploded: bool = false
@@ -89,7 +91,7 @@ func explode() -> void:
 	exploded.emit()
 
 	var circle: CircleShape2D = CircleShape2D.new()
-	circle.radius = BLAST_RADIUS
+	circle.radius = blast_radius
 	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
 	query.shape = circle
 	query.transform = Transform2D(0.0, global_position)
@@ -118,6 +120,8 @@ func _show_explosion() -> void:
 	var explosion: Explosion = EXPLOSION_SCENE.instantiate() as Explosion
 	explosion.position = position
 	explosion.setup_mine()
+	# 広い爆風は、絵も同じだけ大きくする（どこまで届くかが、見て分かるように）。
+	explosion.scale = Vector2.ONE * (blast_radius / BLAST_RADIUS)
 	get_parent().add_child(explosion)
 
 

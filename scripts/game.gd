@@ -350,7 +350,7 @@ func _on_phase_timer_timeout() -> void:
 		Phase.INTRO:
 			_world.process_mode = Node.PROCESS_MODE_INHERIT
 			# じゅんびタイム: 動き始めてからしばらくは、敵に弾を撃たせない。
-			_world.hold_enemy_fire(PREPARE_SECONDS)
+			_world.hold_enemy_fire(_prepare_seconds())
 			_phase = Phase.PLAYING
 			_stage_intro.hide()
 			_show_message("", "")
@@ -364,6 +364,11 @@ func _on_phase_timer_timeout() -> void:
 				ScreenWipe.run(self, _start_stage.bind(_stage_number, true))
 		Phase.GAME_OVER, Phase.ALL_CLEAR:
 			_show_result()
+
+
+## じゅんびタイムの長さ（秒）。
+func _prepare_seconds() -> float:
+	return PREPARE_SECONDS
 
 
 ## クリア表示のあと、次の面へ進む（「強化あり」では、先にパーツを選ぶ）。

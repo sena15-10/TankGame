@@ -295,10 +295,16 @@ func try_place_mine() -> bool:
 	var mine: Mine = MINE_SCENE.instantiate() as Mine
 	mine.position = position
 	mine.setup(self)
+	_prepare_mine(mine)
 	count_mine(mine)
 	get_parent().add_child(mine)
 	Sfx.play(self, Sfx.MINE_PLACE)
 	return true
+
+
+## 置く地雷に、この戦車だけの決まりを付ける（ツリーに入れる前に呼ぶ）。「強化あり」の自機（PowerUpPlayer）が使う。
+func _prepare_mine(_mine: Mine) -> void:
+	pass
 
 
 ## mine を、この戦車が置いた数に入れる（消えたら自動で減る）。Wi-Fi で届いた地雷を数えるのにも使う。
