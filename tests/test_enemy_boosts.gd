@@ -1,11 +1,15 @@
 extends Node
-## 「強化あり」の敵の強化の確認用（仕様書 4-8）。次のことを自動で調べて OK / NG を出したあと、41面の開始表示を出したままにする:
+## 「強化あり」の敵の強化の確認用（仕様書 4-8）。次のことを自動で調べて OK / NG を出したあと、41面の一時停止の画面を
+## 出したままにする（右に「この面の敵の強化」の表が出る）:
 ## ・はじめの面: 5面までは、何も上がらない
 ## ・1つだけ: くじの色は、上がる性能がいつも1つ。くじに入る性能は、どれも出る
 ## ・同じくじ: 同じゲームの同じ面なら、何度やっても同じ
 ## ・決まった色: 黒・灰＋茶・白は決まった数、ピンクと金は変わらない
 ## ・上限: ねらい撃ち率 95%・回避率 90% などをこえず、もとの数より下がることもない（全部の難易度・面・色）
 ## ・赤の反射: くじに当たった1周は、まっすぐ撃てる所でも跳ね返りでねらい、跳ね返る線がなければまっすぐ撃つ
+## ・上げ幅: 上げる前とあとの数が、性能の上書きと合っている。字は「20% → 25%」「4回に1回」のように出る
+## ・一時停止: 一時停止の画面に、強くなった色ごとの行と、上がった性能の数だけ札が出る。強くならない面と、
+## 　「強化あり」でない遊び方では出ない。開始表示には、札を出さない
 
 const DIFFICULTY_DATA: Difficulty = preload("res://data/difficulty.tres")
 const TYPES: Array[String] = ["gray", "brown", "blue", "yellow", "lime", "purple", "red", "orange", "cyan",
@@ -13,6 +17,9 @@ const TYPES: Array[String] = ["gray", "brown", "blue", "yellow", "lime", "purple
 const NORMAL: Difficulty.Level = Difficulty.Level.NORMAL
 const SEEDS: int = 60
 const RED_SCENE: PackedScene = preload("res://scenes/enemy_red.tscn")
+const PAUSE_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
+const SHOWN_STAGE: int = 41
+const SETTINGS_PATH: String = "user://test_enemy_boosts_settings.cfg"
 
 var _results: PackedStringArray = PackedStringArray()
 var _failed: bool = false
@@ -25,9 +32,10 @@ func _ready() -> void:
 	_check("決まった色", _check_fixed())
 	_check("上限", _check_limits())
 	_check("赤の反射", await _check_bounce())
+	_check("上げ幅", _check_changes())
+	_check("一時停止", await _check_pause())
 	print("敵の強化の確認: " + " / ".join(_results))
 	print("結果: " + ("NG" if _failed else "全部 OK"))
-	_show_intro()
 
 
 func _make(stage: int, run_seed: int, level: Difficulty.Level = NORMAL) -> EnemyBoosts:
@@ -116,12 +124,75 @@ func _check_bounce() -> bool:
 	return bounced == [true, true, false, true]
 
 
-func _show_intro() -> void:
+func _check_changes() -> bool:
+	var ok: bool = true
+	for run_seed: int in SEEDS:
+		var boosts: EnemyBoosts = _make(13, run_seed)
+		for type: String in boosts.kinds:
+			var rows: Array = boosts.changes[type]
+			ok = ok and rows.size() == boosts.kinds[type].size()
+			for row: Array in rows:
+				# 上げたあとの数は、性能の上書きに入っている数と同じ。上げる前より下がらない（連射だけは、間隔がちぢむ）。
+				var after: float = row[2]
+				ok = ok and boosts.overrides[type].values().any(func(value: Variant) -> bool: return is_equal_approx(float(value), after))
+				ok = ok and (after < row[1] if row[0] == EnemyBoosts.Kind.RAPID else after > row[1])
+	var texts: Array[String] = [EnemyBoosts.describe(EnemyBoosts.Kind.DODGE, 0.2, 0.25),
+			EnemyBoosts.describe(EnemyBoosts.Kind.DODGE, 0.3, 0.315),
+			EnemyBoosts.describe(EnemyBoosts.Kind.SPEED, 4.8 * Constants.TILE_SIZE, 5.04 * Constants.TILE_SIZE),
+			EnemyBoosts.describe(EnemyBoosts.Kind.BOUNCE, 0.0, 0.25), EnemyBoosts.describe(EnemyBoosts.Kind.BULLETS, 1.0, 2.0),
+			EnemyBoosts.describe(EnemyBoosts.Kind.MINES, 2.0, 3.0), EnemyBoosts.describe(EnemyBoosts.Kind.RAPID, 0.2, 0.18)]
+	var expected: Array[String] = ["20% → 25%", "30% → 31.5%", "4.8 → 5.0", "4回に1回", "1発 → 2発", "2個 → 3個", "0.20秒 → 0.18秒"]
+	if not ok or texts != expected:
+		print("  上げ幅: 数 %s・字 %s" % [ok, texts])
+	return ok and texts == expected
+
+
+## 一時停止の画面に表が出るか。終わったら、41面の表を出したままにする。
+func _check_pause() -> bool:
+	var pause: PauseMenu = PAUSE_SCENE.instantiate() as PauseMenu
+	pause.settings_path = SETTINGS_PATH
+	add_child(pause)
+	# 「強化あり」でない遊び方（null）と、まだ強くならない面では、出ない。
+	pause.show_enemy_boosts(null)
+	pause.open()
+	var none: bool = pause.find_child("BoostsPanel", true, false) == null
+	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(SHOWN_STAGE), NORMAL)
+	pause.show_enemy_boosts(EnemyBoosts.new(data.enemy_types, 3, 5, DIFFICULTY_DATA, NORMAL))
+	var early: bool = not (pause.find_child("BoostsPanel", true, false) as Control).visible
+	var boosts: EnemyBoosts = EnemyBoosts.new(data.enemy_types, SHOWN_STAGE, 5, DIFFICULTY_DATA, NORMAL)
+	pause.show_enemy_boosts(boosts)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var panel: Control = pause.find_child("BoostsPanel", true, false) as Control
+	var badges: int = 0
+	for rows: Array in boosts.changes.values():
+		badges += rows.size()
+	var shown: bool = panel.is_visible_in_tree() and panel.find_children("Row_*", "HBoxContainer", true, false).size() == boosts.changes.size() \
+			and _count_badges(panel) == badges and badges > 0
+	# 表は画面の中に入り、まん中のボタンに重ならない。設定画面より後ろにある。
+	var buttons: Control = pause.get_node("Content") as Control
+	var placed: bool = get_viewport().get_visible_rect().encloses(panel.get_global_rect()) \
+			and not panel.get_global_rect().intersects(buttons.get_global_rect()) \
+			and panel.get_index() < pause.get_node("SettingsScreen").get_index()
+	# 開始表示には、札を出さない。
 	var intro: StageIntro = StageIntro.new()
 	add_child(intro)
 	intro.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var data: StageData = StageLoader.load_stage(StageLoader.stage_path(41), NORMAL)
-	intro.show_enemies(data, "", [], true, EnemyBoosts.new(data.enemy_types, 41, 5, DIFFICULTY_DATA, NORMAL))
+	intro.show_enemies(data)
+	var plain: bool = _count_badges(intro) == 0
+	intro.queue_free()
+	if not (none and early and shown and placed and plain):
+		print("  一時停止: なし %s・はじめの面 %s・出る %s（札 %d/%d）・場所 %s %s・開始表示 %s" % [none, early, shown,
+				_count_badges(panel), badges, placed, panel.get_global_rect(), plain])
+	return none and early and shown and placed and plain
+
+
+func _count_badges(parent: Node) -> int:
+	var count: int = 0
+	for node: Node in parent.find_children("*", "Control", true, false):
+		if node is BoostBadge:
+			count += 1
+	return count
 
 
 func _check(check_name: String, ok: bool) -> void:
