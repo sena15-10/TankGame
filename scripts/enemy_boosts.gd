@@ -8,10 +8,10 @@ extends RefCounted
 
 enum Kind { AIM, DODGE, SPEED, BOUNCE, BULLETS, MINES, LEAD, RAPID }
 
-## 開始表示の、台数の下に出す印。
+## 開始表示の札（BoostBadge）に出す名前。
 const LABELS: Dictionary[Kind, String] = {
-	Kind.AIM: "ねらい↑", Kind.DODGE: "よける↑", Kind.SPEED: "弾速↑", Kind.BOUNCE: "反射↑",
-	Kind.BULLETS: "弾+1", Kind.MINES: "地雷+1", Kind.LEAD: "先読み↑", Kind.RAPID: "連射↑",
+	Kind.AIM: "ねらい", Kind.DODGE: "よける", Kind.SPEED: "弾速", Kind.BOUNCE: "反射",
+	Kind.BULLETS: "弾+1", Kind.MINES: "地雷+1", Kind.LEAD: "先読み", Kind.RAPID: "連射",
 }
 ## 段が変わる面（この面から）。
 const TIER_FIRST_STAGES: Array[int] = [6, 21, 36]
@@ -53,13 +53,15 @@ const MAX_ORANGE_SPEED: float = 7.9 * Constants.TILE_SIZE
 var overrides: Dictionary[String, Dictionary] = {}
 ## 色 → 上がった性能。上がっていない色は入れない。
 var kinds: Dictionary[String, Array] = {}
+## 上げ幅の段（0 から）。まだ上がらない面では -1。
+var tier: int = -1
 
 
 ## types は、この面に出る敵の色。difficulty は、難易度の倍率と強化のデータ。
 func _init(types: Array[String], stage_number: int, run_seed: int, difficulty: Difficulty,
 		level: Difficulty.Level) -> void:
 	overrides = difficulty.get_stat_overrides(level).duplicate(true)
-	var tier: int = tier_of(stage_number)
+	tier = tier_of(stage_number)
 	if tier < 0:
 		return
 	for type: String in types:
@@ -93,14 +95,6 @@ static func tier_of(stage_number: int) -> int:
 		if stage_number >= first:
 			tier += 1
 	return tier
-
-
-## 開始表示の印の文字（例: 「連射↑ 弾+1」）。上がっていなければ空。
-func label_of(type: String) -> String:
-	var parts: PackedStringArray = PackedStringArray()
-	for kind: Kind in kinds.get(type, []):
-		parts.append(LABELS[kind])
-	return " ".join(parts)
 
 
 ## 性能 kind を上げたときの上書き。上がらない（もう上限・この段ではまだ）なら空。
