@@ -10,6 +10,8 @@ extends ScrollContainer
 signal play_pressed(row: MyStageRow)
 ## 行の「編集」が押された。
 signal edit_pressed(row: MyStageRow)
+## 行の「名前」が押された。
+signal rename_pressed(row: MyStageRow)
 
 const ROW_SEPARATION: int = 10
 ## これより短くなぞっただけなら、一覧は動かさない（ボタンを押すときの、指の小さなずれのため。px）。
@@ -96,6 +98,9 @@ func set_touch(touch: bool) -> void:
 		if focused != null and row.is_ancestor_of(focused) and get_global_rect().intersects(row.get_global_rect()):
 			kept = row
 		row.set_touch(touch)
+	# 「名前」は PC だけに出るので、選べるボタンが変わる（一覧を並べる前は、つなぐ相手がまだないので、しない）。
+	if _above != null and _below != null:
+		_link_focus()
 	if kept != null:
 		_show_row(kept)
 
@@ -128,12 +133,13 @@ func _add_next_row() -> void:
 	_rows.add_child(row)
 	row.edit_pressed.connect(func() -> void: edit_pressed.emit(row))
 	row.play_pressed.connect(func() -> void: play_pressed.emit(row))
+	row.rename_pressed.connect(func() -> void: rename_pressed.emit(row))
 	for button: Button in row.buttons():
 		button.focus_entered.connect(_on_row_focused.bind(row))
 		button.button_down.connect(_on_button_down.bind(button))
 
 
-## Tab は上から順に、上下は同じ列（「編集」か「遊ぶ」）のとなりの行へ、左右は同じ行の中で移る。
+## Tab は上から順に、上下は同じ列（「名前」「編集」「遊ぶ」）のとなりの行へ、左右は同じ行のとなりのボタンへ移る。
 func _link_focus() -> void:
 	var rows: Array[MyStageRow] = rows_with_buttons()
 	var order: Array[Control] = [_above]
@@ -143,13 +149,14 @@ func _link_focus() -> void:
 	DifficultySelect._link_focus(order)
 	for i: int in rows.size():
 		var buttons: Array[Button] = rows[i].buttons()
-		for button: Button in buttons:
+		for index: int in buttons.size():
+			var button: Button = buttons[index]
 			var upper: Button = _above if i == 0 else rows[i - 1].button_beside(rows[i], button)
 			var lower: Button = _below if i == rows.size() - 1 else rows[i + 1].button_beside(rows[i], button)
 			button.focus_neighbor_top = button.get_path_to(upper)
 			button.focus_neighbor_bottom = button.get_path_to(lower)
-			button.focus_neighbor_left = button.get_path_to(buttons[0])
-			button.focus_neighbor_right = button.get_path_to(buttons[-1])
+			button.focus_neighbor_left = button.get_path_to(buttons[maxi(index - 1, 0)])
+			button.focus_neighbor_right = button.get_path_to(buttons[mini(index + 1, buttons.size() - 1)])
 	if not rows.is_empty():
 		_above.focus_neighbor_bottom = _above.get_path_to(rows[0].main_button())
 		_below.focus_neighbor_top = _below.get_path_to(rows[-1].main_button())

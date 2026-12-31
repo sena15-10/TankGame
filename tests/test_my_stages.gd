@@ -2,7 +2,7 @@ extends Node
 ## 作ったステージの一覧（MyStages。仕様書 8-2）の、PC での確認用。確認用のフォルダにステージのファイルを作り、
 ## タイトル画面から開いて、次のことを自動で調べて OK / NG を出す:
 ## ・並び: 「ステージメイク」で開く。新しい順で、読めないファイルは最後（ボタンなし）。敵のいないステージは「遊ぶ」が押せない
-## ・キー: 矢印キーで行と列を移り、端では「＋ 新しく作る」「もどる」へつながる。選択は後ろのタイトルへ出ない。
+## ・キー: 矢印キーで行と列（「名前」「編集」「遊ぶ」）を移り、端では「＋ 新しく作る」「もどる」へつながる。選択は後ろのタイトルへ出ない。
 ## 　画面の外の行を選ぶと、見える所まで動く。「もどる」を選ぶと、いちばん下の、読めないファイルの行まで見える
 ## ・遊ぶ: Enter で、そのステージを1人で遊ぶ始め方が GameStart に入る
 ## ・人数: スタート位置が2つのステージは「1人」「2人」だけから選ぶ（Wi-Fi は出ない）。Esc で一覧へもどる
@@ -111,7 +111,7 @@ func _check_rows() -> bool:
 	var no_enemy: MyStageRow = _row(NO_ENEMY_FILE)
 	var states: bool = broken.buttons().is_empty() and _texts(broken)[0] == BROKEN_FILE \
 			and _texts(broken)[1].begins_with("読めません: ") and no_enemy.play_button.disabled \
-			and no_enemy.buttons() == ([no_enemy.edit_button] as Array[Button]) and _texts(no_enemy)[1] == MyStageRow.NOT_PLAYABLE_TEXT
+			and no_enemy.buttons() == ([no_enemy.rename_button, no_enemy.edit_button] as Array[Button]) and _texts(no_enemy)[1] == MyStageRow.NOT_PLAYABLE_TEXT
 	var first: Array[String] = _texts(_row("my_stage_01.txt"))
 	var details: bool = first[0] == "たろうの面" and first[1].begins_with("敵 1台 ・ 1人用 ・ 20") \
 			and _texts(_row(TWO_PLAYER_FILE))[1].begins_with("敵 4台 ・ 2人まで ・ 20")
@@ -156,9 +156,10 @@ func _check_keys() -> bool:
 	var right: String = _focus_name()
 	await _press(KEY_RIGHT)
 	var right_end: String = _focus_name()
-	var sides: bool = [left, left_end, same_column, right, right_end] == ["07編", "07編", "06編", "06遊", "06遊"]
+	var sides: bool = [left, left_end, same_column, right, right_end] == ["07編", "07名", "06名", "06編", "06遊"]
 	var tabs: PackedStringArray = PackedStringArray()
-	for step: int in (NAMES.size() - 1) * 2 + 3:
+	# 行のボタンは「名前」「編集」「遊ぶ」の3つ（敵なしの行だけ2つ）。
+	for step: int in (NAMES.size() - 1) * 3 + 4:
 		await _press(KEY_TAB)
 		tabs.append(_focus_name())
 		inside = inside and _focused() != null and _stages().is_ancestor_of(_focused())
@@ -479,7 +480,7 @@ func _focused_row() -> MyStageRow:
 func _focus_name() -> String:
 	var row: MyStageRow = _focused_row()
 	if row != null:
-		return row.entry.file_name.trim_prefix("my_stage_").left(2) + ("遊" if _focused() == row.play_button else "編")
+		return row.entry.file_name.trim_prefix("my_stage_").left(2) + ("遊" if _focused() == row.play_button else "名" if _focused() == row.rename_button else "編")
 	if _focused() == null:
 		return "なし"
 	return {"BackButton": "もどる", "NewButton": "新しく"}.get(String(_focused().name), String(_focused().name)) as String

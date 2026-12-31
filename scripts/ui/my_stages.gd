@@ -2,6 +2,7 @@ class_name MyStages
 extends Control
 ## 作ったステージの一覧の画面（仕様書 8-2）。タイトルの「ステージメイク」で、タイトルの上に重ねて出す。
 ## ・「＋ 新しく作る」と、各行の「編集」で編集画面へ、「遊ぶ」でそのステージで遊ぶ画面（MyStageGame）へ進む
+## ・各行の「名前」で、名前を変える窓（MyStageRename）を開く。変えたら、一覧を読み直して、その行を選んでおく
 ## ・スタート位置が2つ以上あるステージは、遊ぶ前に人数をえらぶ（PlayerSelect。そのステージで遊べる人数まで）
 ## 行の並べ方と動かし方は MyStageList、1行の中身は MyStageRow が受け持つ。
 ## 何が選ばれたかはシグナルで知らせるだけにして、画面の切りかえは、タイトル画面がする。
@@ -31,7 +32,7 @@ const NEW_BUTTON_SIZE: Vector2 = Vector2(300.0, 46.0)
 const BACK_BUTTON_SIZE: Vector2 = Vector2(200.0, 46.0)
 const SEPARATION: int = 10
 ## 画面のはしから中身までのすきま（左右・上・下の px）。
-const MARGINS: Vector3 = Vector3(56.0, 12.0, 12.0)
+const MARGINS: Vector3 = Vector3(24.0, 12.0, 12.0)
 ## タッチのときの大きさとすきま。帯の狭い画面（16:9）では「もどる」がゲームの画面の左上に入るので、一覧がその下から
 ## 始まる高さにする。
 const TOUCH_NEW_BUTTON_SIZE: Vector2 = Vector2(420.0, 72.0)
@@ -50,6 +51,7 @@ var _kit: TouchMenuKit = null
 ## 人数をえらぶ画面（はじめて使うときに作る）と、人数をえらんでいる行。
 var _player_select: PlayerSelect = null
 var _pending_row: MyStageRow = null
+var _rename: MyStageRename = MyStageRename.new()
 
 
 func _init() -> void:
@@ -80,6 +82,9 @@ func _ready() -> void:
 	_list = MyStageList.new()
 	_list.edit_pressed.connect(func(row: MyStageRow) -> void: edit_selected.emit(row.entry.path))
 	_list.play_pressed.connect(_on_play_pressed)
+	_list.rename_pressed.connect(func(row: MyStageRow) -> void: _rename.ask(folder, row.entry))
+	_rename.stage_renamed.connect(open)
+	add_child(_rename)
 	_content.add_child(_list)
 	_back_button = _add_button("BackButton", BACK_TEXT, BACK_BUTTON_SIZE, _back)
 	_back_button.focus_entered.connect(_list.show_end)

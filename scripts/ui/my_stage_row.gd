@@ -1,15 +1,18 @@
 class_name MyStageRow
 extends PanelContainer
-## 作ったステージの一覧（MyStages）の1行（仕様書 8-2）。左から、小さな絵・名前と中身・「編集」・「遊ぶ」。
+## 作ったステージの一覧（MyStages）の1行（仕様書 8-2）。左から、小さな絵・名前と中身・「名前」・「編集」・「遊ぶ」。
+## ・「名前」は、名前を変える窓を開く。PC だけに出す（スマホの画面は、まだ作っていない）
 ## ・敵か 1P のスタート位置がないステージは「遊ぶ」を押せなくして、わけを出す（ファイルを手で書きかえたときだけ起きる）
 ## ・読めないファイルは、名前のかわりにファイルの名前とわけを灰色で出し、ボタンは出さない
 ## ボタンの上からなぞっても一覧が動くように、行の中の部品は、受けた指を親（一覧）へも通す（MOUSE_FILTER_PASS）。
 
 signal play_pressed
 signal edit_pressed
+signal rename_pressed
 
 const PLAY_TEXT: String = "遊ぶ"
 const EDIT_TEXT: String = "編集"
+const RENAME_TEXT: String = "名前"
 ## 中身の行。%d に敵の数、%s に何人で遊べるかと、保存した日時が入る。
 const DETAIL_FORMAT: String = "敵 %d台 ・ %s ・ %s"
 const ONE_PLAYER_TEXT: String = "1人用"
@@ -19,11 +22,13 @@ const BROKEN_FORMAT: String = "読めません: %s"
 ## 小さな絵・名前・ボタンの大きさ。[PC, タッチ]。
 const THUMB_SIZES: Array[Vector2] = [Vector2(104.0, 72.0), Vector2(117.0, 81.0)]
 const NAME_FONT_SIZES: Array[int] = [22, 24]
+const RENAME_SIZES: Array[Vector2] = [Vector2(76.0, 46.0), Vector2(96.0, 76.0)]
 const EDIT_SIZES: Array[Vector2] = [Vector2(96.0, 46.0), Vector2(108.0, 76.0)]
 const PLAY_SIZES: Array[Vector2] = [Vector2(116.0, 46.0), Vector2(136.0, 76.0)]
 const BUTTON_FONT_SIZES: Array[int] = [22, 26]
-## 名前は20文字まで付けられる。この幅（px）に入らない長い名前は、1行に入る大きさまで字を小さくする。
-const NAME_WIDTH: float = 330.0
+## 名前は20文字まで付けられる。この幅（px）に入らない長い名前は、1行に入る大きさまで字を小さくする。[PC, タッチ]。
+## PC は「名前」のボタンがあるぶん、せまい。
+const NAME_WIDTHS: Array[float] = [312.0, 330.0]
 const DETAIL_FONT_SIZE: int = 16
 const SEPARATION: int = 12
 const PANEL_COLOR: Color = Color(0.2, 0.19, 0.18)
@@ -35,6 +40,7 @@ const BROKEN_COLOR: Color = Color(0.62, 0.62, 0.62)
 
 var entry: CustomStageStore.Entry = null
 ## 読めないファイルの行では、小さな絵とボタンは null。
+var rename_button: Button = null
 var edit_button: Button = null
 var play_button: Button = null
 var _thumb: StageThumb = null
@@ -64,6 +70,7 @@ func _init(stage_entry: CustomStageStore.Entry, touch: bool) -> void:
 			BROKEN_COLOR if is_broken else Color.WHITE)
 	_detail_label = _add_label(texts, _detail_text(), BROKEN_COLOR if is_broken else DETAIL_COLOR)
 	if not is_broken:
+		rename_button = _add_button(box, "RenameButton", RENAME_TEXT, rename_pressed)
 		edit_button = _add_button(box, "EditButton", EDIT_TEXT, edit_pressed)
 		play_button = _add_button(box, "PlayButton", PLAY_TEXT, play_pressed)
 		play_button.disabled = not _is_playable()
@@ -75,15 +82,17 @@ func _init(stage_entry: CustomStageStore.Entry, touch: bool) -> void:
 ## 押せるボタン（左から）。読めないファイルの行では空。
 func buttons() -> Array[Button]:
 	var pressable: Array[Button] = []
-	for button: Button in [edit_button, play_button] as Array[Button]:
-		if button != null and not button.disabled:
+	for button: Button in [rename_button, edit_button, play_button] as Array[Button]:
+		if button != null and not button.disabled and button.visible:
 			pressable.append(button)
 	return pressable
 
 
-## となりの行 other のボタン button から、上下の矢印キーで移ってくるボタン。「編集」の列なら「編集」。
+## となりの行 other のボタン button から、上下の矢印キーで移ってくるボタン。「名前」の列なら「名前」、「編集」の列なら「編集」。
 ## 「遊ぶ」を押せない行の「編集」からは「遊ぶ」へ移る（その行を通ったあとも、「遊ぶ」の列を進めるように）。
 func button_beside(other: MyStageRow, button: Button) -> Button:
+	if button == other.rename_button and rename_button.visible:
+		return rename_button
 	return main_button() if button == other.main_button() else edit_button
 
 
@@ -106,19 +115,22 @@ func _apply_look(touch: bool) -> void:
 	var width: float = _name_label.get_theme_font(&"font").get_string_size(_name_label.text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_FONT_SIZES[index]).x
 	_name_label.add_theme_font_size_override(&"font_size",
-			floori(NAME_FONT_SIZES[index] * minf(NAME_WIDTH / maxf(width, 1.0), 1.0)))
+			floori(NAME_FONT_SIZES[index] * minf(NAME_WIDTHS[index] / maxf(width, 1.0), 1.0)))
 	if edit_button == null:
 		return
 	_thumb.custom_minimum_size = THUMB_SIZES[index]
+	rename_button.custom_minimum_size = RENAME_SIZES[index]
+	rename_button.visible = not touch
 	edit_button.custom_minimum_size = EDIT_SIZES[index]
 	play_button.custom_minimum_size = PLAY_SIZES[index]
-	for button: Button in [edit_button, play_button] as Array[Button]:
+	for button: Button in [rename_button, edit_button, play_button] as Array[Button]:
 		button.add_theme_font_size_override(&"font_size", BUTTON_FONT_SIZES[index])
 	if touch:
 		StageMakerStyle.unstyle_button(edit_button)
 		StageMakerStyle.unstyle_button(play_button)
 		TouchMenuLook.paint(play_button, TouchMenuLook.PRIMARY_COLOR)
 	else:
+		StageMakerStyle.style_button(rename_button)
 		StageMakerStyle.style_button(edit_button)
 		StageMakerStyle.style_main_button(play_button)
 
