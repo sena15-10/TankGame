@@ -135,7 +135,8 @@ func _check_keys() -> bool:
 	var visible_ok: bool = true
 	var inside: bool = true
 	# いちばん上の「遊ぶ」から下へ、行の数だけ進むと「もどる」（敵なしの行だけは「編集」に止まる）。
-	for step: int in NAMES.size() + 2:
+	# その次は、見出しの下の切りかえ（「ステージ」）、「＋ 新しく作る」と回る。
+	for step: int in NAMES.size() + 3:
 		await _press(KEY_DOWN)
 		await _frames(2)
 		trail.append(_focus_name())
@@ -145,7 +146,7 @@ func _check_keys() -> bool:
 			visible_ok = visible_ok and _is_shown(row)
 		elif _focus_name() == "もどる":
 			visible_ok = visible_ok and _is_shown(_row(BROKEN_FILE))
-	var down: bool = trail == PackedStringArray(["06遊", "05遊", "04遊", "03編", "02遊", "01遊", "もどる", "新しく", "07遊"])
+	var down: bool = trail == PackedStringArray(["06遊", "05遊", "04遊", "03編", "02遊", "01遊", "もどる", "切りかえ", "新しく", "07遊"])
 	await _press(KEY_LEFT)
 	var left: String = _focus_name()
 	await _press(KEY_LEFT)
@@ -159,7 +160,7 @@ func _check_keys() -> bool:
 	var sides: bool = [left, left_end, same_column, right, right_end] == ["07編", "07名", "06名", "06編", "06遊"]
 	var tabs: PackedStringArray = PackedStringArray()
 	# 行のボタンは「名前」「編集」「遊ぶ」の3つ（敵なしの行だけ2つ）。
-	for step: int in (NAMES.size() - 1) * 3 + 4:
+	for step: int in (NAMES.size() - 1) * 3 + 5:
 		await _press(KEY_TAB)
 		tabs.append(_focus_name())
 		inside = inside and _focused() != null and _stages().is_ancestor_of(_focused())
@@ -323,6 +324,8 @@ func _check_empty() -> bool:
 	await _press(KEY_DOWN)
 	ok = ok and _focus_name() == "もどる"
 	await _press(KEY_DOWN)
+	ok = ok and _focus_name() == "切りかえ"
+	await _press(KEY_DOWN)
 	ok = ok and _focus_name() == "新しく"
 	if not ok:
 		print("  空: 説明 %s・選択 %s" % [stages._empty_label.is_visible_in_tree(), _focus_name()])
@@ -483,7 +486,7 @@ func _focus_name() -> String:
 		return row.entry.file_name.trim_prefix("my_stage_").left(2) + ("遊" if _focused() == row.play_button else "名" if _focused() == row.rename_button else "編")
 	if _focused() == null:
 		return "なし"
-	return {"BackButton": "もどる", "NewButton": "新しく"}.get(String(_focused().name), String(_focused().name)) as String
+	return {"BackButton": "もどる", "NewButton": "新しく", "Tab0": "切りかえ"}.get(String(_focused().name), String(_focused().name)) as String
 
 
 func _press(key: Key) -> void:

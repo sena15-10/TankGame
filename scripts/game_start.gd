@@ -14,6 +14,7 @@ enum Mode {
 	STAGE_SELECT,  ## タイトルの「面をえらぶ（テスト用）」。
 	SPECIAL,  ## タイトルの「スペシャル」。敵の色の戦車に乗って本編の面を戦う。セーブも記録もしない。
 	MY_STAGE,  ## 作ったステージの一覧（MyStages）の「遊ぶ」。作ったステージを1つだけ遊ぶ。セーブも記録もしない。
+	STAGE_SET,  ## ステージ集の画面の「遊ぶ」。作ったステージを順番に続けて遊ぶ。本編のセーブも記録もしない。
 }
 
 const FIRST_STAGE: int = 1
@@ -43,6 +44,10 @@ static var my_stage_path: String = ""
 static var edit_stage_path: String = ""
 ## 次にタイトルを開いたときに、作ったステージの一覧も開くか（遊び終わったとき・編集画面からもどるとき）。
 static var opens_my_stages: bool = false
+## 遊ぶ（遊んでいた）ステージ集のファイル。遊ぶ画面（StageSetGame）が読む。始める面は stage_number。
+static var stage_set_path: String = ""
+## 次にタイトルを開いたときに、ステージ集の画面も開くか（ステージ集を遊び終わったとき）。
+static var opens_stage_sets: bool = false
 
 
 ## この始め方で遊んだとき、どこまで進んだかをセーブするか。本編の「はじめから」と「つづきから」だけセーブする

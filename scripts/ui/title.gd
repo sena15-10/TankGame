@@ -62,6 +62,8 @@ const STAGE_BUTTON_FONT_SIZE: int = 18
 @export_file("*.tscn") var stage_maker_scene_path: String = "res://scenes/ui/stage_maker.tscn"
 ## 作ったステージの一覧の「遊ぶ」で移る、作ったステージで遊ぶ画面のシーン。空にすると、シーンを切り替えない。
 @export_file("*.tscn") var my_stage_scene_path: String = "res://scenes/my_stage_game.tscn"
+## ステージ集で遊ぶ画面（ステージ集の一覧の「遊ぶ」で進む）。
+@export_file("*.tscn") var stage_set_scene_path: String = "res://scenes/stage_set_game.tscn"
 ## 音量の設定のファイル。確認用シーンでは、本物の設定を書きかえないよう別のファイルにする。
 var settings_path: String = GameSettings.DEFAULT_PATH
 ## セーブのファイル。確認用シーンでは、本物の記録を使わないよう別のファイルにする。
@@ -153,6 +155,7 @@ func _ready() -> void:
 	_my_stages.folder = my_stages_folder
 	_my_stages.play_selected.connect(_on_my_stage_play_selected)
 	_my_stages.edit_selected.connect(_on_my_stage_edit_selected)
+	_my_stages.set_play_selected.connect(_on_stage_set_play_selected)
 	_my_stages.cancelled.connect(_stage_make_button.grab_focus)
 	add_child(_my_stages)
 	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初から「はじめから」を選んでおく。
@@ -163,6 +166,9 @@ func _ready() -> void:
 	if GameStart.opens_my_stages:
 		GameStart.opens_my_stages = false
 		_my_stages.open(GameStart.my_stage_path)
+	if GameStart.opens_stage_sets:
+		GameStart.opens_stage_sets = false
+		_my_stages.open_sets(GameStart.stage_set_path)
 
 
 func _on_start_button_pressed() -> void:
@@ -392,6 +398,17 @@ func _on_my_stage_play_selected(path: String, player_count: int) -> void:
 	GameStart.my_stage_path = path
 	if not my_stage_scene_path.is_empty():
 		_leave_to(my_stage_scene_path)
+
+
+## path のステージ集を、stage_number 面目から、player_count 人で遊ぶ（StageSetGame）。
+func _on_stage_set_play_selected(path: String, stage_number: int, player_count: int) -> void:
+	GameStart.mode = GameStart.Mode.STAGE_SET
+	GameStart.course = RunRecord.Course.MAIN
+	GameStart.stage_number = stage_number
+	GameStart.player_count = player_count
+	GameStart.stage_set_path = path
+	if not stage_set_scene_path.is_empty():
+		_leave_to(stage_set_scene_path)
 
 
 ## path の作ったステージを編集画面で開く。空なら、新しいステージから始める。

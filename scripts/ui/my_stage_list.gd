@@ -12,6 +12,8 @@ signal play_pressed(row: MyStageRow)
 signal edit_pressed(row: MyStageRow)
 ## 行の「名前」が押された。
 signal rename_pressed(row: MyStageRow)
+## Tab と矢印キーの順を、つなぎ直した（切りかえのボタンの ←→ を、あとからつなぎ直すため）。
+signal focus_linked
 
 const ROW_SEPARATION: int = 10
 ## これより短くなぞっただけなら、一覧は動かさない（ボタンを押すときの、指の小さなずれのため。px）。
@@ -26,6 +28,8 @@ var _waiting: Array[CustomStageStore.Entry] = []
 ## 一覧のすぐ上とすぐ下のボタン（選択を、行とつなぐため）。
 var _above: Button = null
 var _below: Button = null
+## _above のさらに上のボタン（PC の、切りかえの「ステージ」）。あれば、選択の輪に入れる。
+var top: Control = null
 var _touch: bool = false
 ## 指ではじいた一覧が、まだ流れているか（前のコマから動いたか）と、前のコマの場所。
 var _is_flowing: bool = false
@@ -143,6 +147,8 @@ func _add_next_row() -> void:
 func _link_focus() -> void:
 	var rows: Array[MyStageRow] = rows_with_buttons()
 	var order: Array[Control] = [_above]
+	if top != null and top.is_visible_in_tree():
+		order.push_front(top)
 	for row: MyStageRow in rows:
 		order.append_array(row.buttons())
 	order.append(_below)
@@ -160,6 +166,7 @@ func _link_focus() -> void:
 	if not rows.is_empty():
 		_above.focus_neighbor_bottom = _above.get_path_to(rows[0].main_button())
 		_below.focus_neighbor_top = _below.get_path_to(rows[-1].main_button())
+	focus_linked.emit()
 
 
 ## 流れている一覧を指で止めたときは、指の下のボタンを押したことにしない（止めるつもりのタップで、ステージが始まらない

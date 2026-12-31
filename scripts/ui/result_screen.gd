@@ -9,6 +9,8 @@ signal retry_selected
 signal title_selected
 
 const HEADING_GAME_OVER: String = "GAME OVER"
+## 「やり直す」のかわりの字（set_retry_text）の、左右にあけるすきま（px）。
+const RETRY_TEXT_PADDING: float = 20.0
 const HEADING_ALL_CLEAR: String = "ALL CLEAR"
 ## 作ったステージをクリアしたとき（use_for_my_stage）の、見出し・記録の名前・「やり直す」のかわりの字。
 const HEADING_MY_STAGE: String = "CLEAR"
@@ -66,6 +68,8 @@ var _touch: ResultScreenTouch = null
 var _run_info: RunInfo = null
 ## 作ったステージで遊ぶ画面用か（use_for_my_stage）。
 var _for_my_stage: bool = false
+## 「やり直す」の字を、遊ぶ画面が決めたか（set_retry_text）。やり直す面がもう書いてあるので、タッチでも足さない。
+var _has_retry_text: bool = false
 
 
 func _ready() -> void:
@@ -91,6 +95,21 @@ func use_for_my_stage(leave_text: String) -> void:
 	_touch.use_for_my_stage(MY_STAGE_RETRY_TEXT)
 
 
+## 「タイトルへ」のかわりの字にする（ステージ集で遊ぶ画面 StageSetGame は、もどる先がステージ集の画面のため）。
+func set_leave_text(leave_text: String) -> void:
+	_title_button.text = leave_text
+
+
+## 「やり直す」のかわりの字にする（StageSetGame は、どの面からやり直すかをボタンに書く）。
+func set_retry_text(retry_text: String) -> void:
+	_has_retry_text = true
+	_touch.set_retry_text(retry_text)
+	# 長い字（「3面目からやり直す」）でも、字がボタンのふちに付かない幅にする。
+	var width: float = _retry_button.get_theme_font(&"font").get_string_size(retry_text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			_retry_button.get_theme_font_size(&"font_size")).x
+	_retry_button.custom_minimum_size.x = maxf(_retry_button.custom_minimum_size.x, width + RETRY_TEXT_PADDING * 2.0)
+
+
 ## stats の記録を表示して、画面を出す。run_info が無い（確認用シーンなど）ときは、称号の行を出さない。
 ## stage_label は、たどり着いた面の呼び方（エクストラなら「EX-3」。空なら「STAGE 23」のように出す）。
 ## retry_from は、「やり直す」で始める面の呼び方（タッチのときだけ、ボタンに書く。空なら書かない）。
@@ -104,7 +123,7 @@ func show_result(stats: GameStats, run_info: RunInfo = null, stage_label: String
 	_play_time_value.text = GameStats.format_time(stats.play_seconds)
 	_total_time_value.text = GameStats.format_time(stats.total_seconds)
 	_show_run_info(run_info)
-	_touch.set_retry_from("" if _for_my_stage else retry_from)
+	_touch.set_retry_from("" if _for_my_stage or _has_retry_text else retry_from)
 	show()
 	# マウスを使わなくても Enter ですぐ選べるよう、「やり直す」を選んでおく。
 	var waits_for_host: bool = run_info != null and run_info.waits_for_host

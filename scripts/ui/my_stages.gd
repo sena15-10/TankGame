@@ -4,6 +4,7 @@ extends Control
 ## ・「＋ 新しく作る」と、各行の「編集」で編集画面へ、「遊ぶ」でそのステージで遊ぶ画面（MyStageGame）へ進む
 ## ・各行の「名前」で、名前を変える窓（MyStageRename）を開く。変えたら、一覧を読み直して、その行を選んでおく
 ## ・スタート位置が2つ以上あるステージは、遊ぶ前に人数をえらぶ（PlayerSelect。そのステージで遊べる人数まで）
+## ・PC では、見出しの下の切りかえで「ステージ集」の一覧に変えられる（ステージ集の部品は MyStageSetsHost が受け持つ）
 ## 行の並べ方と動かし方は MyStageList、1行の中身は MyStageRow が受け持つ。
 ## 何が選ばれたかはシグナルで知らせるだけにして、画面の切りかえは、タイトル画面がする。
 
@@ -11,6 +12,8 @@ extends Control
 signal play_selected(path: String, player_count: int)
 ## 「編集」が押された。「＋ 新しく作る」なら、path は空。
 signal edit_selected(path: String)
+## ステージ集の「遊ぶ」で、ステージ集のファイルと、始める面（1 から）と、人数が決まった。
+signal set_play_selected(path: String, stage_number: int, player_count: int)
 ## 「もどる」か Esc で閉じた。
 signal cancelled
 
@@ -39,6 +42,9 @@ const TOUCH_MARGINS: Vector3 = Vector3(36.0, 6.0, 8.0)
 
 ## 自作ステージのフォルダ。確認用シーンでは、本物のステージを使わないよう別のフォルダにする。
 var folder: String = CustomStageStore.DEFAULT_FOLDER
+## ステージ集のフォルダと、その記録のファイル。
+var set_folder: String = StageSetStore.DEFAULT_FOLDER
+var set_record_path: String = StageSetRecord.DEFAULT_PATH
 
 var _content: VBoxContainer = null
 var _new_button: Button = null
@@ -50,6 +56,7 @@ var _kit: TouchMenuKit = null
 var _player_select: PlayerSelect = null
 var _pending_row: MyStageRow = null
 var _rename: MyStageRename = MyStageRename.new()
+var _sets: MyStageSetsHost = null
 
 
 func _init() -> void:
@@ -73,6 +80,7 @@ func _ready() -> void:
 	var heading: Label = _add_label(HEADING_TEXT, HEADING_FONT_SIZE, Color.WHITE)
 	heading.add_theme_color_override(&"font_outline_color", Color.BLACK)
 	heading.add_theme_constant_override(&"outline_size", HEADING_OUTLINE_SIZE)
+	var tab_slot: int = _content.get_child_count()
 	_new_button = _add_button("NewButton", NEW_TEXT, NEW_BUTTON_SIZE, func() -> void: edit_selected.emit(""))
 	_empty_label = _add_label(EMPTY_TEXT, EMPTY_FONT_SIZE, HINT_COLOR)
 	_empty_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -89,8 +97,20 @@ func _ready() -> void:
 	# いちばん下の行には、選んだ・マウスを乗せたボタンの説明と、キーの説明を出す。
 	var hint: MyStageHint = MyStageHint.new()
 	_content.add_child(hint)
+	_sets = MyStageSetsHost.new(self, _rename, _back_button)
+	add_child(_sets)
+	_content.add_child(_sets.tabs)
+	_content.move_child(_sets.tabs, tab_slot)
+	_content.add_child(_sets.page)
+	_content.move_child(_sets.page, _list.get_index() + 1)
+	_sets.tab_changed.connect(_show_tab)
+	_sets.play_selected.connect(func(path: String, stage_number: int, player_count: int) -> void:
+		set_play_selected.emit(path, stage_number, player_count))
+	_sets.cover_changed.connect(func(covered: bool) -> void: _content.visible = not covered)
+	_list.top = _sets.tabs.get_child(0) as Control
+	_list.focus_linked.connect(_sets.relink_tabs)
 	_kit = TouchMenuKit.new(self, _back, _content)
-	_kit.look.hide_in_touch([_back_button, hint] as Array[CanvasItem])
+	_kit.look.hide_in_touch([_back_button, hint, _sets.tabs] as Array[CanvasItem])
 	_kit.look.enlarge([_new_button] as Array[Button], TOUCH_NEW_BUTTON_SIZE, TOUCH_NEW_FONT_SIZE)
 	_kit.touch_changed.connect(_on_touch_changed)
 	add_child(_kit)
@@ -99,7 +119,7 @@ func _ready() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key_event: InputEventKey = event as InputEventKey
-	if not visible or _is_choosing_players() or key_event == null or not key_event.pressed or key_event.echo:
+	if not visible or _is_choosing_players() or _sets.is_busy() or key_event == null or not key_event.pressed or key_event.echo:
 		return
 	# 操作の名前（ui_cancel）で調べると、Android の「戻る」（TouchControls が送る Esc）に気づけないので、キーで調べる。
 	if key_event.physical_keycode == KEY_ESCAPE:
@@ -112,12 +132,39 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## selected_path のステージ（いま作っていた・遊んでいたもの）があれば、それを選んでおく。
 func open(selected_path: String = "") -> void:
 	show()
+	_sets.set_tab(false)
+	_sets.page.hide()
+	_new_button.show()
 	# タッチかどうかは、_kit が気づく（次のコマ）より先に調べる（行の見た目を、すぐ付け直さなくてすむように）。
 	var has_entries: bool = _list.fill(folder, TouchTexts.prefers_touch(), _new_button, _back_button)
 	_list.visible = has_entries
 	_empty_label.visible = not has_entries
+	_sets.link_tabs(_new_button)
 	if not _list.select(selected_path):
 		_new_button.grab_focus()
+
+
+## ステージ集の一覧を出す（PC だけ）。selected_path のステージ集があれば、それを選んでおく。
+func open_sets(selected_path: String = "") -> void:
+	if TouchTexts.prefers_touch():
+		open("")
+		return
+	show()
+	_sets.set_tab(true)
+	_sets.set_paths(set_folder, folder, set_record_path)
+	for control: Control in [_new_button, _list, _empty_label] as Array[Control]:
+		control.hide()
+	_sets.page.open(selected_path, _sets.current_tab(), _back_button)
+	_sets.link_tabs(_sets.page.new_button)
+
+
+## 切りかえで、出す一覧を変える。選択は、切りかえのボタンに残す。
+func _show_tab(is_sets: bool) -> void:
+	if is_sets:
+		open_sets("")
+	else:
+		open("")
+	_sets.current_tab().grab_focus()
 
 
 func _on_play_pressed(row: MyStageRow) -> void:
@@ -164,6 +211,11 @@ func _back() -> void:
 
 
 func _on_touch_changed(touch: bool) -> void:
+	# ステージ集の画面は PC だけなので、タッチに変わったら閉じて、ステージの一覧にもどす。
+	if touch and visible and (_sets.is_sets() or _sets.is_busy()):
+		_sets.close_all()
+		_content.show()
+		open("")
 	_apply_look(touch)
 	_list.set_touch(touch)
 

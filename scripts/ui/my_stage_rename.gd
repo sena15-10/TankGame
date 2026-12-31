@@ -22,7 +22,6 @@ const NO_NAME: String = "名前を入れてください"
 const BROKEN_FORMAT: String = "このステージは読めません（%s）"
 const DIALOG_SIZE: Vector2i = Vector2i(420, 200)
 const BUTTON_SIZE: Vector2 = Vector2(120.0, 46.0)
-const BUTTON_FONT_SIZE: int = 22
 const TEXT_FONT_SIZE: int = 16
 const PROBLEM_COLOR: Color = Color(1.0, 0.45, 0.4)
 const CURTAIN_COLOR: Color = Color(0.0, 0.0, 0.0, 0.5)
@@ -65,12 +64,7 @@ func _init() -> void:
 	_problem.add_theme_color_override(&"font_color", PROBLEM_COLOR)
 	box.add_child(_problem)
 	add_child(box)
-	# ボタンは、一覧のボタンと同じ大きさと見た目にする（大きさは、窓が決め直すので、窓の決まりのほうを変える）。
-	add_theme_constant_override(&"buttons_min_width", int(BUTTON_SIZE.x))
-	add_theme_constant_override(&"buttons_min_height", int(BUTTON_SIZE.y))
-	for button: Button in [get_ok_button(), get_cancel_button()] as Array[Button]:
-		button.add_theme_font_size_override(&"font_size", BUTTON_FONT_SIZE)
-		StageMakerStyle.style_button(button)
+	MyStageSetUi.style_dialog_buttons(self, BUTTON_SIZE)
 	# 名前を打って Enter を押したら、そのまま決められるように。
 	register_text_enter(_name_edit)
 	confirmed.connect(_on_confirmed)

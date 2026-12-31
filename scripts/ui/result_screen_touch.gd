@@ -94,6 +94,12 @@ func use_for_my_stage(retry_text: String) -> void:
 	_on_touch_changed(kit.is_touch())
 
 
+## 「やり直す」のかわりの字にする（ResultScreen.set_retry_text）。
+func set_retry_text(retry_text: String) -> void:
+	_retry_pc_text = retry_text
+	_update_retry_text()
+
+
 ## タッチの「やり直す」に書く、やり直す面の呼び方（例: 「STAGE 1」）。
 func set_retry_from(stage_label: String) -> void:
 	_retry_from = stage_label

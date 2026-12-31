@@ -61,7 +61,7 @@ var _is_touch: bool = false
 func _init(stage_entry: CustomStageStore.Entry, touch: bool) -> void:
 	entry = stage_entry
 	mouse_filter = Control.MOUSE_FILTER_PASS
-	add_theme_stylebox_override(&"panel", _make_panel())
+	add_theme_stylebox_override(&"panel", new_panel())
 	var box: HBoxContainer = HBoxContainer.new()
 	box.add_theme_constant_override(&"separation", SEPARATION)
 	add_child(box)
@@ -183,7 +183,8 @@ func _add_button(parent: Control, node_name: String, text: String, pressed_signa
 	return button
 
 
-func _make_panel() -> StyleBoxFlat:
+## 行の地（ステージ集の一覧の行 MyStageSetRow も、同じ見た目にする）。
+static func new_panel() -> StyleBoxFlat:
 	var panel: StyleBoxFlat = StyleBoxFlat.new()
 	panel.bg_color = PANEL_COLOR
 	panel.border_color = PANEL_EDGE_COLOR
