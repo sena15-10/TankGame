@@ -46,7 +46,7 @@ const DENSE_BUTTON_HEIGHT: float = 34.0
 const DENSE_SEPARATION: int = 6
 const DENSE_FONT_SIZE: int = 18
 ## 通しの記録がまだ無いときの文字。
-const NO_RECORD_TEXT: String = "称号：なし（「はじめから」で通して遊ぶと記録されます）"
+const NO_RECORD_TEXT: String = "称号：まだなし"
 ## タイトル画面で静かに流し続ける BGM。
 const TITLE_BGM: AudioStream = preload("res://assets/bgm/title_bgm.wav")
 ## 面を選ぶボタンの大きさ（px）と文字の大きさ。30面なら 10 個ずつ 3 段に並ぶ。
@@ -158,8 +158,10 @@ func _ready() -> void:
 	_my_stages.set_play_selected.connect(_on_stage_set_play_selected)
 	_my_stages.cancelled.connect(_stage_make_button.grab_focus)
 	add_child(_my_stages)
-	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初から「はじめから」を選んでおく。
-	_start_button.grab_focus()
+	_link_menu_focus()
+	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初からボタンを選んでおく。
+	# セーブがある人は「つづきから」（前の面へ Enter 1回で入れるように）、ない人は「はじめから」。
+	(_start_button if _continue_button.disabled else _continue_button).grab_focus()
 	# タッチで遊ぶときだけ、よく使うボタンを大きくし、ほかは ≡ メニューにまとめる（PC の並びは変えない）。
 	add_child(TitleTouchLayout.new(self))
 	# 作ったステージで遊び終わったときと、編集画面からもどってきたときは、一覧の続きから選べるようにする。
@@ -376,6 +378,22 @@ func _update_medal_row() -> void:
 	medals.read()
 	_medal_row.set_medals(medals)
 	_extra_medal_row.set_medals(medals)
+
+
+## 上下キーを、押せるボタンだけで、はしからはしへ回るようにつなぐ。左右キーは、その場にとどまる
+## （何もつながないと、左下やメダルの方へ選択が逃げて、選んでいるボタンの印が消えるため）。
+func _link_menu_focus() -> void:
+	var buttons: Array[Button] = []
+	for child: Node in _menu.get_children():
+		var button: Button = child as Button
+		if button != null and button.visible and not button.disabled:
+			buttons.append(button)
+	for index: int in buttons.size():
+		var button: Button = buttons[index]
+		button.focus_neighbor_top = button.get_path_to(buttons[(index + buttons.size() - 1) % buttons.size()])
+		button.focus_neighbor_bottom = button.get_path_to(buttons[(index + 1) % buttons.size()])
+		button.focus_neighbor_left = ^"."
+		button.focus_neighbor_right = ^"."
 
 
 func _on_how_to_play_button_pressed() -> void:

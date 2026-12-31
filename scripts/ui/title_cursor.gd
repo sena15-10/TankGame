@@ -27,6 +27,18 @@ func _ready() -> void:
 		sprite.modulate = tank_color
 		add_child(sprite)
 	hide()
+	if menu != null:
+		for child: Node in menu.get_children():
+			var button: Button = child as Button
+			if button != null:
+				button.mouse_entered.connect(_on_mouse_entered.bind(button))
+
+
+## マウスを乗せたボタンを、そのまま「選んでいるボタン」にする（乗せたボタンと、キーで選んだボタンが別々に光って、
+## Enter でどちらが決まるのか分からなくならないように）。押せないボタンと、タッチのときは、移さない。
+func _on_mouse_entered(button: Button) -> void:
+	if not button.disabled and button.focus_mode != Control.FOCUS_NONE and not TouchTexts.prefers_touch():
+		button.grab_focus()
 
 
 func _process(delta: float) -> void:

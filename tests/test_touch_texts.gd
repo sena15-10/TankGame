@@ -11,6 +11,7 @@ extends Node
 
 enum Check { WAITING, OK, NG }
 
+const TITLE_HINT_TEXT: String = "クリック または Enter で選ぶ"
 const CHECK_PLAIN: Array[String] = ["確認中", "OK", "NG"]
 const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
 const PAUSE_SCENE: PackedScene = preload("res://scenes/ui/pause_menu.tscn")
@@ -69,6 +70,9 @@ func _check_texts() -> bool:
 	var ok: bool = true
 	for i: int in HINT_PATHS.size():
 		var expected: String = TouchTexts.TEXTS.get(pc_texts[i], "（表にない）")
+		# タイトルの下の行は、PC では選んでいるボタンの説明に変わる（TitleHint）。タッチでは、元の字のタッチの文。
+		if pc_texts[i].ends_with(TitleHint.KEYS_TEXT):
+			expected = TouchTexts.TEXTS[TITLE_HINT_TEXT]
 		if touch_texts[i] != expected or back_texts[i] != pc_texts[i]:
 			print("  言葉: %s 「%s」→「%s」→「%s」" % [HINT_PATHS[i], pc_texts[i], touch_texts[i], back_texts[i]])
 			ok = false

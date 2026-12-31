@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/title.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_screen.tscn" id="2"]
@@ -16,6 +16,7 @@
 [ext_resource type="Resource" path="res://data/enemy_lime_stats.tres" id="14"]
 [ext_resource type="Script" path="res://scripts/ui/medal_row.gd" id="15"]
 [ext_resource type="PackedScene" path="res://scenes/ui/ride_select.tscn" id="16"]
+[ext_resource type="Script" path="res://scripts/ui/title_hint.gd" id="17"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
 bg_color = Color(0.16, 0.1, 0.06, 0.85)
@@ -263,21 +264,23 @@ size_flags_horizontal = 4
 theme_override_font_sizes/font_size = 18
 text = "もどる"
 
-[node name="HintLabel" type="Label" parent="."]
+[node name="HintLabel" type="Label" parent="." node_paths=PackedStringArray("continue_button")]
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -92.0
-offset_bottom = -62.0
+offset_top = -98.0
+offset_bottom = -50.0
 grow_horizontal = 2
 grow_vertical = 0
 theme_override_colors/font_color = Color(0.9, 0.82, 0.68, 1)
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
 text = "クリック または Enter で選ぶ"
 horizontal_alignment = 1
 vertical_alignment = 1
+script = ExtResource("17")
+continue_button = NodePath("../Menu/ContinueButton")
 
 [node name="MedalPanel" type="PanelContainer" parent="."]
 layout_mode = 1
