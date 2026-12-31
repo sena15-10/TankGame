@@ -193,10 +193,10 @@ func _check_touch() -> bool:
 	list.set_touch(true)
 	await _frames(2)
 	var hidden: bool = not row.rename_button.visible and not row.buttons().has(row.rename_button) \
-			and row.buttons().size() == 2
+			and row.buttons().size() == 3
 	list.set_touch(false)
 	await _frames(2)
-	var back: bool = row.rename_button.visible and row.buttons().size() == 3
+	var back: bool = row.rename_button.visible and row.buttons().size() == 4
 	var ok: bool = hidden and back
 	if not ok:
 		print("  タッチ: 隠れる %s・PC にもどる %s" % [hidden, back])

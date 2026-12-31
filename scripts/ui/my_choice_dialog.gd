@@ -9,6 +9,9 @@ extends Control
 const CANCEL_TEXT: String = "やめる"
 const BOX_WIDTH: float = 420.0
 const BUTTON_SIZE: Vector2 = Vector2(380.0, 46.0)
+## タッチのときのボタンの高さと字（指で押しやすい大きさ）。
+const TOUCH_BUTTON_SIZE: Vector2 = Vector2(380.0, 76.0)
+const TOUCH_BUTTON_FONT_SIZE: int = 26
 const TITLE_FONT_SIZE: int = 22
 const TEXT_FONT_SIZE: int = 16
 const BUTTON_FONT_SIZE: int = 22
@@ -74,14 +77,17 @@ func ask(title_text: String, description: String, choices: Array[String], defaul
 	if not description.is_empty():
 		_add_label(description, TEXT_FONT_SIZE, TEXT_COLOR)
 	var buttons: Array[Control] = []
+	var is_touch: bool = TouchTexts.prefers_touch()
 	for index: int in choices.size() + 1:
 		var button: Button = Button.new()
 		button.name = "Choice%d" % index if index < choices.size() else "CancelChoice"
 		button.text = choices[index] if index < choices.size() else CANCEL_TEXT
-		button.custom_minimum_size = BUTTON_SIZE
+		button.custom_minimum_size = TOUCH_BUTTON_SIZE if is_touch else BUTTON_SIZE
 		button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		button.add_theme_font_size_override(&"font_size", BUTTON_FONT_SIZE)
-		StageMakerStyle.style_button(button)
+		button.add_theme_font_size_override(&"font_size", TOUCH_BUTTON_FONT_SIZE if is_touch else BUTTON_FONT_SIZE)
+		# タッチのときは、ほかの重ねる画面と同じ、明るいボタンのまま（暗い見た目を重ねると、字が読めなくなる）。
+		if not is_touch:
+			StageMakerStyle.style_button(button)
 		button.pressed.connect(_on_pressed.bind(index, choices.size()))
 		_box.add_child(button)
 		buttons.append(button)
@@ -102,7 +108,7 @@ func close() -> void:
 
 func _on_pressed(index: int, cancel_index: int) -> void:
 	close()
-	if index != cancel_index:
+	if index != cancel_index and _chosen.is_valid():
 		_chosen.call(index)
 
 

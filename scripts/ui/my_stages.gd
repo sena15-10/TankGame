@@ -89,6 +89,7 @@ func _ready() -> void:
 	_list.edit_pressed.connect(func(row: MyStageRow) -> void: edit_selected.emit(row.entry.path))
 	_list.play_pressed.connect(_on_play_pressed)
 	_list.rename_pressed.connect(func(row: MyStageRow) -> void: _rename.ask(folder, row.entry))
+	_list.delete_pressed.connect(_on_delete_pressed)
 	_rename.stage_renamed.connect(open)
 	add_child(_rename)
 	_content.add_child(_list)
@@ -167,6 +168,19 @@ func _show_tab(is_sets: bool) -> void:
 	_sets.current_tab().grab_focus()
 
 
+## 「消す」。消したあとは、となりの行（下、なければ上）を選んでおく。
+func _on_delete_pressed(row: MyStageRow) -> void:
+	var rows: Array[MyStageRow] = _list.rows_with_buttons()
+	var index: int = rows.find(row)
+	var next: String = ""
+	if rows.size() > 1:
+		next = rows[index + 1 if index < rows.size() - 1 else index - 1].entry.path
+	MyStageDelete.ask(_sets.choice_dialog(), row.entry, set_folder, set_record_path, func() -> void:
+		open(next)
+		# 窓を閉じた指で、同じ場所のボタンまで押さないように。
+		_kit.lock())
+
+
 func _on_play_pressed(row: MyStageRow) -> void:
 	var starts: int = StageEditProblem.start_count(row.entry.data)
 	if starts < StageEditProblem.COOP_MIN_STARTS:
@@ -206,6 +220,8 @@ func _is_choosing_players() -> bool:
 
 
 func _back() -> void:
+	# 「消しますか？」の窓を出したまま閉じると、次に開いたときに、窓が出たままになる。
+	_sets.choice_dialog().hide()
 	hide()
 	cancelled.emit()
 

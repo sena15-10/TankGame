@@ -12,6 +12,7 @@ signal play_pressed(row: MyStageRow)
 signal edit_pressed(row: MyStageRow)
 ## 行の「名前」が押された。
 signal rename_pressed(row: MyStageRow)
+signal delete_pressed(row: MyStageRow)
 ## Tab と矢印キーの順を、つなぎ直した（切りかえのボタンの ←→ を、あとからつなぎ直すため）。
 signal focus_linked
 
@@ -116,7 +117,7 @@ func show_end() -> void:
 		scroll_vertical = ceili(get_v_scroll_bar().max_value)
 
 
-## 選べる行（読めないファイルの行をのぞく）。
+## ボタンのある行（読めないファイルの行にも「消す」があるので、全部の行）。
 func rows_with_buttons() -> Array[MyStageRow]:
 	var rows: Array[MyStageRow] = []
 	for child: Node in _rows.get_children():
@@ -138,12 +139,13 @@ func _add_next_row() -> void:
 	row.edit_pressed.connect(func() -> void: edit_pressed.emit(row))
 	row.play_pressed.connect(func() -> void: play_pressed.emit(row))
 	row.rename_pressed.connect(func() -> void: rename_pressed.emit(row))
+	row.delete_pressed.connect(func() -> void: delete_pressed.emit(row))
 	for button: Button in row.buttons():
 		button.focus_entered.connect(_on_row_focused.bind(row))
 		button.button_down.connect(_on_button_down.bind(button))
 
 
-## Tab は上から順に、上下は同じ列（「名前」「編集」「遊ぶ」）のとなりの行へ、左右は同じ行のとなりのボタンへ移る。
+## Tab は上から順に、上下は同じ列（「消す」「名前」「編集」「遊ぶ」）のとなりの行へ、左右は同じ行のとなりのボタンへ移る。
 func _link_focus() -> void:
 	var rows: Array[MyStageRow] = rows_with_buttons()
 	var order: Array[Control] = [_above]

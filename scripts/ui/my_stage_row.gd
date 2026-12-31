@@ -1,9 +1,10 @@
 class_name MyStageRow
 extends PanelContainer
-## 作ったステージの一覧（MyStages）の1行（仕様書 8-2）。左から、小さな絵・名前と中身・「名前」・「編集」・「遊ぶ」。
+## 作ったステージの一覧（MyStages）の1行（仕様書 8-2）。左から、小さな絵・名前と中身・「消す」・「名前」・「編集」・「遊ぶ」。
+## ・「消す」は、まちがえて押しにくいよう、「遊ぶ」からいちばん遠い左はしに置く。読めないファイルの行にも出す
 ## ・「名前」は、名前を変える窓を開く。PC だけに出す（スマホの画面は、まだ作っていない）
 ## ・敵か 1P のスタート位置がないステージは「遊ぶ」を押せなくして、わけを出す（ファイルを手で書きかえたときだけ起きる）
-## ・読めないファイルは、名前のかわりにファイルの名前とわけを灰色で出し、ボタンは出さない（わけの頭に「！」を付けて、
+## ・読めないファイルは、名前のかわりにファイルの名前とわけを灰色で出し、ボタンは「消す」だけ出す（わけの頭に「！」を付けて、
 ## 　色だけに頼らずに分かるようにする）
 ## ・PC では、選んだ・マウスを乗せたボタンの説明が、画面の下の行に出る（MyStageHint）
 ## ボタンの上からなぞっても一覧が動くように、行の中の部品は、受けた指を親（一覧）へも通す（MOUSE_FILTER_PASS）。
@@ -11,31 +12,37 @@ extends PanelContainer
 signal play_pressed
 signal edit_pressed
 signal rename_pressed
+signal delete_pressed
 
 const PLAY_TEXT: String = "遊ぶ"
 const EDIT_TEXT: String = "編集"
 const RENAME_TEXT: String = "名前"
+const DELETE_TEXT: String = "消す"
 ## 中身の行。%d に敵の数、%s に何人で遊べるかと、保存した日時が入る。
 const DETAIL_FORMAT: String = "敵 %d台 ・ %s ・ %s"
+## タッチのときは、ボタンが大きくて字の入る幅がせまいので、保存した日時の年（はじめの「2026/」）を出さない。
+const TOUCH_TIME_SKIP: int = 5
 const ONE_PLAYER_TEXT: String = "1人用"
 const PLAYERS_FORMAT: String = "%d人まで"
 const NOT_PLAYABLE_TEXT: String = "敵か 1P の位置がないので、まだ遊べません"
 const BROKEN_FORMAT: String = "！読めません: %s"
 ## 画面の下の行に出す、ボタンの説明（MyStageHint）。
 const RENAME_HINT: String = "名前＝このステージの名前を変える"
+const DELETE_HINT: String = "消す＝このステージを消す（元にもどせない）"
 const EDIT_HINT: String = "編集＝このステージを直す"
 const PLAY_HINT: String = "遊ぶ＝このステージで遊ぶ"
 ## 小さな絵・名前・ボタンの大きさ。[PC, タッチ]。PC の絵は、1マス 3px ちょうど（切りかえの段を足しても、
 ## 見える行の数がへらない大きさ）。
 const THUMB_SIZES: Array[Vector2] = [Vector2(78.0, 54.0), Vector2(117.0, 81.0)]
 const NAME_FONT_SIZES: Array[int] = [22, 24]
-const RENAME_SIZES: Array[Vector2] = [Vector2(76.0, 46.0), Vector2(96.0, 76.0)]
+const RENAME_SIZES: Array[Vector2] = [Vector2(64.0, 46.0), Vector2(96.0, 76.0)]
+const DELETE_SIZES: Array[Vector2] = [Vector2(60.0, 46.0), Vector2(80.0, 76.0)]
 const EDIT_SIZES: Array[Vector2] = [Vector2(96.0, 46.0), Vector2(108.0, 76.0)]
 const PLAY_SIZES: Array[Vector2] = [Vector2(116.0, 46.0), Vector2(136.0, 76.0)]
 const BUTTON_FONT_SIZES: Array[int] = [22, 26]
 ## 名前は20文字まで付けられる。この幅（px）に入らない長い名前は、1行に入る大きさまで字を小さくする。[PC, タッチ]。
 ## ただし MIN_NAME_FONT_SIZE より小さくはしない（それでも入らない分は「…」になる）。
-const NAME_WIDTHS: Array[float] = [340.0, 330.0]
+const NAME_WIDTHS: Array[float] = [290.0, 250.0]
 const MIN_NAME_FONT_SIZE: int = 16
 const DETAIL_FONT_SIZE: int = 16
 const SEPARATION: int = 12
@@ -47,7 +54,8 @@ const DETAIL_COLOR: Color = Color(0.82, 0.82, 0.82)
 const BROKEN_COLOR: Color = Color(0.62, 0.62, 0.62)
 
 var entry: CustomStageStore.Entry = null
-## 読めないファイルの行では、小さな絵とボタンは null。
+## 読めないファイルの行では、小さな絵と、「消す」のほかのボタンは null。
+var delete_button: Button = null
 var rename_button: Button = null
 var edit_button: Button = null
 var play_button: Button = null
@@ -77,6 +85,8 @@ func _init(stage_entry: CustomStageStore.Entry, touch: bool) -> void:
 	_name_label = _add_label(texts, entry.file_name if is_broken else entry.stage_name,
 			BROKEN_COLOR if is_broken else Color.WHITE)
 	_detail_label = _add_label(texts, _detail_text(), BROKEN_COLOR if is_broken else DETAIL_COLOR)
+	delete_button = _add_button(box, "DeleteButton", DELETE_TEXT, delete_pressed)
+	MyStageHint.describe(delete_button, DELETE_HINT)
 	if not is_broken:
 		rename_button = _add_button(box, "RenameButton", RENAME_TEXT, rename_pressed)
 		edit_button = _add_button(box, "EditButton", EDIT_TEXT, edit_pressed)
@@ -90,10 +100,10 @@ func _init(stage_entry: CustomStageStore.Entry, touch: bool) -> void:
 	_apply_look(touch)
 
 
-## 押せるボタン（左から）。読めないファイルの行では空。
+## 押せるボタン（左から）。読めないファイルの行では「消す」だけ。
 func buttons() -> Array[Button]:
 	var pressable: Array[Button] = []
-	for button: Button in [rename_button, edit_button, play_button] as Array[Button]:
+	for button: Button in [delete_button, rename_button, edit_button, play_button] as Array[Button]:
 		if button != null and not button.disabled and button.visible:
 			pressable.append(button)
 	return pressable
@@ -101,15 +111,20 @@ func buttons() -> Array[Button]:
 
 ## となりの行 other のボタン button から、上下の矢印キーで移ってくるボタン。「名前」の列なら「名前」、「編集」の列なら「編集」。
 ## 「遊ぶ」を押せない行の「編集」からは「遊ぶ」へ移る（その行を通ったあとも、「遊ぶ」の列を進めるように）。
+## 「消す」の列なら「消す」。読めないファイルの行では、いつも「消す」。
 func button_beside(other: MyStageRow, button: Button) -> Button:
+	if button == other.delete_button or edit_button == null:
+		return delete_button
 	if button == other.rename_button and rename_button.visible:
 		return rename_button
 	return main_button() if button == other.main_button() else edit_button
 
 
-## この行で、はじめに選んでおくボタン（遊べるなら「遊ぶ」）。読めないファイルの行では null。
+## この行で、はじめに選んでおくボタン（遊べるなら「遊ぶ」）。読めないファイルの行では「消す」。
 func main_button() -> Button:
-	return edit_button if play_button == null or play_button.disabled else play_button
+	if edit_button == null:
+		return delete_button
+	return edit_button if play_button.disabled else play_button
 
 
 ## タッチの見た目か PC の見た目にする。変わらないときは何もしない（付け直すたびに、字の形を作り直して重いため）。
@@ -127,8 +142,15 @@ func _apply_look(touch: bool) -> void:
 			HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_FONT_SIZES[index]).x
 	_name_label.add_theme_font_size_override(&"font_size", maxi(MIN_NAME_FONT_SIZE,
 			floori(NAME_FONT_SIZES[index] * minf(NAME_WIDTHS[index] / maxf(width, 1.0), 1.0))))
+	delete_button.custom_minimum_size = DELETE_SIZES[index]
+	delete_button.add_theme_font_size_override(&"font_size", BUTTON_FONT_SIZES[index])
+	if touch:
+		StageMakerStyle.unstyle_button(delete_button)
+	else:
+		StageMakerStyle.style_button(delete_button)
 	if edit_button == null:
 		return
+	_detail_label.text = _detail_text()
 	_thumb.custom_minimum_size = THUMB_SIZES[index]
 	rename_button.custom_minimum_size = RENAME_SIZES[index]
 	rename_button.visible = not touch
@@ -158,7 +180,7 @@ func _detail_text() -> String:
 	var starts: int = StageEditProblem.start_count(entry.data)
 	return DETAIL_FORMAT % [entry.data.enemy_cells.size(),
 			ONE_PLAYER_TEXT if starts <= GameStart.MIN_PLAYERS else PLAYERS_FORMAT % starts,
-			CustomStageStore.format_time(entry.modified)]
+			CustomStageStore.format_time(entry.modified).substr(TOUCH_TIME_SKIP if _is_touch else 0)]
 
 
 func _add_label(parent: Control, text: String, color: Color) -> Label:

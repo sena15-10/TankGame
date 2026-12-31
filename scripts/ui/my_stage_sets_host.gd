@@ -75,6 +75,11 @@ func set_paths(set_folder: String, stage_folder: String, record_path: String) ->
 		target.set(&"record_path", record_path)
 
 
+## えらぶ窓。作ったステージの「消す」でも、同じ窓を使う。
+func choice_dialog() -> MyChoiceDialog:
+	return _choice
+
+
 ## いま出している方の、切りかえのボタン。
 func current_tab() -> Button:
 	return _tab_buttons[1 if is_sets() else 0]
