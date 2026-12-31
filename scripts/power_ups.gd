@@ -1,0 +1,98 @@
+class_name PowerUps
+extends RefCounted
+## 「強化あり」（仕様書 4-8）のパーツの表と、いま持っているパーツ。
+## 表には、名前・めずらしさ・型・いちばん上の Lv・カードに出す説明（Lv ごと）を書く。効き目の数もここにまとめる。
+## どのパーツが候補に出るかは PowerUpDraw、カードの見た目は PowerUpSelect が決める。
+
+enum Rarity { NORMAL, RARE, SUPER_RARE }
+## パーツの型。候補は「集めている型」と「まだ持っていない型」から出す（PowerUpDraw）。レアと超レアは NONE。
+enum Group { NONE, BOUNCE, BULLET, MINE, MOVE }
+
+## パーツ1種類ぶんの説明。
+class Part:
+	extends RefCounted
+	var label: String = ""
+	var rarity: Rarity = Rarity.NORMAL
+	var group: Group = Group.NONE
+	## Lv ごとの説明（1つ目が Lv1）。数はいちばん上の Lv と同じ。
+	var texts: Array[String] = []
+
+	func _init(new_label: String, new_rarity: Rarity, new_group: Group, new_texts: Array[String]) -> void:
+		label = new_label
+		rarity = new_rarity
+		group = new_group
+		texts = new_texts
+
+	func max_level() -> int:
+		return texts.size()
+
+const BOUNCE_BULLET: StringName = &"bounce_bullet"
+const FAST_BULLET: StringName = &"fast_bullet"
+const MORE_MINES: StringName = &"more_mines"
+const FAST_TANK: StringName = &"fast_tank"
+
+## Lv ごとの数（0番目はパーツなし。自機のデータ data/player_stats.tres の値に、足す・掛ける）。
+const EXTRA_BOUNCES: Array[int] = [0, 1, 2]
+const BULLET_SPEED_RATES: Array[float] = [1.0, 1.2, 1.4]
+const EXTRA_MINES: Array[int] = [0, 1, 2]
+const MOVE_SPEED_RATES: Array[float] = [1.0, 1.15, 1.3]
+
+## いま効き目まで作ってあるパーツ。候補には、ここにあるものだけが出る（選んでも何も起きないカードを出さないため）。
+## アイコンの絵は、パーツの名前と同じファイル（assets/power_ups/名前.png）。
+static var PARTS: Dictionary[StringName, Part] = {
+	BOUNCE_BULLET: Part.new("リフレクトショット", Rarity.NORMAL, Group.BOUNCE,
+			["弾が2回まで跳ね返る", "弾が3回まで跳ね返る"]),
+	FAST_BULLET: Part.new("ソニックバレット", Rarity.NORMAL, Group.BULLET,
+			["弾が1.2倍の速さになる", "弾が1.4倍の速さになる"]),
+	MORE_MINES: Part.new("マインストック", Rarity.NORMAL, Group.MINE,
+			["地雷を3個まで置ける", "地雷を4個まで置ける"]),
+	FAST_TANK: Part.new("ターボエンジン", Rarity.NORMAL, Group.MOVE,
+			["戦車が1.15倍の速さになる", "戦車が1.3倍の速さになる"]),
+}
+
+## 持っているパーツ → Lv（1 から）。持っていないパーツは入れない。
+var levels: Dictionary[StringName, int] = {}
+
+
+func level_of(id: StringName) -> int:
+	return levels.get(id, 0)
+
+
+## まだ取れるか（いちばん上の Lv まで取っていないか）。
+func can_add(id: StringName) -> bool:
+	return PARTS.has(id) and level_of(id) < PARTS[id].max_level()
+
+
+## パーツを1つ取る。もう持っていれば Lv が1上がる。
+func add(id: StringName) -> void:
+	if can_add(id):
+		levels[id] = level_of(id) + 1
+
+
+## 型 group のパーツを、1つでも持っているか。
+func has_group(group: Group) -> bool:
+	for id: StringName in levels:
+		if PARTS[id].group == group:
+			return true
+	return false
+
+
+## カードに出す名前（Lv が2つ以上あるパーツは、取ったあとの Lv を付ける。例: 「ソニックバレット Lv2」）。
+func next_label(id: StringName) -> String:
+	var part: Part = PARTS[id]
+	return part.label if part.max_level() == 1 else "%s Lv%d" % [part.label, level_of(id) + 1]
+
+
+## カードに出す説明（取ったあとの Lv のもの）。
+func next_text(id: StringName) -> String:
+	return PARTS[id].texts[mini(level_of(id), PARTS[id].max_level() - 1)]
+
+
+## base（自機の性能）に、持っているパーツを足した性能。base はほかの面や「強化なし」でも使うので、写しを変える。
+func make_stats(base: TankStats) -> TankStats:
+	var stats: TankStats = base.duplicate() as TankStats
+	stats.max_bounces += EXTRA_BOUNCES[level_of(BOUNCE_BULLET)]
+	stats.bullet_speed *= BULLET_SPEED_RATES[level_of(FAST_BULLET)]
+	stats.max_mines += EXTRA_MINES[level_of(MORE_MINES)]
+	stats.move_speed *= MOVE_SPEED_RATES[level_of(FAST_TANK)]
+	return stats
