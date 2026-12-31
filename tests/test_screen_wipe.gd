@@ -8,7 +8,7 @@ extends Node2D
 ## ・横長: 左右に帯のある窓（スマホ・PC の全画面）でも、縦長の窓でも、壁のまん中が画面のまん中に来て、帯もぜんぶふさぐ。
 ## 　外がわから中へ順に大きくなり、「CLEAR」の所が最後。帯のない窓では、前と同じ 26×18 マスのまま
 ## ・途中で消える: ふさいでいる間に、呼んだ画面が消えても、止まらずに開く
-## ・選んだ画面: 難易度を選んでゲームへ移るとき、ふさがるまで難易度の画面が出たまま（後ろのタイトルの並びが見えない）
+## ・選んだ画面: 難易度を選んでゲームへ移るとき、ふさがるまで、最後に選んだ画面（強化なし・あり）が出たまま（後ろのタイトルの並びが見えない）
 ## 調べ終わると、1 面から遊べる。[K] 敵を全部倒す ・ [M] 自機を撃破する ・ Esc →「タイトルへ」
 
 enum Check { WAITING, OK, NG }
@@ -239,15 +239,17 @@ func _check_to_title() -> void:
 	tree.current_scene = self
 
 
-## タイトル画面で難易度を選び、ふさがるまで難易度の画面が出たままかを見る。
+## タイトル画面で難易度と「強化なし」を選び、ふさがるまで、最後に選んだ画面が出たままかを見る。
 func _check_picker(title: Title) -> void:
 	await _wait_for(func() -> bool: return ScreenWipe._current == null)
 	# ゲームのかわりに、もう一度タイトル画面へ移る（この確認のあと、本物の記録が動くゲームを残さないため）。
 	title.game_scene_path = TITLE_PATH
 	title.call("_on_players_selected", GameStart.MIN_PLAYERS)
-	var picker: Control = title.get_node("DifficultySelect") as Control
-	var button: Button = picker.find_child("NormalButton", true, false) as Button
+	var button: Button = title.get_node("DifficultySelect").find_child("NormalButton", true, false) as Button
 	button.pressed.emit()
+	# 1人の「はじめから」では、最後に「強化なし」「強化あり」を選ぶ（仕様書 4-8）。この画面が、選び終わった画面になる。
+	var picker: Control = title.get_node("PowerModeSelect") as Control
+	(picker.get_node("Content/PlainButton") as Button).pressed.emit()
 	var old_id: int = title.get_instance_id()
 	var kept: bool = ScreenWipe._current != null
 	while ScreenWipe._current != null and ScreenWipe._current._state == ScreenWipe.State.CLOSING:
