@@ -26,6 +26,9 @@ const FIRST_ROWS: int = 8
 var _rows: VBoxContainer = VBoxContainer.new()
 ## まだ行にしていないステージ（並べる順）。
 var _waiting: Array[CustomStageStore.Entry] = []
+## フォルダにあるステージの全部（しぼりこむ前。並べる順）と、しぼりこみ（null なら、全部出す）。
+var _entries: Array[CustomStageStore.Entry] = []
+var _filter: StageFilter = null
 ## 一覧のすぐ上とすぐ下のボタン（選択を、行とつなぐため）。
 var _above: Button = null
 var _below: Button = null
@@ -56,21 +59,35 @@ func _process(_delta: float) -> void:
 		_link_focus()
 
 
-## フォルダ folder のステージを並べ直す。1つもなければ false。
-## above と below は、一覧のすぐ上とすぐ下のボタン。
-func fill(folder: String, touch: bool, above: Button, below: Button) -> bool:
-	for child: Node in _rows.get_children():
-		_rows.remove_child(child)
-		child.queue_free()
+## フォルダ folder のステージを並べ直す。出す行が1つもなければ false。
+## above と below は、一覧のすぐ上とすぐ下のボタン。filter があれば、合うステージだけを出し、行に、入っている
+## ステージ集の名前を出す。
+func fill(folder: String, touch: bool, above: Button, below: Button, filter: StageFilter = null) -> bool:
 	_touch = touch
 	_above = above
 	_below = below
-	_waiting = CustomStageStore.new(folder).list()
-	_waiting.sort_custom(_comes_first)
+	_filter = filter
+	_entries = CustomStageStore.new(folder).list()
+	_entries.sort_custom(_comes_first)
+	return refill()
+
+
+## しぼりこみが変わったときに、フォルダを読み直さずに、行を並べ直す。出す行が1つもなければ false。
+func refill() -> bool:
+	for child: Node in _rows.get_children():
+		_rows.remove_child(child)
+		child.queue_free()
+	_waiting = _entries.filter(func(entry: CustomStageStore.Entry) -> bool:
+		return _filter == null or _filter.matches(entry))
 	for i: int in mini(FIRST_ROWS, _waiting.size()):
 		_add_next_row()
 	_link_focus()
 	return _rows.get_child_count() > 0
+
+
+## フォルダにあるステージの数（しぼりこむ前）。
+func total() -> int:
+	return _entries.size()
 
 
 ## path のステージの行を選んで、見える所へ動かす。その行がなければ、いちばん上の行。選べる行がなければ false。
@@ -134,7 +151,8 @@ static func _comes_first(a: CustomStageStore.Entry, b: CustomStageStore.Entry) -
 
 
 func _add_next_row() -> void:
-	var row: MyStageRow = MyStageRow.new(_waiting.pop_front() as CustomStageStore.Entry, _touch)
+	var entry: CustomStageStore.Entry = _waiting.pop_front() as CustomStageStore.Entry
+	var row: MyStageRow = MyStageRow.new(entry, _touch, _filter.label_of(entry.file_name) if _filter != null else "")
 	_rows.add_child(row)
 	row.edit_pressed.connect(func() -> void: edit_pressed.emit(row))
 	row.play_pressed.connect(func() -> void: play_pressed.emit(row))

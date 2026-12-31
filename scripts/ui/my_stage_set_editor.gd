@@ -212,7 +212,7 @@ func _ask_add() -> void:
 		_view.notice.text = MyStageSetTexts.NO_STAGE_NOTICE if _stage_set.stage_count() == 0 or _stages.is_empty() \
 				else MyStageSetTexts.ALL_ADDED_NOTICE
 	else:
-		_picker.ask(_stage_set, _stages)
+		_picker.ask(_stage_set, _stages, set_folder)
 
 
 func _add(file_name: String) -> void:
