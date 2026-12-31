@@ -10,25 +10,38 @@ extends RefCounted
 ## 床の素材は10面ごとに変える（仕様書 11-4。同じ床が40面続くと単調で、先へ進んだことも分かりにくいため）。
 ## 41〜50面は、強い敵と戦う場所に見せるため、こげ跡のあるコンクリートにする。
 ## エクストラステージの床（こわれた道路）は、この一覧には入れず、ExtraRoadStyle に置く。
+## 一覧の後ろの4つ（人工芝・砂場・ダンボール・街）は、ステージメイクで選んだときだけ使う床で、本編の面には出てこない。
 
 ## 床の画像（どれも 512×512、つなぎ目なし）。作り方は tools/make_floor_texture.py。
 ## 並びは 1〜10面・11〜20面・21〜30面・31〜40面・41〜50面の順（木の板・畳・テーブルクロス・濃い木の机・コンクリート）。
+## そのあとに、ステージメイクだけの床を並べる（作り方は tools/make_maker_floor_textures.py）。
+## 自作ステージや通信では床を番号で覚えるので、順番を入れかえず、増やすときは後ろに足す。
 const FLOOR_TEXTURES: Array[Texture2D] = [
 	preload("res://assets/textures/floor_wood.png"),
 	preload("res://assets/textures/floor_tatami.png"),
 	preload("res://assets/textures/floor_cloth.png"),
 	preload("res://assets/textures/floor_desk.png"),
 	preload("res://assets/textures/floor_concrete.png"),
+	preload("res://assets/textures/floor_turf.png"),
+	preload("res://assets/textures/floor_sand.png"),
+	preload("res://assets/textures/floor_cardboard.png"),
+	preload("res://assets/textures/floor_town.png"),
 ]
-## 床の名前と、どの面で使うか（ステージメイクの「床」の一覧に出す）。FLOOR_TEXTURES と同じ順番。
-const FLOOR_NAMES: Array[String] = ["木の板", "畳", "テーブルクロス", "濃い木の机", "コンクリート"]
-const FLOOR_STAGES: Array[String] = ["1〜10面", "11〜20面", "21〜30面", "31〜40面", "41〜50面"]
+## 本編の面で使う床の数（FLOOR_TEXTURES の前から数える）。これより後ろは、ステージメイクだけの床。
+const MAIN_FLOOR_COUNT: int = 5
+## 「街」の床の番号。この床のときだけ、穴の見た目が変わる（CrackedHole）。
+const TOWN_AREA: int = 8
+## 床の名前と、どの面で使うか（ステージメイクの「床」の一覧に出す。本編で使わない床は空）。FLOOR_TEXTURES と同じ順番。
+const FLOOR_NAMES: Array[String] = ["木の板", "畳", "テーブルクロス", "濃い木の机", "コンクリート",
+		"人工芝", "砂場", "ダンボール", "街"]
+const FLOOR_STAGES: Array[String] = ["1〜10面", "11〜20面", "21〜30面", "31〜40面", "41〜50面", "", "", "", ""]
 ## 自作ステージのファイルに書く、床の名前（英語の小文字。ファイルは記号と英語で書くため）。FLOOR_TEXTURES と同じ順番。
-const FLOOR_KEYS: Array[String] = ["wood", "tatami", "cloth", "desk", "concrete"]
+const FLOOR_KEYS: Array[String] = ["wood", "tatami", "cloth", "desk", "concrete", "turf", "sand", "cardboard", "town"]
 ## 図形で描くとき（画像を使わないとき）の、床ごとの地の色。画像の床の色に合わせる。
 const AREA_COLORS: PackedColorArray = [
 	Color(0.80, 0.72, 0.56), Color(0.74, 0.72, 0.50), Color(0.86, 0.62, 0.68), Color(0.44, 0.26, 0.24),
 	Color(0.52, 0.45, 0.35),
+	Color(0.22, 0.42, 0.27), Color(0.86, 0.76, 0.57), Color(0.76, 0.60, 0.42), Color(0.43, 0.37, 0.33),
 ]
 ## 何面ごとに床を変えるか。
 const STAGES_PER_AREA: int = 10
@@ -101,11 +114,11 @@ func _init(stage_number: int = 0, chosen_area: int = StageData.NO_FLOOR) -> void
 
 
 ## 面の番号から、何番目の床（FLOOR_TEXTURES の番号）かを決める。
-## 0 以下（ステージメイクで作った面など、本編の番号がない面）は最初の床、51面より先は最後の床にする。
+## 0 以下（ステージメイクで作った面など、本編の番号がない面）は最初の床、51面より先は本編の最後の床にする。
 static func area_of(stage_number: int) -> int:
 	if stage_number < GameStart.FIRST_STAGE:
 		return 0
-	return mini(floori(float(stage_number - GameStart.FIRST_STAGE) / STAGES_PER_AREA), FLOOR_TEXTURES.size() - 1)
+	return mini(floori(float(stage_number - GameStart.FIRST_STAGE) / STAGES_PER_AREA), MAIN_FLOOR_COUNT - 1)
 
 
 ## 床全体を描く。Stage の _draw() のいちばん最初に呼ぶ。

@@ -55,7 +55,9 @@ static func uses_dark(data: StageData) -> bool:
 	if data.wall_style >= 0:
 		return data.wall_style == WALL_DARK
 	if data.floor_area >= 0:
-		return data.floor_area >= FIRST_AREA
+		# ステージメイクだけの床（本編の床より後ろの番号）は、ふつうの壁にする。エクストラの道路は黒い壁。
+		return (data.floor_area >= FIRST_AREA and data.floor_area < FloorPainter.MAIN_FLOOR_COUNT
+				or ExtraRoadStyle.applies_to(data))
 	return applies_to(data.stage_number)
 
 
