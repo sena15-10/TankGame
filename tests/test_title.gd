@@ -138,6 +138,10 @@ func _check_signal() -> void:
 	for node: Node in difficulty_select.find_children("*", "Button", true, false):
 		if (node as Button).text == NORMAL_LABEL:
 			(node as Button).pressed.emit()
+	# 本編の「はじめから」の1人用では、このあと「強化なし」「強化あり」も選ぶ（仕様書 4-8）。
+	var power_select: PowerModeSelect = _title.get_node("PowerModeSelect") as PowerModeSelect
+	if power_select.visible:
+		(power_select.get_node("Content/PlainButton") as Button).pressed.emit()
 	_auto_pressing = false
 	# _on_start_selected で OK になっていなければ、合図が出なかった。
 	if not opened_first or _signal_check == Check.WAITING:

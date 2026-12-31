@@ -122,6 +122,10 @@ func _press_difficulty(text: String) -> void:
 	for node: Node in _title.get_node("DifficultySelect").find_children("*", "Button", true, false):
 		if (node as Button).text == text:
 			(node as Button).pressed.emit()
+	# 本編の「はじめから」の1人用では、このあと「強化なし」「強化あり」も選ぶ（仕様書 4-8）。
+	var power_select: PowerModeSelect = _title.get_node("PowerModeSelect") as PowerModeSelect
+	if power_select.visible:
+		(power_select.get_node("Content/PlainButton") as Button).pressed.emit()
 
 
 func _record(key: String, ok: bool, note: String) -> void:

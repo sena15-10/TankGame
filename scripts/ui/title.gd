@@ -10,6 +10,7 @@ extends Control
 ## ゲームを起動すると最初に開く画面なので、保存しておいた音量もここで反映する。
 ## 「はじめから」と「面をえらぶ（テスト用）」は、人数とモードをえらぶ画面（PlayerSelect）→ 難易度をえらぶ画面
 ## （DifficultySelect）の順に選んでから始める（仕様書 4-3 の 1）。難易度の画面の「もどる」は、人数の画面へ戻る。
+## 「はじめから」の1人用だけは、そのあとに「強化なし」「強化あり」（PowerModeSelect。仕様書 4-8）も選ぶ。
 ## 「ロード」のつづきは、セーブに人数を書いていないので、1人で始める。
 ## 人数の画面の「Wi-Fi で2人」は、部屋の画面（TitleWifi）で2人そろってから、難易度をえらんで始める。セーブの面から
 ## 2人で遊ぶときは、部屋の画面の「つづきから」を使う（仕様書 8-1）。
@@ -58,6 +59,8 @@ const STAGE_BUTTON_FONT_SIZE: int = 18
 @export_file("*.tscn") var my_stage_scene_path: String = "res://scenes/my_stage_game.tscn"
 ## ステージ集で遊ぶ画面（ステージ集の一覧の「遊ぶ」で進む）。
 @export_file("*.tscn") var stage_set_scene_path: String = "res://scenes/stage_set_game.tscn"
+## 「強化あり」で遊ぶ画面のシーン。
+@export_file("*.tscn") var power_up_scene_path: String = "res://scenes/power_up_game.tscn"
 ## 音量の設定のファイル。確認用シーンでは、本物の設定を書きかえないよう別のファイルにする。
 var settings_path: String = GameSettings.DEFAULT_PATH
 ## セーブのファイル。確認用シーンでは、本物の記録を使わないよう別のファイルにする。
@@ -75,6 +78,8 @@ var _pending_mode: GameStart.Mode = GameStart.Mode.NEW_GAME
 var _pending_stage: int = GameStart.FIRST_STAGE
 var _pending_course: RunRecord.Course = RunRecord.Course.MAIN
 var _pending_players: int = GameStart.MIN_PLAYERS
+## 難易度の画面で選んだ難易度（「強化なし」「強化あり」を選ぶ間、覚えておく）。
+var _pending_level: Difficulty.Level = Difficulty.DEFAULT_LEVEL
 var _bgm_player: AudioStreamPlayer = null
 ## 「Wi-Fi で2人」の、部屋からゲームへ移るまで。
 var _wifi: TitleWifi = null
@@ -82,6 +87,8 @@ var _wifi: TitleWifi = null
 var _my_stages: MyStages = null
 ## 「ロード」の画面。
 var _load_screen: LoadScreen = null
+## 「強化なし」か「強化あり」をえらぶ画面。
+var _power_mode_select: PowerModeSelect = null
 
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
@@ -162,6 +169,10 @@ func _ready() -> void:
 	_load_screen.row_selected.connect(_on_load_row_selected)
 	_load_screen.cancelled.connect(func() -> void: _continue_button.grab_focus())
 	add_child(_load_screen)
+	_power_mode_select = PowerModeSelect.new()
+	_power_mode_select.mode_selected.connect(_on_power_mode_selected)
+	_power_mode_select.cancelled.connect(func() -> void: _difficulty_select.open(_pending_level))
+	add_child(_power_mode_select)
 	_update_continue_button()
 	_link_menu_focus()
 	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初からボタンを選んでおく。
@@ -311,7 +322,29 @@ func _on_player_select_cancelled() -> void:
 
 
 func _on_difficulty_selected(level: Difficulty.Level) -> void:
-	GameStart.mode = _pending_mode
+	_pending_level = level
+	# ここで「もどる」を続けて押しても、次に開いたときに、いま選んだ難易度が選ばれているようにする。
+	GameStart.difficulty = level
+	if _offers_power_ups():
+		_power_mode_select.open()
+	else:
+		_start_pending_game(_pending_mode)
+
+
+## 「強化あり」は、本編の「はじめから」を1人で遊ぶときだけ選べる（仕様書 4-8）。
+func _offers_power_ups() -> bool:
+	return (_pending_mode == GameStart.Mode.NEW_GAME and _pending_course == RunRecord.Course.MAIN
+			and _pending_players == GameStart.MIN_PLAYERS and not _wifi.is_choosing())
+
+
+func _on_power_mode_selected(with_power_ups: bool) -> void:
+	_start_pending_game(GameStart.Mode.POWER_UP if with_power_ups else GameStart.Mode.NEW_GAME)
+
+
+## 選び終わった難易度と人数で、mode の始め方のゲームを始める。
+func _start_pending_game(mode: GameStart.Mode) -> void:
+	var level: Difficulty.Level = _pending_level
+	GameStart.mode = mode
 	GameStart.stage_number = _pending_stage
 	GameStart.course = _pending_course
 	GameStart.difficulty = level
@@ -321,8 +354,10 @@ func _on_difficulty_selected(level: Difficulty.Level) -> void:
 	if game_scene_path.is_empty():
 		# ゲームへ移らない確認用シーンでも続けて試せるよう、開いたボタンへ選択を戻しておく。
 		_return_focus.grab_focus()
+	# 画面がふさがるまで、選び終わった画面を出したままにする（後ろのボタンの並びが、一瞬見えないように）。
+	elif _offers_power_ups():
+		_power_mode_select.open()
 	else:
-		# 画面がふさがるまで、選び終わった画面を出したままにする（後ろのボタンの並びが、一瞬見えないように）。
 		_difficulty_select.open(level)
 	if _pending_mode == GameStart.Mode.STAGE_SELECT:
 		stage_selected.emit(_pending_stage)
@@ -346,7 +381,10 @@ func _on_difficulty_select_cancelled() -> void:
 func _change_to_game() -> void:
 	if game_scene_path.is_empty():
 		return
-	_leave_to(_wifi.take_host_scene() if _wifi.is_choosing() else game_scene_path)
+	if _wifi.is_choosing():
+		_leave_to(_wifi.take_host_scene())
+	else:
+		_leave_to(power_up_scene_path if GameStart.mode == GameStart.Mode.POWER_UP else game_scene_path)
 
 
 ## ほかのシーンへ移る。BGM は、画面がふさがる間に小さくする（ぶつっと切れて聞こえないように）。

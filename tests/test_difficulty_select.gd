@@ -254,6 +254,10 @@ func _press_level(level: Difficulty.Level) -> void:
 	for button: Button in _buttons():
 		if button.text == EXPECTED_LABELS[level]:
 			button.pressed.emit()
+	# 本編の「はじめから」の1人用では、このあと「強化なし」「強化あり」も選ぶ（仕様書 4-8）。
+	var power_select: PowerModeSelect = _title.get_node("PowerModeSelect") as PowerModeSelect
+	if power_select.visible:
+		(power_select.get_node("Content/PlainButton") as Button).pressed.emit()
 
 
 func _push_key(keycode: Key, pressed: bool = true, echo: bool = false, shift: bool = false) -> void:
