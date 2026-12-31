@@ -17,6 +17,9 @@ func _ready() -> void:
 	await _check_return_guard()
 	await _check_bullets()
 	await _check_blast_armor()
+	await _check_barrier()
+	await _check_mine_jammer()
+	await _check_pierce()
 	print("パーツの効き目の確認: " + " / ".join(_results))
 	print("結果: " + ("NG" if _failed else "全部 OK"))
 
@@ -133,6 +136,60 @@ func _check_blast_armor() -> void:
 	_check("ブラストアーマー", alive == [true, false])
 
 
+## 弾は1発だけ防いで2発目でやられる。5の倍数の面のクリアでもどる。爆風は防がない。
+func _check_barrier() -> void:
+	await _build({PowerUps.AEGIS_BARRIER: 1})
+	var ok: bool = _player.power_ups.barrier_left == 1 and _player._barrier != null
+	for expected: bool in [true, false]:
+		_shoot_at_player(true)
+		await _frames(40)
+		ok = ok and (is_instance_valid(_player) and not _player.is_queued_for_deletion()) == expected
+	var power_ups: PowerUps = PowerUps.new()
+	power_ups.restore_barrier()
+	ok = ok and power_ups.barrier_left == 0
+	power_ups.add(PowerUps.AEGIS_BARRIER)
+	power_ups.barrier_left = 0
+	power_ups.restore_barrier()
+	ok = ok and power_ups.barrier_left == 1
+	await _build({PowerUps.AEGIS_BARRIER: 1})
+	_check("イージスバリア", ok and not await _survives_mine(true))
+
+
+## 敵の地雷は、近づいても反応せず、爆風でもやられない。自分の地雷ではやられる。
+func _check_mine_jammer() -> void:
+	var ok: bool = true
+	for has_jammer: bool in [false, true]:
+		await _build({PowerUps.MINE_JAMMER: 1} if has_jammer else {})
+		var mine: Mine = _place_mine()
+		mine.setup(_world.get_enemies()[0])
+		mine._elapsed = Mine.ARM_SECONDS
+		await _frames(3)
+		ok = ok and is_instance_valid(mine) == has_jammer
+		if has_jammer:
+			mine.explode()
+			ok = ok and not _player.is_queued_for_deletion()
+	await _build({PowerUps.MINE_JAMMER: 1})
+	_check("マインジャマー", ok and not await _survives_mine(false))
+
+
+## 縦に並んだ敵2台と敵の弾を、1発でつらぬく。ふつうの弾は、1台目で消える。
+func _check_pierce() -> void:
+	var beaten: Array[int] = []
+	for levels: Dictionary in [{}, {PowerUps.PIERCE_CANNON: 1}]:
+		await _build(levels)
+		var enemies: Array[Enemy] = [_put_enemy(Vector2(80.0, 0.0)), _put_enemy(Vector2(120.0, 0.0), 1)]
+		_player.aim_turret_at(_player.position + Vector2.RIGHT)
+		_player.try_fire()
+		if not levels.is_empty():
+			_add_enemy_bullet(_player.position + Vector2(50.0, 0.0), Vector2.LEFT)
+		await _frames(60)
+		beaten.append(enemies.filter(func(enemy: Variant) -> bool: return not is_instance_valid(enemy)).size())
+	var power_ups: PowerUps = PowerUps.new()
+	var offered: bool = power_ups.is_offered(PowerUps.IRON_BULLET)
+	power_ups.add(PowerUps.PIERCE_CANNON)
+	_check("ピアスキャノン", beaten == [1, 2] and offered and not power_ups.is_offered(PowerUps.IRON_BULLET))
+
+
 func _survives_mine(by_enemy: bool) -> bool:
 	var mine: Mine = _place_mine()
 	if by_enemy:
@@ -185,9 +242,15 @@ func _build(levels: Dictionary) -> void:
 	await _frames(2)
 
 
-## はじめの敵を、自機から offset の所に置く。
-func _put_enemy(offset: Vector2) -> Enemy:
-	var enemy: Enemy = _world.get_enemies()[0]
+## index 番目の敵を、自機から offset の所に置く。1台だけの面なら、灰の敵を足す。
+func _put_enemy(offset: Vector2, index: int = 0) -> Enemy:
+	var enemy: Enemy = null
+	if index < _world.get_enemies().size():
+		enemy = _world.get_enemies()[index]
+	else:
+		enemy = World.ENEMY_SCENES["gray"].instantiate() as Enemy
+		_world.add_child(enemy)
+		enemy.set_physics_process(false)
 	enemy.position = _player.position + offset
 	return enemy
 

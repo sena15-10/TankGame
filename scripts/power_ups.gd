@@ -39,6 +39,9 @@ const RETURN_GUARD: StringName = &"own_bullet_guard"
 const HEAVY_BULLET: StringName = &"big_bullet"
 const IRON_BULLET: StringName = &"hard_bullet"
 const BLAST_ARMOR: StringName = &"own_mine_guard"
+const AEGIS_BARRIER: StringName = &"barrier"
+const MINE_JAMMER: StringName = &"enemy_mine_guard"
+const PIERCE_CANNON: StringName = &"pierce"
 
 ## Lv ごとの数（0番目はパーツなし。自機のデータ data/player_stats.tres の値に、足す・掛ける）。
 const EXTRA_BOUNCES: Array[int] = [0, 1, 2]
@@ -53,6 +56,8 @@ const EXTRA_BULLETS: int = 2
 const HEAVY_BULLET_RADIUS: float = 7.0
 ## アイアンバレットが、敵の弾とぶつかっても消えない回数（1発につき）。
 const IRON_PASSES: int = 1
+## イージスバリアで防げる回数（取ったときと、5の倍数の面をクリアしたときに、ここまでもどる）。
+const BARRIER_COUNT: int = 1
 
 ## いま効き目まで作ってあるパーツ。候補には、ここにあるものだけが出る（選んでも何も起きないカードを出さないため）。
 ## アイコンの絵は、パーツの名前と同じファイル（assets/power_ups/名前.png）。
@@ -83,10 +88,18 @@ static var PARTS: Dictionary[StringName, Part] = {
 			["敵の弾とぶつかっても、1回は消えない"]),
 	BLAST_ARMOR: Part.new("ブラストアーマー", Rarity.RARE, Group.NONE,
 			["自分の地雷の爆風でやられない"]),
+	AEGIS_BARRIER: Part.new("イージスバリア", Rarity.SUPER_RARE, Group.NONE,
+			["弾を1回防ぐ。5の倍数の面をクリアすると、もどる"]),
+	MINE_JAMMER: Part.new("マインジャマー", Rarity.SUPER_RARE, Group.NONE,
+			["敵の地雷が反応せず、爆風でもやられない"]),
+	PIERCE_CANNON: Part.new("ピアスキャノン", Rarity.SUPER_RARE, Group.NONE,
+			["弾が、敵と敵の弾をつらぬいて進む"]),
 }
 
 ## 持っているパーツ → Lv（1 から）。持っていないパーツは入れない。
 var levels: Dictionary[StringName, int] = {}
+## イージスバリアの残り。0 なら、もう使ったか、持っていない。
+var barrier_left: int = 0
 
 
 func level_of(id: StringName) -> int:
@@ -106,6 +119,9 @@ func can_add(id: StringName) -> bool:
 func is_offered(id: StringName) -> bool:
 	if not can_add(id):
 		return false
+	# ピアスキャノンは敵の弾を何発でもつらぬくので、1回だけのアイアンバレットは意味がない。
+	if id == IRON_BULLET and has(PIERCE_CANNON):
+		return false
 	# 設定で自分の弾が当たらないなら、もう自分を通りぬけている。
 	return id != RETURN_GUARD or Bullet.hits_allies
 
@@ -114,6 +130,14 @@ func is_offered(id: StringName) -> bool:
 func add(id: StringName) -> void:
 	if can_add(id):
 		levels[id] = level_of(id) + 1
+	if id == AEGIS_BARRIER:
+		restore_barrier()
+
+
+## イージスバリアを持っていれば、使った分をもどす。
+func restore_barrier() -> void:
+	if has(AEGIS_BARRIER):
+		barrier_left = BARRIER_COUNT
 
 
 ## 型 group のパーツを、1つでも持っているか。

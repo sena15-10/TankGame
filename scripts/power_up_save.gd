@@ -15,6 +15,8 @@ class Slot:
 	var choosing: bool = false
 	var run_seed: int = 0
 	var levels: Dictionary[StringName, int] = {}
+	## イージスバリアの残り。
+	var barrier_left: int = 0
 	## 最後の面をクリアしたことがあるか（どのゲームでも）。
 	var cleared_all: bool = false
 
@@ -27,6 +29,7 @@ const KEY_STAGE: String = "stage"
 const KEY_CHOOSING: String = "choosing"
 const KEY_SEED: String = "seed"
 const KEY_LEVELS: String = "levels"
+const KEY_BARRIER: String = "barrier"
 const KEY_CLEARED_ALL: String = "cleared_all"
 
 var _path: String = ""
@@ -60,6 +63,8 @@ func read(level: Difficulty.Level) -> Slot:
 			var part_level: int = _int(levels[key])
 			if PowerUps.PARTS.has(id) and part_level > 0:
 				slot.levels[id] = mini(part_level, PowerUps.PARTS[id].max_level())
+	if slot.levels.has(PowerUps.AEGIS_BARRIER):
+		slot.barrier_left = clampi(_int(file.get_value(section, KEY_BARRIER, 0)), 0, PowerUps.BARRIER_COUNT)
 	return slot
 
 
@@ -91,6 +96,7 @@ func _write(level: Difficulty.Level, slot: Slot) -> Error:
 	for id: StringName in slot.levels:
 		levels[String(id)] = slot.levels[id]
 	file.set_value(section, KEY_LEVELS, levels)
+	file.set_value(section, KEY_BARRIER, slot.barrier_left)
 	file.set_value(section, KEY_CLEARED_ALL, slot.cleared_all)
 	return file.save(_path)
 

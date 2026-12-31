@@ -85,7 +85,10 @@ func move_tank(direction: Vector2, delta: float) -> void:
 	for i: int in get_slide_collision_count():
 		var bullet: Bullet = get_slide_collision(i).get_collider() as Bullet
 		if bullet != null and not bullet.is_queued_for_deletion() and not bullet.passes(self):
-			bullet.queue_free()
+			if bullet.pierces_tank(self):
+				bullet.add_collision_exception_with(self)
+			else:
+				bullet.queue_free()
 			take_hit()
 			return
 
@@ -177,6 +180,11 @@ func take_hit() -> void:
 ## 地雷の爆風にかかったときに呼ぶ。「強化あり」の自機（PowerUpPlayer）だけ、やられないことがある。
 func take_blast(_mine: Mine) -> void:
 	take_hit()
+
+
+## 近づいたときに、地雷 mine を反応させるか。「強化あり」の自機（PowerUpPlayer）だけ、反応させないことがある。
+func triggers_mine(_mine: Mine) -> bool:
+	return true
 
 
 ## origin から direction（長さ1）へ length だけ飛ぶ弾（速さ speed）を、よけきれるか。

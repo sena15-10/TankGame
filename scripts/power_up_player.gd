@@ -7,6 +7,7 @@ extends Player
 
 ## 持っているパーツ。ツリーに入れる前に入れる。
 var power_ups: PowerUps = PowerUps.new()
+var _barrier: BarrierRing = null
 
 
 func _ready() -> void:
@@ -18,6 +19,9 @@ func _ready() -> void:
 		guide.smart = power_ups.has(PowerUps.TRACE_SIGHT)
 		guide.max_bounces = stats.max_bounces
 		guide.bullet_radius = _bullet_radius()
+	if power_ups.barrier_left > 0:
+		_barrier = BarrierRing.new()
+		add_child(_barrier)
 
 
 func _bullet_radius() -> float:
@@ -28,14 +32,34 @@ func mark_own_bullet(bullet: Bullet) -> void:
 	super(bullet)
 	bullet.radius = _bullet_radius()
 	bullet.passes_shooter = power_ups.has(PowerUps.RETURN_GUARD)
+	bullet.pierces = power_ups.has(PowerUps.PIERCE_CANNON)
 	bullet.bullet_passes = PowerUps.IRON_PASSES if power_ups.has(PowerUps.IRON_BULLET) else 0
 
 
-## ブラストアーマーがあれば、自分の地雷の爆風ではやられない（ほかの地雷につられて爆発したときも）。
+## 弾に当たったとき。イージスバリアが残っていれば、1回だけ防ぐ。
+func take_hit() -> void:
+	if power_ups.barrier_left <= 0:
+		super()
+		return
+	power_ups.barrier_left -= 1
+	Sfx.play(self, Sfx.BULLET_HIT, 2.0, 0.06)
+	if _barrier != null:
+		_barrier.break_away()
+		_barrier = null
+
+
+## ブラストアーマーがあれば自分の地雷の、マインジャマーがあれば敵の地雷の爆風ではやられない
+## （ほかの地雷につられて爆発したときも）。バリアは弾だけを防ぐので、ここでは使わない。
 func take_blast(mine: Mine) -> void:
 	if mine.placer_id == get_instance_id() and power_ups.has(PowerUps.BLAST_ARMOR):
 		return
-	super(mine)
+	if mine.placed_by_enemy and power_ups.has(PowerUps.MINE_JAMMER):
+		return
+	super.take_hit()
+
+
+func triggers_mine(mine: Mine) -> bool:
+	return not (mine.placed_by_enemy and power_ups.has(PowerUps.MINE_JAMMER))
 
 
 func _prepare_mine(mine: Mine) -> void:

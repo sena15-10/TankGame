@@ -50,6 +50,7 @@ func _start_new_game() -> void:
 		var slot: PowerUpSave.Slot = _save().read(_game_difficulty())
 		if slot.can_continue():
 			power_ups.levels = slot.levels
+			power_ups.barrier_left = slot.barrier_left
 			_draw_seed = slot.run_seed
 			_resumes_choice = slot.choosing
 	super()
@@ -132,8 +133,10 @@ func _save() -> PowerUpSave:
 	return PowerUpSave.new(save_path)
 
 
-## 面をクリアしたら残す。カードを選ぶ面なら、選ぶ前だと書いておく。
+## 面をクリアしたら残す。カードを選ぶ面なら、選ぶ前だと書いておく。バリアは、残す前にもどす。
 func _save_progress(stage: int) -> void:
+	if PowerUpDraw.has_choice(stage - 1, _stage_count):
+		power_ups.restore_barrier()
 	_record_progress(stage, PowerUpDraw.has_choice(stage - 1, _stage_count))
 
 
@@ -143,6 +146,7 @@ func _record_progress(stage: int, choosing: bool) -> void:
 	slot.choosing = choosing
 	slot.run_seed = _draw_seed
 	slot.levels = power_ups.levels
+	slot.barrier_left = power_ups.barrier_left
 	if _save().record(_difficulty, slot) != OK:
 		push_warning("強化ありのセーブができなかった: " + save_path)
 

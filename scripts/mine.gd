@@ -132,6 +132,8 @@ func _is_tank_near() -> bool:
 			continue
 		if placed_by_enemy and (tank.collision_layer & Constants.LAYER_ENEMY) != 0:
 			continue
+		if not tank.triggers_mine(self):
+			continue
 		if tank.global_position.distance_to(global_position) <= TRIGGER_RADIUS:
 			return true
 	return false

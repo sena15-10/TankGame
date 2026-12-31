@@ -66,13 +66,15 @@ var shooter_id: int = 0
 ## 撃った自機の色。弾に、この色の目印を付ける（BulletAura。仕様書 5-2）。透明（はじめの値）なら付けない（敵の弾）。
 ## どちらも、撃った戦車が、ツリーに入れる前に入れる（Tank.mark_own_bullet）。
 var aura_color: Color = Color.TRANSPARENT
-## 下の3つは「強化あり」のパーツの効き目（PowerUpPlayer が、ツリーに入れる前に入れる。仕様書 4-8）。
+## 下の4つは「強化あり」のパーツの効き目（PowerUpPlayer が、ツリーに入れる前に入れる。仕様書 4-8）。
 ## 弾の半径。
 var radius: float = RADIUS
 ## 撃った本人を通りぬけるか。
 var passes_shooter: bool = false
 ## 敵の弾とぶつかっても消えずにすむ、残りの回数。
 var bullet_passes: int = 0
+## 敵の戦車と敵の弾を、つらぬいて進むか。
+var pierces: bool = false
 var _speed: float = SPEED
 var _bounces_left: int = MAX_BOUNCES
 var _flame_time: float = 0.0
@@ -164,7 +166,12 @@ func _passes_own(tank: Tank) -> bool:
 
 ## other とぶつかっても、この弾は消えないか（自機の弾と敵の弾のときだけ）。
 func _survives_bullet(other: Bullet) -> bool:
-	return from_enemy != other.from_enemy and bullet_passes > 0
+	return from_enemy != other.from_enemy and (pierces or bullet_passes > 0)
+
+
+## 戦車 tank に当たったあとも、消えずに進むか（つらぬくのは敵の戦車だけ）。
+func pierces_tank(tank: Tank) -> bool:
+	return pierces and (tank.collision_layer & Constants.LAYER_ENEMY) != 0
 
 
 ## other とぶつかったあとの、この弾。消えないときは、同じ弾に続けてぶつからないようにして true を返す。
@@ -172,7 +179,8 @@ func _end_or_pass(survives: bool, other: Bullet) -> bool:
 	if not survives:
 		queue_free()
 		return false
-	bullet_passes -= 1
+	if not pierces:
+		bullet_passes -= 1
 	add_collision_exception_with(other)
 	return true
 
@@ -241,9 +249,15 @@ func _physics_process(delta: float) -> void:
 			return
 		var collider: Object = collision.get_collider()
 		if collider is Tank:
-			(collider as Tank).take_hit()
-			queue_free()
-			return
+			var tank: Tank = collider as Tank
+			tank.take_hit()
+			if not pierces_tank(tank):
+				queue_free()
+				return
+			# 倒した戦車はコマの終わりまで残るので、同じ戦車にもう一度当たらないようにする。
+			add_collision_exception_with(tank)
+			motion = collision.get_remainder()
+			continue
 		if collider is Mine:
 			(collider as Mine).explode()
 			queue_free()
