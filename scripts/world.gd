@@ -15,6 +15,8 @@ const STAGE_SCENE: PackedScene = preload("res://scenes/stage.tscn")
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
 ## スペシャルモードの自機（敵の色の戦車に乗る。scripts/ride_player.gd）。
 const RIDE_PLAYER_SCENE: PackedScene = preload("res://scenes/ride_player.tscn")
+## 「強化あり」の自機（scripts/power_up_player.gd）。
+const POWER_UP_PLAYER_SCENE: PackedScene = preload("res://scenes/power_up_player.tscn")
 const BREAKABLE_WALL_SCENE: PackedScene = preload("res://scenes/breakable_wall.tscn")
 const PLACEHOLDER_ENEMY_SCENE: PackedScene = preload("res://scenes/placeholder_enemy.tscn")
 ## もう作ってある敵のシーン。ここに無い種類は「仮の敵」として置く。
@@ -46,6 +48,8 @@ var player: Player = null
 var players: Array[Player] = []
 ## 1P が乗る色（"yellow" など。スペシャルモード）。空なら、ふつうの自機。build の前に入れる。
 var ride_type: String = ""
+## 1P が持っているパーツ（「強化あり」）。null なら、ふつうの自機。build の前に入れる。
+var power_ups: PowerUps = null
 var enemies_left: int = 0
 ## 撃破された敵の開始マス（撃破された順）。ミスのあと同じ面をやり直すときに、倒れた敵を置かないよう
 ## game.gd が読む（仕様書 4-2）。開始マスで見分けられるのは、ローダーが開始マスの重なりをエラーに
@@ -163,8 +167,12 @@ func _add_players(data: StageData, player_count: int) -> void:
 	player = players[0]
 
 
-## index 番目（0 が 1P）の自機を作る。スペシャルモードの 1P だけ、ride_type の色の戦車にする。
+## index 番目（0 が 1P）の自機を作る。スペシャルモードの 1P は ride_type の色の戦車、「強化あり」の 1P はパーツの付いた戦車にする。
 func _make_player(index: int) -> Player:
+	if index == 0 and power_ups != null:
+		var power_up_player: PowerUpPlayer = POWER_UP_PLAYER_SCENE.instantiate() as PowerUpPlayer
+		power_up_player.power_ups = power_ups
+		return power_up_player
 	if index > 0 or ride_type.is_empty():
 		return PLAYER_SCENE.instantiate() as Player
 	var ride_player: RidePlayer = RIDE_PLAYER_SCENE.instantiate() as RidePlayer

@@ -17,6 +17,11 @@ var tank: Tank = null
 var smart: bool = false
 ## 弾が跳ね返る回数（乗っている色の性能）。
 var max_bounces: int = 0
+## 弾の半径（「強化あり」では大きくなることがある）。はじめて線を出す前に入れる。
+var bullet_radius: float = Bullet.RADIUS:
+	set(value):
+		bullet_radius = value
+		_tracer.bullet_radius = value
 
 ## 弾が通る道の角（砲口・跳ね返る点・止まる点）。グローバル座標。
 var _path: PackedVector2Array = PackedVector2Array()

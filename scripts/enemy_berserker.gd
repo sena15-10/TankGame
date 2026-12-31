@@ -27,6 +27,10 @@ var _rest_left: float = 0.0
 var _is_standing: bool = false
 ## いま、予測した場所を狙っているか（まっすぐ撃てるときだけ）。false なら、Enemy と同じ狙い方。
 var _is_leading: bool = false
+## いまの1周で、跳ね返る線を先に選ぶか（「強化あり」の赤だけ。1周を始めるときのくじで決まる）。
+var _prefers_bounce: bool = false
+## いま、まっすぐの線を「当たらない」ことにしているか。跳ね返る線がなければ false にして、まっすぐ撃つ。
+var _only_bounce: bool = false
 
 
 func _physics_process(delta: float) -> void:
@@ -52,6 +56,34 @@ func is_leading() -> bool:
 ## 自機が動く先の、予測した場所（LeadAim）。
 func get_lead_point() -> Vector2:
 	return LeadAim.get_lead_point(self, target)
+
+
+## いまの1周で、跳ね返る線を先に選んでいるか（確認用の表示に使う）。
+func prefers_bounce() -> bool:
+	return _prefers_bounce
+
+
+## 跳ね返る線を先に選ぶ1周では、まず跳ね返る線だけを探し、なければ、いつもどおりに探す。
+func _recalculate_ricochet_aim() -> void:
+	_only_bounce = _prefers_bounce
+	super()
+	if _only_bounce and not _has_ricochet_aim:
+		_only_bounce = false
+		super()
+
+
+## 跳ね返る線だけを使うときは、跳ね返らずに当たる線を「当たらない」ことにする（金の EnemyTrickster と同じ作り）。
+## 当たる線さがし・まっすぐ撃てるかの調べ・撃つ直前の確かめが、みなここを通る。
+func _trace_ricochet_path(
+		space: PhysicsDirectSpaceState2D,
+		angle_rad: float,
+		muzzle_distance: float,
+		max_bounces: int,
+		use_bullet_size: bool) -> float:
+	var distance: float = super(space, angle_rad, muzzle_distance, max_bounces, use_bullet_size)
+	if _only_bounce and distance >= 0.0 and _tracer.last_bounces == 0:
+		return -1.0
+	return distance
 
 
 ## まっすぐ撃てるときは、予測した場所まで弾が届けば、そこを狙う。
@@ -88,6 +120,8 @@ func _update_rhythm(delta: float) -> void:
 	if _is_destroyed or not is_instance_valid(target) or target.is_queued_for_deletion():
 		_shots_left = 0
 		_is_standing = false
+		_prefers_bounce = false
+		_only_bounce = false
 		return
 	if _shots_left > 0:
 		if not (_has_ricochet_aim or _has_direct_aim) and can_fire():
@@ -105,6 +139,11 @@ func _update_rhythm(delta: float) -> void:
 		_aim_approved = true
 		# ふだんは動きながら撃つ。ときどき、この1周だけ止まって撃つ。
 		_is_standing = randf() < stats.rhythm_stop_chance
+		# ふだんの赤（確率 0）では、くじも線の探し直しもしない（本編の赤の動きを変えないため）。
+		if stats.rhythm_bounce_chance > 0.0 and randf() < stats.rhythm_bounce_chance:
+			_prefers_bounce = true
+			_recalculate_ricochet_aim()
+			_recalculate_direct_aim()
 	else:
 		# 外れたら、次の拍でまた引く。
 		_rest_left = stats.fire_interval
@@ -158,6 +197,8 @@ func _count_rhythm_shot() -> void:
 		# 最後の弾の1拍に、休みの拍を足す。
 		_rest_left = stats.fire_interval * float(1 + stats.rhythm_rest_beats)
 		_is_standing = false
+		_prefers_bounce = false
+		_only_bounce = false
 
 
 ## 止まって撃つ1周の間は、その場から動かない。それ以外は Enemy と同じ（遠ければ近づき、

@@ -39,6 +39,11 @@ var placer_id: int = 0
 ## 敵が置いた地雷か。敵が置いた地雷は、自機が近づいたときだけ爆発する
 ## （敵どうしで勝手に自滅していかないようにするため。時間切れと、弾が当たったときは爆発する）。
 var placed_by_enemy: bool = false
+## この地雷の爆風の半径。「強化あり」のパーツで広くなる。
+var blast_radius: float = BLAST_RADIUS
+## この地雷の、自動で爆発するまでの時間と、近づいても反応しない時間（秒）。「強化あり」のおまけで変わる。
+var fuse_seconds: float = FUSE_SECONDS
+var arm_seconds: float = ARM_SECONDS
 
 var _elapsed: float = 0.0
 var _exploded: bool = false
@@ -62,10 +67,10 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_elapsed += delta
-	if _elapsed >= FUSE_SECONDS:
+	if _elapsed >= fuse_seconds:
 		explode()
 		return
-	if _elapsed >= ARM_SECONDS and _is_tank_near():
+	if _elapsed >= arm_seconds and _is_tank_near():
 		explode()
 		return
 	_update_lamp()
@@ -89,7 +94,7 @@ func explode() -> void:
 	exploded.emit()
 
 	var circle: CircleShape2D = CircleShape2D.new()
-	circle.radius = BLAST_RADIUS
+	circle.radius = blast_radius
 	var query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
 	query.shape = circle
 	query.transform = Transform2D(0.0, global_position)
@@ -102,7 +107,7 @@ func explode() -> void:
 	for hit: Dictionary in hits:
 		var collider: Object = hit["collider"] as Object
 		if collider is Tank:
-			(collider as Tank).take_hit()
+			(collider as Tank).take_blast(self)
 		elif collider is Bullet:
 			(collider as Bullet).queue_free()
 		elif collider is Mine:
@@ -118,6 +123,8 @@ func _show_explosion() -> void:
 	var explosion: Explosion = EXPLOSION_SCENE.instantiate() as Explosion
 	explosion.position = position
 	explosion.setup_mine()
+	# 広い爆風は、絵も同じだけ大きくする（どこまで届くかが、見て分かるように）。
+	explosion.scale = Vector2.ONE * (blast_radius / BLAST_RADIUS)
 	get_parent().add_child(explosion)
 
 
@@ -128,16 +135,18 @@ func _is_tank_near() -> bool:
 			continue
 		if placed_by_enemy and (tank.collision_layer & Constants.LAYER_ENEMY) != 0:
 			continue
+		if not tank.triggers_mine(self):
+			continue
 		if tank.global_position.distance_to(global_position) <= TRIGGER_RADIUS:
 			return true
 	return false
 
 
 func _is_lamp_on() -> bool:
-	if _elapsed < ARM_SECONDS:
+	if _elapsed < arm_seconds:
 		return false
 	var blink: float = BLINK_SECONDS
-	if _elapsed >= FUSE_SECONDS - WARNING_SECONDS:
+	if _elapsed >= fuse_seconds - WARNING_SECONDS:
 		blink = WARNING_BLINK_SECONDS
 	return fmod(_elapsed, blink * 2.0) < blink
 

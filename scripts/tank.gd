@@ -85,7 +85,10 @@ func move_tank(direction: Vector2, delta: float) -> void:
 	for i: int in get_slide_collision_count():
 		var bullet: Bullet = get_slide_collision(i).get_collider() as Bullet
 		if bullet != null and not bullet.is_queued_for_deletion() and not bullet.passes(self):
-			bullet.queue_free()
+			if bullet.pierces_tank(self):
+				bullet.add_collision_exception_with(self)
+			else:
+				bullet.queue_free()
 			take_hit()
 			return
 
@@ -174,6 +177,16 @@ func take_hit() -> void:
 	queue_free()
 
 
+## 地雷の爆風にかかったときに呼ぶ。「強化あり」の自機（PowerUpPlayer）だけ、やられないことがある。
+func take_blast(_mine: Mine) -> void:
+	take_hit()
+
+
+## 近づいたときに、地雷 mine を反応させるか。「強化あり」の自機（PowerUpPlayer）だけ、反応させないことがある。
+func triggers_mine(_mine: Mine) -> bool:
+	return true
+
+
 ## origin から direction（長さ1）へ length だけ飛ぶ弾（速さ speed）を、よけきれるか。
 ## 味方の敵が、撃つ前にたずねる（FireLineGuard.is_helpless_ally_near_path）。
 ## 土台の Tank はよけないので false（敵は Enemy で、自分のよけ方にあわせて答えなおす）。
@@ -233,6 +246,11 @@ func mark_own_bullet(bullet: Bullet) -> void:
 	bullet.aura_color = get_bullet_aura_color()
 
 
+## 撃つ弾の半径。「強化あり」の自機（PowerUpPlayer）だけが変える。
+func _bullet_radius() -> float:
+	return Bullet.RADIUS
+
+
 ## この戦車の弾に付ける目印の色（BulletAura）。敵の弾には付けないので、透明を返す。自機（Player）は自分の色を返す。
 func get_bullet_aura_color() -> Color:
 	return Color.TRANSPARENT
@@ -271,7 +289,7 @@ func _find_muzzle_obstacle() -> Object:
 		return ray_hit["collider"] as Object
 
 	var circle: CircleShape2D = CircleShape2D.new()
-	circle.radius = Bullet.RADIUS
+	circle.radius = _bullet_radius()
 	var shape_query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
 	shape_query.shape = circle
 	shape_query.transform = Transform2D(0.0, muzzle_position)
@@ -295,10 +313,16 @@ func try_place_mine() -> bool:
 	var mine: Mine = MINE_SCENE.instantiate() as Mine
 	mine.position = position
 	mine.setup(self)
+	_prepare_mine(mine)
 	count_mine(mine)
 	get_parent().add_child(mine)
 	Sfx.play(self, Sfx.MINE_PLACE)
 	return true
+
+
+## 置く地雷に、この戦車だけの決まりを付ける（ツリーに入れる前に呼ぶ）。「強化あり」の自機（PowerUpPlayer）が使う。
+func _prepare_mine(_mine: Mine) -> void:
+	pass
 
 
 ## mine を、この戦車が置いた数に入れる（消えたら自動で減る）。Wi-Fi で届いた地雷を数えるのにも使う。

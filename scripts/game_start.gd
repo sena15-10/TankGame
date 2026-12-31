@@ -16,6 +16,7 @@ enum Mode {
 	SPECIAL,  ## タイトルの「スペシャル」。敵の色の戦車に乗って本編の面を戦う。セーブも記録もしない。
 	MY_STAGE,  ## 作ったステージの一覧（MyStages）の「遊ぶ」。作ったステージを1つだけ遊ぶ。セーブも記録もしない。
 	STAGE_SET,  ## ステージ集の画面の「遊ぶ」。作ったステージを順番に続けて遊ぶ。本編のセーブも記録もしない。
+	POWER_UP,  ## 「はじめから」の「強化あり」。パーツを集めながら本編の面を戦う。本編のセーブも記録もしない。
 }
 
 const FIRST_STAGE: int = 1
@@ -31,6 +32,8 @@ static var mode: Mode = Mode.TRIAL
 static var difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
 ## 「つづきから」を、「ロード」で選んだ難易度（difficulty）のつづきから始めるか。false なら、いちばん先の面のセーブ。
 static var continues_chosen_level: bool = false
+## 「強化あり」を、「ロード」で選んだ難易度（difficulty）のつづきから始めるか。false なら、はじめから。
+static var continues_power_ups: bool = false
 ## どのコースを遊ぶか（本編か、エクストラステージか）。タイトルを通らずに動かしたときは本編。
 ## エクストラは「はじめから」と同じく 1 面目（EX-1）から始め、つづきからのセーブはしない（CourseStages）。
 static var course: RunRecord.Course = RunRecord.Course.MAIN

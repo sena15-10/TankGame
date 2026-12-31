@@ -297,11 +297,10 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_world = World.new()
 	_world.name = "World"
 	add_child(_world)
-	# スペシャルモードでは、1P が選んだ色の戦車に乗る（それ以外は空で、ふつうの自機）。
-	_world.ride_type = GameStart.active_ride_type()
+	_prepare_world()
 	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty),
 			clampi(GameStart.player_count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS),
-			DIFFICULTY_DATA.get_stat_overrides(_difficulty))
+			_stat_overrides())
 	_apply_invincible()
 	# 協力プレイでは、全員撃破されたときだけミスにする（仕様書 8-1）。1人がやられても、残りの人で続けられ、
 	# やられた人は次の面（ミスしたときは、やり直しの面）で復帰する。残機も、ミスのときに1つだけ減る。
@@ -313,6 +312,12 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_phase = Phase.INTRO
 	_show_message(_stage_label(stage_number), "")
 	_begin_intro(keep_defeated)
+
+
+## 作る前の面に、自機の決まりを入れる。
+func _prepare_world() -> void:
+	# スペシャルモードでは、1P が選んだ色の戦車に乗る（それ以外は空で、ふつうの自機）。
+	_world.ride_type = GameStart.active_ride_type()
 
 
 ## 面 stage_number に、何人ぶんの敵を置くか（Wi-Fi で、とちゅうから1人になった面だけ、遊ぶ人数とちがう）。
@@ -336,7 +341,8 @@ func _show_intro(keep_defeated: bool) -> void:
 	var hint: String = StageHints.get_hint(_stage_number) if GameStart.course == RunRecord.Course.MAIN else ""
 	# その面で初めて出てくる敵には「NEW!」を付ける。ミスのやり直しでは、動かさずに、はじめから付けておく。
 	_stage_intro.show_enemies(_stage_data, hint,
-			NewEnemies.find(GameStart.course, _stage_number, _difficulty, _stage_data), not keep_defeated)
+			NewEnemies.find(GameStart.course, _stage_number, _difficulty, _stage_data), not keep_defeated,
+			_enemy_boosts())
 	_touch_hud.show_stage_lives(_lives.count)
 
 
@@ -345,13 +351,13 @@ func _on_phase_timer_timeout() -> void:
 		Phase.INTRO:
 			_world.process_mode = Node.PROCESS_MODE_INHERIT
 			# じゅんびタイム: 動き始めてからしばらくは、敵に弾を撃たせない。
-			_world.hold_enemy_fire(PREPARE_SECONDS)
+			_world.hold_enemy_fire(_prepare_seconds())
 			_phase = Phase.PLAYING
 			_stage_intro.hide()
 			_show_message("", "")
 			_play_bgm()
 		Phase.CLEARED:
-			ScreenWipe.run(self, _start_stage.bind(_stage_number + 1))
+			_go_to_next_stage()
 		Phase.MISSED:
 			if _lives.is_empty():
 				_finish_game(Phase.GAME_OVER, ResultScreen.HEADING_GAME_OVER)
@@ -359,6 +365,26 @@ func _on_phase_timer_timeout() -> void:
 				ScreenWipe.run(self, _start_stage.bind(_stage_number, true))
 		Phase.GAME_OVER, Phase.ALL_CLEAR:
 			_show_result()
+
+
+## 敵の色ごとの、性能の上書き（むずかしいの強化）。
+func _stat_overrides() -> Dictionary[String, Dictionary]:
+	return DIFFICULTY_DATA.get_stat_overrides(_difficulty)
+
+
+## 開始表示に印を出す、敵の強化（「強化あり」だけ）。ふだんは null。
+func _enemy_boosts() -> EnemyBoosts:
+	return null
+
+
+## じゅんびタイムの長さ（秒）。
+func _prepare_seconds() -> float:
+	return PREPARE_SECONDS
+
+
+## クリア表示のあと、次の面へ進む（「強化あり」では、先にパーツを選ぶ）。
+func _go_to_next_stage() -> void:
+	ScreenWipe.run(self, _start_stage.bind(_stage_number + 1))
 
 
 func _on_enemy_destroyed(enemies_left: int) -> void:

@@ -26,6 +26,18 @@ const HINT_GAP: float = 24.0
 const HINT_FONT_SIZE: int = 24
 ## ふつうの文字（白）と見分けがつくよう、ヒントは黄色にする。
 const HINT_COLOR: Color = Color(1.0, 0.9, 0.3)
+## 「強化あり」で敵が強くなった面では、色ごとに暗い札にまとめ、上がった性能（BoostBadge）を台数の下に並べる。
+const CARD_COLOR: Color = Color(0.06, 0.07, 0.10, 0.88)
+const CARD_CORNER_RADIUS: int = 9
+const CARD_BORDER_WIDTH: int = 2
+const CARD_MARGIN: Vector2 = Vector2(9.0, 6.0)
+## 札の上のはしを、画面の中心からどれだけ下に置くか（px）と、「NEW!」が付く面でさらに下げる量。
+const CARD_TOP_Y: float = 36.0
+const CARD_NEW_SHIFT_Y: float = 18.0
+const CARD_LINE_SPACING: int = 3
+const CARD_SEPARATION: int = 10
+## 黒い敵でも札のふちが見えるように、敵の色を白へ寄せる割合。
+const CARD_BORDER_LIGHTEN: float = 0.3
 const HINT_NODE_NAME: String = "StageHint"
 
 
@@ -91,13 +103,18 @@ func _ready() -> void:
 
 
 ## data の敵の色アイコンと台数を並べて表示する。hint があれば、その下にヒントを出す。
+## boosts があれば（「強化あり」）、色ごとの札にして、上がった性能を台数の下に出す。
 ## new_types の色の絵には「NEW!」の印を貼る。animate が false（ミスのやり直し）なら、動かさずに、はじめから貼っておく。
 func show_enemies(data: StageData, hint: String = "", new_types: Array[String] = [],
-		animate: bool = true) -> void:
+		animate: bool = true, boosts: EnemyBoosts = null) -> void:
 	for box: Control in [_row, _second_row, _marks]:
 		for child: Node in box.get_children():
 			box.remove_child(child)
 			child.queue_free()
+	var has_boosts: bool = boosts != null and not boosts.kinds.is_empty()
+	var badge_count: int = 0
+	for row: HBoxContainer in [_row, _second_row]:
+		row.add_theme_constant_override("separation", CARD_SEPARATION if has_boosts else ITEM_SEPARATION)
 	var counts: Dictionary[String, int] = count_enemies(data)
 	for type: String in counts:
 		var item: HBoxContainer = HBoxContainer.new()
@@ -115,14 +132,22 @@ func show_enemies(data: StageData, hint: String = "", new_types: Array[String] =
 		label.add_theme_constant_override("outline_size", FONT_OUTLINE_SIZE)
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		item.add_child(label)
+		if has_boosts:
+			_row.add_child(_make_card(type, item, boosts, badge_count, animate))
+			badge_count += boosts.kinds.get(type, []).size()
+			continue
 		_row.add_child(item)
 	# 自分の大きさ（ゲームの画面と同じ）を使う。窓の大きさだと、横長の全画面で左右の飾りの枠まで数えてしまうため。
 	var screen: Vector2 = size
 	_split_row(screen.x - SCREEN_MARGIN_X * 2.0)
 	# 中身が変わると幅も変わるので、並べ終わってから画面の中央にそろえる。
 	var mark_shift: float = 0.0 if new_types.is_empty() else NEW_ROW_SHIFT_Y
-	var bottom: float = _place_row(_row,
-			(screen.y - _row.get_combined_minimum_size().y) * 0.5 + ROW_OFFSET_Y + mark_shift)
+	var top: float = (screen.y - _row.get_combined_minimum_size().y) * 0.5 + ROW_OFFSET_Y
+	if has_boosts:
+		# 札は高さがちがうので、中心ではなく上のはしをそろえる（高い札が「STAGE n」にかからないように）。
+		top = screen.y * 0.5 + CARD_TOP_Y
+		mark_shift = 0.0 if new_types.is_empty() else CARD_NEW_SHIFT_Y
+	var bottom: float = _place_row(_row, top + mark_shift)
 	if _second_row.get_child_count() > 0:
 		bottom = _place_row(_second_row, bottom + LINE_GAP + mark_shift)
 	# ヒントは列の下に、画面の左右の中央にそろえて出す。ヒントのない面では隠す。
@@ -132,6 +157,34 @@ func show_enemies(data: StageData, hint: String = "", new_types: Array[String] =
 	var hint_size: Vector2 = _hint.get_combined_minimum_size()
 	_hint.position = Vector2((screen.x - hint_size.x) * 0.5, bottom + HINT_GAP)
 	show()
+
+
+## 敵1色ぶんの札。上に絵と台数（item）、下に上がった性能を並べる。first_index は、その面で何番目の札から始まるか。
+func _make_card(type: String, item: HBoxContainer, boosts: EnemyBoosts, first_index: int, animate: bool) -> PanelContainer:
+	var style: StyleBoxFlat = StyleBoxFlat.new()
+	style.bg_color = CARD_COLOR
+	style.border_color = World.get_enemy_color(type).lerp(Color.WHITE, CARD_BORDER_LIGHTEN)
+	style.set_border_width_all(CARD_BORDER_WIDTH)
+	style.set_corner_radius_all(CARD_CORNER_RADIUS)
+	style.content_margin_left = CARD_MARGIN.x
+	style.content_margin_right = CARD_MARGIN.x
+	style.content_margin_top = CARD_MARGIN.y
+	style.content_margin_bottom = CARD_MARGIN.y
+	var card: PanelContainer = PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# となりの札に上がった性能が2つあっても、下に空きができないようにする。
+	card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	card.add_theme_stylebox_override("panel", style)
+	var box: VBoxContainer = VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", CARD_LINE_SPACING)
+	card.add_child(box)
+	item.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_child(item)
+	for kind: EnemyBoosts.Kind in boosts.kinds.get(type, []):
+		box.add_child(BoostBadge.new(kind, boosts.tier, first_index, animate))
+		first_index += 1
+	return card
 
 
 func _add_row() -> HBoxContainer:
@@ -148,7 +201,8 @@ func _split_row(width: float) -> void:
 		return
 	while true:
 		var item: Control = _row.get_child(-1) as Control
-		var item_width: float = item.get_combined_minimum_size().x + ITEM_SEPARATION
+		var item_width: float = (item.get_combined_minimum_size().x
+				+ float(_row.get_theme_constant("separation")))
 		if _second_row.get_combined_minimum_size().x + item_width >= _row.get_combined_minimum_size().x:
 			return
 		_row.remove_child(item)
