@@ -2,8 +2,9 @@ class_name LoadRows
 extends RefCounted
 ## タイトルの「ロード」に並べる行を集める（仕様書 4-3）。つづきから遊べるものを、1行に1つ:
 ## ・本編: 難易度ごとの、いちばん先の面（1 面をクリアしたことがある難易度だけ）
+## ・本編・強化あり: 難易度ごとの、いちばん先まで着いたゲーム（PowerUpSave）
 ## ・ステージ集: 途中まで進んだもの（2面目より先に着いていて、まだ最後までクリアしていないもの）
-## 並べる順は、さいごに先へ進んだ本編の難易度 → ほかの難易度（やさしい・ふつう・むずかしい）→ ステージ集（ファイル名の順）。
+## 並べる順は、さいごに先へ進んだ本編の難易度 → ほかの難易度（やさしい・ふつう・むずかしい）→ 強化あり → ステージ集（ファイル名の順）。
 
 ## 1行ぶん。set_path が空なら本編（level の難易度のつづき）、空でなければステージ集（stage 面目から）。
 class Row:
@@ -11,11 +12,14 @@ class Row:
 	var text: String = ""
 	var level: Difficulty.Level = Difficulty.DEFAULT_LEVEL
 	var set_path: String = ""
+	## 本編の「強化あり」のつづきか。
+	var power_ups: bool = false
 	var stage: int = GameStart.FIRST_STAGE
 
 
 ## 本編の行の文字。%s に難易度の名前、%d に始める面。
 const MAIN_FORMAT: String = "本編・%s　STAGE %d から"
+const POWER_UP_FORMAT: String = "本編・%s（強化あり）　STAGE %d から"
 ## ステージ集の行の文字。%s に名前、%d に始める面と、全部の面の数。
 const SET_FORMAT: String = "ステージ集「%s」　%d面目から（全%d面）"
 
@@ -30,6 +34,23 @@ static func main_rows(save_path: String, stage_count: int) -> Array[Row]:
 		row.level = level
 		row.stage = save.continue_stage_for(level, stage_count)
 		row.text = MAIN_FORMAT % [Difficulty.LABELS[level], row.stage]
+		rows.append(row)
+	return rows
+
+
+## 「強化あり」の行。save_path は本編のセーブのファイル（強化ありのセーブは、そのとなりにある）。
+static func power_up_rows(save_path: String, stage_count: int) -> Array[Row]:
+	var rows: Array[Row] = []
+	var save: PowerUpSave = PowerUpSave.new(save_path)
+	for level: Difficulty.Level in Difficulty.KEYS:
+		var slot: PowerUpSave.Slot = save.read(level)
+		if not slot.can_continue():
+			continue
+		var row: Row = Row.new()
+		row.level = level
+		row.power_ups = true
+		row.stage = mini(slot.stage, stage_count)
+		row.text = POWER_UP_FORMAT % [Difficulty.LABELS[level], row.stage]
 		rows.append(row)
 	return rows
 

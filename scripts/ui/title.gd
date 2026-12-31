@@ -229,6 +229,7 @@ func _on_continue_button_pressed() -> void:
 ## いま、つづきから遊べるもの。ステージ集は PC だけ（タッチでは、ステージ集の画面を出さないため）。
 func _load_rows() -> Array[LoadRows.Row]:
 	var rows: Array[LoadRows.Row] = LoadRows.main_rows(save_path, StageLoader.count_stages())
+	rows.append_array(LoadRows.power_up_rows(save_path, StageLoader.count_stages()))
 	if not TouchTexts.prefers_touch():
 		rows.append_array(LoadRows.set_rows(stage_sets_folder, my_stages_folder, stage_set_record_path))
 	return rows
@@ -243,7 +244,8 @@ func _on_load_row_selected(row: LoadRows.Row) -> void:
 		_on_stage_set_play_selected(row.set_path, row.stage, GameStart.MIN_PLAYERS)
 		return
 	# 何面から始めるかは、ゲームの画面がセーブを読んで決める（「やり直す」のときも読み直すため）。
-	GameStart.mode = GameStart.Mode.CONTINUE
+	GameStart.mode = GameStart.Mode.POWER_UP if row.power_ups else GameStart.Mode.CONTINUE
+	GameStart.continues_power_ups = row.power_ups
 	GameStart.continues_chosen_level = true
 	GameStart.difficulty = row.level
 	GameStart.course = RunRecord.Course.MAIN
@@ -350,6 +352,7 @@ func _on_power_mode_selected(with_power_ups: bool) -> void:
 func _start_pending_game(mode: GameStart.Mode) -> void:
 	var level: Difficulty.Level = _pending_level
 	GameStart.mode = mode
+	GameStart.continues_power_ups = false
 	GameStart.stage_number = _pending_stage
 	GameStart.course = _pending_course
 	GameStart.difficulty = level

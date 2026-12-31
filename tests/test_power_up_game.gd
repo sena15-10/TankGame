@@ -5,6 +5,8 @@ extends Control
 ## ・30面: 残機のカードも出て、選ぶと残機が2増える
 ## ・ふつうの面: 5の倍数でない面では、カードが出ずに次の面へ進む
 ## ・残機の数え方: 残機8では +1 のカード、9ではカードなし
+## ・ロード: 着いた面から、同じパーツと残機3で始まる。選ぶ前にやめたら、選ぶ画面から同じ候補で始まる
+## ・前のつづき: あとから始めたゲームが途中で終わっても、先まで着いた記録は消えない
 ## ・本編のセーブ: 強化ありで遊んでも変わらない
 
 const GAME_SCENE: PackedScene = preload("res://scenes/power_up_game.tscn")
@@ -23,6 +25,7 @@ func _ready() -> void:
 	Engine.time_scale = AUTO_TIME_SCALE
 	_clean_up()
 	await _check_first_choice()
+	await _check_load()
 	await _check_late_choice()
 	_check_lives()
 	_check("本編のセーブ", not FileAccess.file_exists(TEST_SAVE_PATH) and not FileAccess.file_exists(TEST_RECORD_PATH))
@@ -35,6 +38,7 @@ func _exit_tree() -> void:
 	Engine.time_scale = 1.0
 	GameStart.mode = GameStart.Mode.TRIAL
 	GameStart.stage_number = GameStart.FIRST_STAGE
+	GameStart.continues_power_ups = false
 
 
 func _check_first_choice() -> void:
@@ -54,6 +58,39 @@ func _check_first_choice() -> void:
 	var retried: bool = await _wait_for(_is_playing.bind(6))
 	_check("ミス", retried and _game._lives.count == 3 and _has_part_stats())
 	_end()
+
+
+func _check_load() -> void:
+	# _check_first_choice で、6面に着いたところまで残っている。
+	var slot: PowerUpSave.Slot = PowerUpSave.new(TEST_SAVE_PATH).read(Difficulty.Level.NORMAL)
+	var saved: bool = slot.stage == 6 and not slot.choosing and slot.levels.size() == 1
+	GameStart.continues_power_ups = true
+	await _start_at(6)
+	var loaded: bool = _game._lives.count == 3 and _has_part_stats() and _game.power_ups.levels == slot.levels
+	_end()
+	# 10面のカードを選ぶ前にやめたところ。
+	slot.stage = 11
+	slot.choosing = true
+	PowerUpSave.new(TEST_SAVE_PATH).record(Difficulty.Level.NORMAL, slot)
+	var seen: Array = []
+	for attempt: int in 2:
+		_open_game(11)
+		await _wait_for(func() -> bool: return _select.visible)
+		seen.append(_select.cards().map(func(card: PowerUpCard) -> StringName: return card.id))
+		if attempt == 0:
+			_end()
+	await _choose(1)
+	var resumed: bool = await _wait_for(_is_playing.bind(11))
+	slot = PowerUpSave.new(TEST_SAVE_PATH).read(Difficulty.Level.NORMAL)
+	_check("ロード", saved and loaded and resumed and seen[0] == seen[1] and not slot.choosing)
+	_end()
+	GameStart.continues_power_ups = false
+	var other: PowerUpSave.Slot = PowerUpSave.Slot.new()
+	other.stage = 3
+	other.run_seed = slot.run_seed + 1
+	PowerUpSave.new(TEST_SAVE_PATH).record(Difficulty.Level.NORMAL, other)
+	_check("前のつづき", PowerUpSave.new(TEST_SAVE_PATH).read(Difficulty.Level.NORMAL).stage == 11
+			and LoadRows.power_up_rows(TEST_SAVE_PATH, 50)[0].text == "本編・ふつう（強化あり）　STAGE 11 から")
 
 
 func _check_late_choice() -> void:
@@ -85,6 +122,11 @@ func _has_part_stats() -> bool:
 
 
 func _start_at(stage: int) -> void:
+	_open_game(stage)
+	await _wait_for(_is_playing.bind(stage))
+
+
+func _open_game(stage: int) -> void:
 	GameStart.course = RunRecord.Course.MAIN
 	GameStart.mode = GameStart.Mode.POWER_UP
 	GameStart.stage_number = stage
@@ -95,7 +137,6 @@ func _start_at(stage: int) -> void:
 	_game.record_path = TEST_RECORD_PATH
 	add_child(_game)
 	_select = _game._select
-	await _wait_for(_is_playing.bind(stage))
 
 
 func _end() -> void:
@@ -133,6 +174,6 @@ func _check(check_name: String, ok: bool) -> void:
 
 
 func _clean_up() -> void:
-	for path: String in [TEST_SAVE_PATH, TEST_RECORD_PATH]:
+	for path: String in [TEST_SAVE_PATH, TEST_RECORD_PATH, PowerUpSave.path_for(TEST_SAVE_PATH)]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)

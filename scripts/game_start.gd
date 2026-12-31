@@ -32,6 +32,8 @@ static var mode: Mode = Mode.TRIAL
 static var difficulty: Difficulty.Level = Difficulty.DEFAULT_LEVEL
 ## 「つづきから」を、「ロード」で選んだ難易度（difficulty）のつづきから始めるか。false なら、いちばん先の面のセーブ。
 static var continues_chosen_level: bool = false
+## 「強化あり」を、「ロード」で選んだ難易度（difficulty）のつづきから始めるか。false なら、はじめから。
+static var continues_power_ups: bool = false
 ## どのコースを遊ぶか（本編か、エクストラステージか）。タイトルを通らずに動かしたときは本編。
 ## エクストラは「はじめから」と同じく 1 面目（EX-1）から始め、つづきからのセーブはしない（CourseStages）。
 static var course: RunRecord.Course = RunRecord.Course.MAIN

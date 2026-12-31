@@ -47,7 +47,7 @@ static var PARTS: Dictionary[StringName, Part] = {
 	MORE_MINES: Part.new("マインストック", Rarity.NORMAL, Group.MINE,
 			["地雷を3個まで置ける", "地雷を4個まで置ける"]),
 	FAST_TANK: Part.new("ターボエンジン", Rarity.NORMAL, Group.MOVE,
-			["戦車が1.15倍の速さになる", "戦車が1.3倍の速さになる"]),
+			["戦車の速さが1.15倍", "戦車の速さが1.3倍"]),
 }
 
 ## 持っているパーツ → Lv（1 から）。持っていないパーツは入れない。
