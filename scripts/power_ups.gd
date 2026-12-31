@@ -79,8 +79,17 @@ func has_group(group: Group) -> bool:
 
 ## カードに出す名前（Lv が2つ以上あるパーツは、取ったあとの Lv を付ける。例: 「ソニックバレット Lv2」）。
 func next_label(id: StringName) -> String:
+	return _label_at(id, level_of(id) + 1)
+
+
+## いま持っているパーツの名前（例: 「ソニックバレット Lv1」）。
+func owned_label(id: StringName) -> String:
+	return _label_at(id, level_of(id))
+
+
+func _label_at(id: StringName, level: int) -> String:
 	var part: Part = PARTS[id]
-	return part.label if part.max_level() == 1 else "%s Lv%d" % [part.label, level_of(id) + 1]
+	return part.label if part.max_level() == 1 else "%s Lv%d" % [part.label, level]
 
 
 ## カードに出す説明（取ったあとの Lv のもの）。
