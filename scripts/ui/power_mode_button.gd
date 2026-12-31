@@ -77,12 +77,12 @@ func _make_picture(parts: Array[StringName]) -> PanelContainer:
 	_ignore_mouse(grid)
 	row.add_child(grid)
 	for id: StringName in parts:
-		var icon: TextureRect = TextureRect.new()
-		icon.texture = load(PowerUpCard.ICON_PATH_FORMAT % id) as Texture2D
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.custom_minimum_size = Vector2.ONE * PART_ICON_SIZE
-		_ignore_mouse(icon)
-		grid.add_child(icon)
+		var part_icon: TextureRect = TextureRect.new()
+		part_icon.texture = load(PowerUpCard.ICON_PATH_FORMAT % id) as Texture2D
+		part_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		part_icon.custom_minimum_size = Vector2.ONE * PART_ICON_SIZE
+		_ignore_mouse(part_icon)
+		grid.add_child(part_icon)
 	return panel
 
 

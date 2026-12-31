@@ -90,40 +90,40 @@ func _init(types: Array[String], stage_number: int, run_seed: int, difficulty: D
 
 ## 面が、上げ幅のどの段か（0 から）。まだ上げない面なら -1。
 static func tier_of(stage_number: int) -> int:
-	var tier: int = -1
+	var tier_index: int = -1
 	for first: int in TIER_FIRST_STAGES:
 		if stage_number >= first:
-			tier += 1
-	return tier
+			tier_index += 1
+	return tier_index
 
 
 ## 性能 kind を上げたときの上書き。上がらない（もう上限・この段ではまだ）なら空。
-static func _change(type: String, kind: Kind, stats: TankStats, aim_scale: float, tier: int) -> Dictionary:
+static func _change(type: String, kind: Kind, stats: TankStats, aim_scale: float, tier_index: int) -> Dictionary:
 	match kind:
 		Kind.AIM:
 			# 上書きしたねらい撃ち率には難易度の倍率を掛けない決まりなので、掛けたあとの数に足して書く。
 			return _raised(&"aim_fire_rate", stats.aim_fire_rate * aim_scale,
-					(RED_AIM_STEPS if type == "red" else RATE_STEPS)[tier], MAX_AIM)
+					(RED_AIM_STEPS if type == "red" else RATE_STEPS)[tier_index], MAX_AIM)
 		Kind.DODGE:
 			var steps: Array[float] = RATE_STEPS
 			if type == "black":
 				steps = BLACK_DODGE_STEPS
 			elif type == "graybrown":
 				steps = GRAYBROWN_DODGE_STEPS
-			return _raised(&"dodge_rate", stats.dodge_rate, steps[tier], MAX_DODGE)
+			return _raised(&"dodge_rate", stats.dodge_rate, steps[tier_index], MAX_DODGE)
 		Kind.LEAD:
-			return _raised(&"aim_lead_ratio", stats.aim_lead_ratio, GRAYBROWN_LEAD_STEPS[tier], MAX_LEAD)
+			return _raised(&"aim_lead_ratio", stats.aim_lead_ratio, GRAYBROWN_LEAD_STEPS[tier_index], MAX_LEAD)
 		Kind.SPEED:
-			return _raised(&"bullet_speed", stats.bullet_speed, stats.bullet_speed * (SPEED_RATES[tier] - 1.0),
+			return _raised(&"bullet_speed", stats.bullet_speed, stats.bullet_speed * (SPEED_RATES[tier_index] - 1.0),
 					MAX_ORANGE_SPEED if type == "orange" else MAX_SPEED)
 		Kind.BOUNCE:
-			return {&"rhythm_bounce_chance": RED_BOUNCE_CHANCES[tier]}
+			return {&"rhythm_bounce_chance": RED_BOUNCE_CHANCES[tier_index]}
 		Kind.BULLETS:
 			return {&"max_bullets": stats.max_bullets + 1}
 		Kind.MINES:
 			return {&"max_mines": stats.max_mines + 1}
 		Kind.RAPID:
-			return {&"fire_interval": WHITE_INTERVALS[tier]}
+			return {&"fire_interval": WHITE_INTERVALS[tier_index]}
 	return {}
 
 
