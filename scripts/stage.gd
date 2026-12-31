@@ -29,6 +29,14 @@ var _floor: FloorPainter = FloorPainter.new()
 var _dark_walls: bool = false
 ## 赤い壁の見た目。エクストラステージだけ、道路工事のバリケードにする（ExtraRoadStyle）。
 var _breakable_style: WallPainter.Style = WallPainter.Style.BRICK
+## 影と明かり（StageLight）と、弾や爆発の光（BattleGlow）。床と壁の上、戦車の下に重なる。
+var _light: StageLight = StageLight.new()
+var _glow: BattleGlow = BattleGlow.new()
+
+
+func _init() -> void:
+	add_child(_light)
+	add_child(_glow)
 
 
 func _enter_tree() -> void:
@@ -128,9 +136,13 @@ func _draw() -> void:
 		var hole_center: Vector2 = StageData.cell_to_position(cell)
 		draw_circle(hole_center, HOLE_RADIUS, HOLE_EDGE_COLOR, true, -1.0, true)
 		draw_circle(hole_center, HOLE_RADIUS - HOLE_EDGE_WIDTH, HOLE_COLOR, true, -1.0, true)
-	# 影は床と穴の上、壁の下に描く。先に全部の影を描いてから壁を重ねる。
-	WallPainter.draw_shadows(self, _wall_cells)
-	WallPainter.draw_shadows(self, _breakable_cells)
+	# 影は、ふだんは StageLight が描く。画像を使わないときだけ、図形のずらした影にもどす。
+	_light.visible = VisualStyle.use_images
+	_glow.visible = VisualStyle.use_images
+	if not VisualStyle.use_images:
+		# 影は床と穴の上、壁の下に描く。先に全部の影を描いてから壁を重ねる。
+		WallPainter.draw_shadows(self, _wall_cells)
+		WallPainter.draw_shadows(self, _breakable_cells)
 	for cell: Vector2i in _wall_cells:
 		WallPainter.draw_block(self, cell, _solid_cells, WallPainter.Style.WOOD, _dark_walls)
 	for cell: Vector2i in _breakable_cells:
@@ -145,6 +157,7 @@ func _update_solid_cells() -> void:
 		_solid_cells[cell] = true
 	for cell: Vector2i in _breakable_cells:
 		_solid_cells[cell] = true
+	_light.refresh(_solid_cells, _hole_cells, _dark_walls)
 
 
 func _on_node_added(node: Node) -> void:
