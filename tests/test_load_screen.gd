@@ -5,7 +5,7 @@ extends Node
 ## ・行: 本編は難易度ごとに1行。ステージ集は、途中まで進んだものだけ（1面目のまま・最後までクリアしたものは出ない）
 ## ・画面: 「ロード」を押すと行が並び、いちばん上が選ばれている。Esc でもどると「ロード」が選ばれている
 ## ・選ぶ: 本編の行は、その難易度の「つづきから」を 1人で始める。ステージ集の行は、着いた面から 1人で始める
-## ・タッチ: タッチのときは、ステージ集の行は出ず、行のボタンが大きい
+## ・タッチ: タッチのときは、ステージ集の行は出ず、行のボタンが大きい。タイトルの ≡ は隠れる
 ## ・ゲーム: 選んだ難易度の、いちばん先の面から始まる（ほかの難易度の面からは始まらない）
 ## 本物のセーブやステージ集は使わない。確認用のファイルは、終わったら消す。
 
@@ -152,6 +152,8 @@ func _check_touch() -> bool:
 	await _frames(3)
 	var rows: Array[Button] = _screen().row_buttons()
 	var ok: bool = rows.size() == 2 and rows[0].custom_minimum_size.y >= LoadScreen.TOUCH_ROW_SIZE.y
+	# 左上の「もどる」に、タイトルの ≡ が重ならない。
+	ok = ok and not (_title.get_node("TouchMenuButton") as CanvasItem).visible
 	_screen().hide()
 	TouchControls.active = false
 	await _frames(3)

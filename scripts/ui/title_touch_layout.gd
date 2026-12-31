@@ -13,14 +13,15 @@ const MOVED: Dictionary[String, String] = {
 	"%StageSelectButton": "面をえらぶ（テスト用）",
 	"%StageMakeButton": "ステージメイク",
 	"HintLabel": "",
+	"%UtilityRow": "",
 }
+## PC では横にならべている段（エクストラ・スペシャル）。タッチでは、縦にならべる。
+const MODE_ROW: String = "%ModeRow"
 ## 大きくして残すボタン。
 const MAIN_BUTTONS: Array[String] = ["%StartButton", "%ContinueButton", "%ExtraButton", "%SpecialButton"]
 ## 指で押しやすい大きさ（ゲームの画面の px。ふつうのスマホで約8mm）。4つ並んでも枠に入る高さにする。
 const BUTTON_HEIGHT: float = 66.0
 const BUTTON_FONT_SIZE: int = 30
-## 「つづきから（STAGE 12・むずかしい）」は長いので、少し小さくして1行に入れる。
-const CONTINUE_FONT_SIZE: int = 20
 const SEPARATION: int = 12
 ## ボタンの列の幅（px）。長い「つづきから」が入るように、PC より少し広くする（うしろの枠の幅はそのまま。
 ## 広げると、右下のメダルに重なるため）。
@@ -47,7 +48,7 @@ const LINE_LENGTH_RATIO: float = 0.56
 
 ## タイトルの上に重ねて出す画面。開いている間は ≡ を隠す（帯の上に残って、重ねて開けてしまわないように）。
 const OVERLAYS: Array[String] = ["PlayerSelect", "RideSelect", "DifficultySelect", "SettingsScreen", "%StageSelectPanel",
-		"WifiLobby", "MyStages"]
+		"WifiLobby", "MyStages", "LoadScreen"]
 
 var _title: Control = null
 ## いまタッチの並べ方にしてあるか。
@@ -63,6 +64,7 @@ var _saved_buttons: Dictionary[Button, Array] = {}
 ## Menu・MedalPanel の [offset_left, offset_top, offset_right, offset_bottom]。
 var _saved_offsets: Dictionary[Control, Array] = {}
 var _saved_separation: int = 0
+var _saved_row_separation: int = 0
 var _menu_button: Button = null
 var _menu_caption: Label = null
 var _menu: TitleTouchMenu = TitleTouchMenu.new()
@@ -133,8 +135,7 @@ func _apply() -> void:
 		_saved_buttons[button] = [button.custom_minimum_size, button.has_theme_font_size_override("font_size"),
 				button.get_theme_font_size("font_size")]
 		button.custom_minimum_size.y = BUTTON_HEIGHT
-		var font_size: int = CONTINUE_FONT_SIZE if path == "%ContinueButton" else BUTTON_FONT_SIZE
-		button.add_theme_font_size_override("font_size", font_size)
+		button.add_theme_font_size_override("font_size", BUTTON_FONT_SIZE)
 	for path: String in ["Menu", "MedalPanel"]:
 		var control: Control = _title.get_node(path) as Control
 		_saved_offsets[control] = [control.offset_left, control.offset_top, control.offset_right, control.offset_bottom]
@@ -144,6 +145,10 @@ func _apply() -> void:
 	menu.offset_right = MENU_HALF_WIDTH
 	menu.offset_bottom = MENU_BOTTOM
 	menu.add_theme_constant_override("separation", SEPARATION)
+	var mode_row: BoxContainer = _title.get_node(MODE_ROW) as BoxContainer
+	_saved_row_separation = mode_row.get_theme_constant("separation")
+	mode_row.vertical = true
+	mode_row.add_theme_constant_override("separation", SEPARATION)
 	_menu_button.show()
 	_menu_caption.show()
 	_place()
@@ -166,6 +171,9 @@ func _restore() -> void:
 		_set_offsets(control, _saved_offsets[control])
 	(_title.get_node("MedalPanel") as Control).scale = Vector2.ONE
 	(_title.get_node("Menu") as Control).add_theme_constant_override("separation", _saved_separation)
+	var mode_row: BoxContainer = _title.get_node(MODE_ROW) as BoxContainer
+	mode_row.vertical = false
+	mode_row.add_theme_constant_override("separation", _saved_row_separation)
 	_saved_visible.clear()
 	_saved_buttons.clear()
 	_saved_offsets.clear()

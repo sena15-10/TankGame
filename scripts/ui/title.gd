@@ -39,13 +39,6 @@ const CONTINUE_TEXT_FORMAT: String = "つづきから（STAGE %d・%s）"
 const RECORD_TEXT_FORMAT: String = "称号：%s（%s・%s）"
 ## エクストラの通しの記録の文字。%s に称号、難易度の名前、どこまで行ったか（例: EX-7まで）が入る。
 const EXTRA_RECORD_TEXT_FORMAT: String = "エクストラ：%s（%s・%s）"
-## ボタンが 6 つ（「エクストラ」が出る前）でも枠に入るよう、ボタンを低く・間をせまくする。
-const COMPACT_BUTTON_HEIGHT: float = 40.0
-const COMPACT_SEPARATION: int = 8
-## 「エクストラ」が出ているときは、ボタンが 7 つになるので、もっと詰める。文字も少し小さくする。
-const DENSE_BUTTON_HEIGHT: float = 34.0
-const DENSE_SEPARATION: int = 6
-const DENSE_FONT_SIZE: int = 18
 ## 通しの記録がまだ無いときの文字。
 const NO_RECORD_TEXT: String = "称号：まだなし"
 ## タイトル画面で静かに流し続ける BGM。
@@ -370,18 +363,9 @@ func _update_continue_button() -> void:
 	_continue_button.focus_mode = Control.FOCUS_ALL if can_continue else Control.FOCUS_NONE
 
 
-## 本編の最後の面をクリアしていれば「エクストラ」を出す。ボタンの数に合わせて、枠に入るように詰める。
+## 本編の最後の面をクリアしていれば「エクストラ」を出す（「スペシャル」の左にならぶ。出る前は、スペシャルが横いっぱい）。
 func _update_extra_button() -> void:
-	var is_open: bool = CourseStages.is_extra_open(save_path) and CourseStages.count_stages(RunRecord.Course.EXTRA) > 0
-	_extra_button.visible = is_open
-	_menu.add_theme_constant_override("separation", DENSE_SEPARATION if is_open else COMPACT_SEPARATION)
-	for child: Node in _menu.get_children():
-		var button: Button = child as Button
-		if button == null:
-			continue
-		button.custom_minimum_size.y = DENSE_BUTTON_HEIGHT if is_open else COMPACT_BUTTON_HEIGHT
-		if is_open:
-			button.add_theme_font_size_override("font_size", DENSE_FONT_SIZE)
+	_extra_button.visible = CourseStages.is_extra_open(save_path) and CourseStages.count_stages(RunRecord.Course.EXTRA) > 0
 
 
 ## 本編の通しの記録のうち、いちばん先まで行った難易度の称号を出す（例: 「称号：伍長（ふつう・23面まで）」）。
@@ -412,20 +396,29 @@ func _update_medal_row() -> void:
 	_extra_medal_row.set_medals(medals)
 
 
-## 上下キーを、押せるボタンだけで、はしからはしへ回るようにつなぐ。左右キーは、その場にとどまる
-## （何もつながないと、左下やメダルの方へ選択が逃げて、選んでいるボタンの印が消えるため）。
+## 上下キーを、押せるボタンだけで、段から段へ（はしからはしへ回るように）つなぐ。左右キーは、同じ段のとなりへ移り、
+## となりがなければその場にとどまる（何もつながないと、左下やメダルの方へ選択が逃げて、選んでいるボタンの印が消えるため）。
 func _link_menu_focus() -> void:
-	var buttons: Array[Button] = []
+	var rows: Array[Array] = []
 	for child: Node in _menu.get_children():
-		var button: Button = child as Button
-		if button != null and button.visible and not button.disabled:
-			buttons.append(button)
-	for index: int in buttons.size():
-		var button: Button = buttons[index]
-		button.focus_neighbor_top = button.get_path_to(buttons[(index + buttons.size() - 1) % buttons.size()])
-		button.focus_neighbor_bottom = button.get_path_to(buttons[(index + 1) % buttons.size()])
-		button.focus_neighbor_left = ^"."
-		button.focus_neighbor_right = ^"."
+		var row: Array[Button] = []
+		# 段は、ボタン1つか、ボタンを横にならべた入れもの。
+		for node: Node in ([child] if child is Button else child.get_children()):
+			var button: Button = node as Button
+			if button != null and button.visible and not button.disabled:
+				row.append(button)
+		if not row.is_empty():
+			rows.append(row)
+	for row_index: int in rows.size():
+		var row: Array = rows[row_index]
+		var above: Array = rows[(row_index + rows.size() - 1) % rows.size()]
+		var below: Array = rows[(row_index + 1) % rows.size()]
+		for column: int in row.size():
+			var button: Button = row[column]
+			button.focus_neighbor_top = button.get_path_to(above[mini(column, above.size() - 1)])
+			button.focus_neighbor_bottom = button.get_path_to(below[mini(column, below.size() - 1)])
+			button.focus_neighbor_left = button.get_path_to(row[maxi(column - 1, 0)])
+			button.focus_neighbor_right = button.get_path_to(row[mini(column + 1, row.size() - 1)])
 
 
 func _on_how_to_play_button_pressed() -> void:

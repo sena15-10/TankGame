@@ -1,6 +1,6 @@
 extends Node
 ## タイトル画面の確認用。タイトル画面を出し、次のことを自動で調べて OK / NG を出す:
-## ・ボタンが「はじめから」「スペシャル」「あそびかた」「ステージメイク」「設定」の順に5つある
+## ・ボタンが「はじめから」「スペシャル」「ステージメイク」「あそびかた」「設定」の順に5つある（上の段から、左から）
 ## ・5つとも押せて、「ロード」（つづきから遊べるものがないとき）は出ていない
 ## ・最初から「はじめから」が選ばれている（Enter ですぐ始められる）
 ## ・「はじめから」を押すと人数をえらぶ画面が出て、1人を選ぶと難易度をえらぶ画面が出て、難易度を選ぶと
@@ -12,9 +12,9 @@ enum Check { WAITING, OK, NG }
 const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
 ## 上から順に並んでいるはずのボタンのノード名と、文字の書き出し。
 const EXPECTED_BUTTONS: Array[String] = [
-	"StartButton", "SpecialButton", "HowToPlayButton", "StageMakeButton", "SettingsButton",
+	"StartButton", "SpecialButton", "StageMakeButton", "HowToPlayButton", "SettingsButton",
 ]
-const EXPECTED_TEXTS: Array[String] = ["はじめから", "スペシャル", "あそびかた", "ステージメイク", "設定"]
+const EXPECTED_TEXTS: Array[String] = ["はじめから", "スペシャル", "ステージメイク", "あそびかた", "設定"]
 ## 上から順に、押せない（灰色）はずか。
 const EXPECTED_DISABLED: Array[bool] = [false, false, false, false, false]
 ## 「はじめから」のあとに選んでみる難易度のボタンの文字（仕様書 4-5）。
@@ -62,6 +62,10 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_check_focus()
 	_check_signal()
+	# 画面を出さずに動かしたときも、結果が分かるように。
+	print("タイトル画面の確認: ボタンの並び %s / 押せる・押せない %s / 最初の選択 %s / はじめからの合図 %s" % [
+			Check.keys()[_order_check], Check.keys()[_enabled_check], Check.keys()[_focus_check],
+			Check.keys()[_signal_check]])
 
 
 func _process(_delta: float) -> void:
@@ -92,7 +96,8 @@ func _make_hud() -> void:
 func _check_buttons() -> void:
 	var menu: Node = _title.get_node("Menu")
 	var buttons: Array[Button] = []
-	for child: Node in menu.get_children():
+	# 横にならべた段の中のボタンも、上の段から・左から順に見る。
+	for child: Node in menu.find_children("*", "Button", true, false):
 		var button: Button = child as Button
 		# 隠れているボタン（本編をクリアするまで出ない「エクストラ」）は数えない。
 		if button != null and button.visible:

@@ -28,10 +28,10 @@ func _ready() -> void:
 		add_child(sprite)
 	hide()
 	if menu != null:
-		for child: Node in menu.get_children():
+		# 横にならべた段の中のボタンも見る。
+		for child: Node in menu.find_children("*", "Button", true, false):
 			var button: Button = child as Button
-			if button != null:
-				button.mouse_entered.connect(_on_mouse_entered.bind(button))
+			button.mouse_entered.connect(_on_mouse_entered.bind(button))
 
 
 ## マウスを乗せたボタンを、そのまま「選んでいるボタン」にする（乗せたボタンと、キーで選んだボタンが別々に光って、

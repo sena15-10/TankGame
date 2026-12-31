@@ -152,58 +152,72 @@ offset_bottom = 186.0
 grow_horizontal = 2
 grow_vertical = 2
 theme = ExtResource("11")
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="StartButton" type="Button" parent="Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 24
 text = "はじめから"
 
 [node name="ContinueButton" type="Button" parent="Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 52)
 layout_mode = 2
 focus_mode = 0
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 24
 disabled = true
 text = "ロード"
 
-[node name="ExtraButton" type="Button" parent="Menu"]
+[node name="ModeRow" type="BoxContainer" parent="Menu"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 28
+
+[node name="ExtraButton" type="Button" parent="Menu/ModeRow"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 20
 text = "エクストラ"
 
-[node name="SpecialButton" type="Button" parent="Menu"]
+[node name="SpecialButton" type="Button" parent="Menu/ModeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 20
 text = "スペシャル"
-
-[node name="HowToPlayButton" type="Button" parent="Menu"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
-layout_mode = 2
-theme_override_font_sizes/font_size = 22
-text = "あそびかた"
 
 [node name="StageMakeButton" type="Button" parent="Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 20
 text = "ステージメイク"
 
-[node name="SettingsButton" type="Button" parent="Menu"]
+[node name="UtilityRow" type="BoxContainer" parent="Menu"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-theme_override_font_sizes/font_size = 22
+theme_override_constants/separation = 28
+
+[node name="HowToPlayButton" type="Button" parent="Menu/UtilityRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
+text = "あそびかた"
+
+[node name="SettingsButton" type="Button" parent="Menu/UtilityRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 18
 text = "設定"
 
 [node name="Cursor" type="Node2D" parent="." node_paths=PackedStringArray("menu")]

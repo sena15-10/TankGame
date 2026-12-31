@@ -4,7 +4,8 @@ extends Node
 ## ・説明: 下の行に、選んでいるボタンの説明と、キーの使い方が出る。セーブがないときは「はじめから」が選ばれている
 ## ・乗せる: マウスを乗せたボタンが、そのまま選んでいるボタンになる。メダルは、説明だけ出る。セーブがないときは
 ## 　「ロード」が出ていない
-## ・上下: いちばん上で ↑ を押すといちばん下へ、いちばん下で ↓ を押すといちばん上へ行く。←→ では動かない
+## ・上下: いちばん上で ↑ を押すといちばん下の段へ、いちばん下の段で ↓ を押すといちばん上へ行く。←→ は、同じ段の
+## 　となりへ移り、となりがなければ動かない
 ## ・つづき: セーブがあるときは、最初から「ロード」が選ばれている
 ## ・タッチ: タッチのときは、下の行は「タップで選ぶ」のまま（隠れる）。PC にもどすと、説明がまた出る
 
@@ -81,8 +82,14 @@ func _check_hover() -> bool:
 func _check_wrap() -> bool:
 	var first: Button = _button("StartButton")
 	var last: Button = _button("SettingsButton")
-	var wraps: bool = first.find_valid_focus_neighbor(SIDE_TOP) == last \
-			and last.find_valid_focus_neighbor(SIDE_BOTTOM) == first
+	var how_to: Button = _button("HowToPlayButton")
+	# いちばん下の段は「あそびかた」「設定」の2つ。上からは左の「あそびかた」へ入り、どちらからも ↓ でいちばん上へ。
+	var wraps: bool = first.find_valid_focus_neighbor(SIDE_TOP) == how_to \
+			and last.find_valid_focus_neighbor(SIDE_BOTTOM) == first \
+			and how_to.find_valid_focus_neighbor(SIDE_BOTTOM) == first \
+			and how_to.find_valid_focus_neighbor(SIDE_RIGHT) == last \
+			and last.find_valid_focus_neighbor(SIDE_LEFT) == how_to \
+			and last.find_valid_focus_neighbor(SIDE_TOP) == _button("StageMakeButton")
 	# 出ていない「ロード」と「エクストラ」は、とばす。
 	var skips: bool = first.find_valid_focus_neighbor(SIDE_BOTTOM) == _button("SpecialButton")
 	var stays: bool = first.find_valid_focus_neighbor(SIDE_LEFT) == first \
@@ -147,7 +154,7 @@ func _hint() -> Label:
 
 
 func _button(node_name: String) -> Button:
-	return _title.get_node("Menu").get_node(node_name) as Button
+	return _title.get_node("%" + node_name) as Button
 
 
 func _focus() -> Control:
