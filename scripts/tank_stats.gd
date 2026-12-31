@@ -103,6 +103,9 @@ extends Resource
 ## リズム撃ちの敵が、1周を始めるときに「この1周は止まって撃つ」になる確率（0〜1。赤は 0.2）。
 ## 外れたら、動きながら撃つ。
 @export_range(0.0, 1.0) var rhythm_stop_chance: float = 0.0
+## リズム撃ちの敵が、1周を始めるときに「この1周は、跳ね返る線を先に選ぶ」になる確率（0〜1）。ふだんは 0 で、
+## 「強化あり」の赤だけが上がる（EnemyBoosts。仕様書 4-8）。
+@export_range(0.0, 1.0) var rhythm_bounce_chance: float = 0.0
 ## 扇形撃ち（橙）で、1回に同時に撃つ弾の数（奇数。橙は 3）。1 なら、ふつうに1発ずつ撃つ。
 ## 真ん中の1発は砲台の向きへ、残りは左右へ同じ数ずつ、fan_angle_deg 度ずつ開いて飛ぶ。
 @export var fan_shots: int = 1

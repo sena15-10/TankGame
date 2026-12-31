@@ -21,6 +21,8 @@ var _draw_seed: int = 0
 var _gained_lives: int = 0
 ## 面を始めるかわりに、前の面のカードを選ぶ画面から始めるか（選ぶ前にやめたゲームを、ロードしたとき）。
 var _resumes_choice: bool = false
+## いまの面の、敵の強化。
+var _boosts: EnemyBoosts = null
 var _select: PowerUpSelect = null
 
 
@@ -79,6 +81,16 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 func _prepare_world() -> void:
 	super()
 	_world.power_ups = power_ups
+
+
+## 敵のくじは、カードのくじと同じもとから、面と色ごとに引く（EnemyBoosts）。
+func _stat_overrides() -> Dictionary[String, Dictionary]:
+	_boosts = EnemyBoosts.new(_stage_data.enemy_types, _stage_number, _draw_seed, DIFFICULTY_DATA, _difficulty)
+	return _boosts.overrides
+
+
+func _enemy_boosts() -> EnemyBoosts:
+	return _boosts
 
 
 func _prepare_seconds() -> float:

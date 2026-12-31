@@ -300,7 +300,7 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 	_prepare_world()
 	_world.build(data, DIFFICULTY_DATA.get_aim_fire_rate_scale(_difficulty),
 			clampi(GameStart.player_count, GameStart.MIN_PLAYERS, GameStart.MAX_PLAYERS),
-			DIFFICULTY_DATA.get_stat_overrides(_difficulty))
+			_stat_overrides())
 	_apply_invincible()
 	# 協力プレイでは、全員撃破されたときだけミスにする（仕様書 8-1）。1人がやられても、残りの人で続けられ、
 	# やられた人は次の面（ミスしたときは、やり直しの面）で復帰する。残機も、ミスのときに1つだけ減る。
@@ -341,7 +341,8 @@ func _show_intro(keep_defeated: bool) -> void:
 	var hint: String = StageHints.get_hint(_stage_number) if GameStart.course == RunRecord.Course.MAIN else ""
 	# その面で初めて出てくる敵には「NEW!」を付ける。ミスのやり直しでは、動かさずに、はじめから付けておく。
 	_stage_intro.show_enemies(_stage_data, hint,
-			NewEnemies.find(GameStart.course, _stage_number, _difficulty, _stage_data), not keep_defeated)
+			NewEnemies.find(GameStart.course, _stage_number, _difficulty, _stage_data), not keep_defeated,
+			_enemy_boosts())
 	_touch_hud.show_stage_lives(_lives.count)
 
 
@@ -364,6 +365,16 @@ func _on_phase_timer_timeout() -> void:
 				ScreenWipe.run(self, _start_stage.bind(_stage_number, true))
 		Phase.GAME_OVER, Phase.ALL_CLEAR:
 			_show_result()
+
+
+## 敵の色ごとの、性能の上書き（むずかしいの強化）。
+func _stat_overrides() -> Dictionary[String, Dictionary]:
+	return DIFFICULTY_DATA.get_stat_overrides(_difficulty)
+
+
+## 開始表示に印を出す、敵の強化（「強化あり」だけ）。ふだんは null。
+func _enemy_boosts() -> EnemyBoosts:
+	return null
 
 
 ## じゅんびタイムの長さ（秒）。

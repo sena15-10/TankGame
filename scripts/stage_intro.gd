@@ -26,6 +26,10 @@ const HINT_GAP: float = 24.0
 const HINT_FONT_SIZE: int = 24
 ## ふつうの文字（白）と見分けがつくよう、ヒントは黄色にする。
 const HINT_COLOR: Color = Color(1.0, 0.9, 0.3)
+## 「強化あり」で上がった性能の印（台数の下に、小さく出す）。
+const BOOST_FONT_SIZE: int = 14
+const BOOST_COLOR: Color = Color(1.0, 0.6, 0.35)
+const BOOST_LINE_SPACING: int = -4
 const HINT_NODE_NAME: String = "StageHint"
 
 
@@ -91,9 +95,10 @@ func _ready() -> void:
 
 
 ## data の敵の色アイコンと台数を並べて表示する。hint があれば、その下にヒントを出す。
+## boosts があれば（「強化あり」）、上がった性能の印を、その色の台数の下に出す。
 ## new_types の色の絵には「NEW!」の印を貼る。animate が false（ミスのやり直し）なら、動かさずに、はじめから貼っておく。
 func show_enemies(data: StageData, hint: String = "", new_types: Array[String] = [],
-		animate: bool = true) -> void:
+		animate: bool = true, boosts: EnemyBoosts = null) -> void:
 	for box: Control in [_row, _second_row, _marks]:
 		for child: Node in box.get_children():
 			box.remove_child(child)
@@ -114,7 +119,13 @@ func show_enemies(data: StageData, hint: String = "", new_types: Array[String] =
 		label.add_theme_color_override("font_outline_color", TEXT_OUTLINE_COLOR)
 		label.add_theme_constant_override("outline_size", FONT_OUTLINE_SIZE)
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		item.add_child(label)
+		var boost_text: String = boosts.label_of(type) if boosts != null else ""
+		if boost_text.is_empty():
+			item.add_child(label)
+		else:
+			# 印で高さが増えても、戦車の絵が縦にのびないようにする。
+			icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			item.add_child(_with_boost(label, boost_text))
 		_row.add_child(item)
 	# 自分の大きさ（ゲームの画面と同じ）を使う。窓の大きさだと、横長の全画面で左右の飾りの枠まで数えてしまうため。
 	var screen: Vector2 = size
@@ -132,6 +143,22 @@ func show_enemies(data: StageData, hint: String = "", new_types: Array[String] =
 	var hint_size: Vector2 = _hint.get_combined_minimum_size()
 	_hint.position = Vector2((screen.x - hint_size.x) * 0.5, bottom + HINT_GAP)
 	show()
+
+
+## 台数の文字と、その下の小さな印をまとめたもの。
+func _with_boost(label: Label, boost_text: String) -> VBoxContainer:
+	var box: VBoxContainer = VBoxContainer.new()
+	box.add_theme_constant_override("separation", BOOST_LINE_SPACING)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(label)
+	var mark: Label = Label.new()
+	mark.text = boost_text
+	mark.add_theme_font_size_override("font_size", BOOST_FONT_SIZE)
+	mark.add_theme_color_override("font_color", BOOST_COLOR)
+	mark.add_theme_color_override("font_outline_color", TEXT_OUTLINE_COLOR)
+	mark.add_theme_constant_override("outline_size", FONT_OUTLINE_SIZE)
+	box.add_child(mark)
+	return box
 
 
 func _add_row() -> HBoxContainer:
