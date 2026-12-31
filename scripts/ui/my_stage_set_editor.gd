@@ -13,6 +13,8 @@ extends Control
 signal closed(path: String)
 ## 「遊ぶ」が押された（遊べるときだけ）。
 signal play_pressed(path: String)
+## 「＋ 新しく作る」か「編集」が押された（stage_path が空なら新しく作る。空でなければ、そのステージを直す）。
+signal make_selected(set_path: String, stage_path: String)
 
 ## ステージ集のフォルダ・作ったステージのフォルダ・記録のファイル（確認用シーンでは、別の場所にする）。
 var set_folder: String = StageSetStore.DEFAULT_FOLDER
@@ -50,6 +52,8 @@ func _ready() -> void:
 	_view.bar.remove_pressed.connect(_remove)
 	_view.bar.add_pressed.connect(_ask_add)
 	_view.bar.clear_pressed.connect(_ask_clear)
+	_view.bar.edit_pressed.connect(_edit)
+	_view.make_button.pressed.connect(_make)
 	_picker.stage_picked.connect(_add)
 	add_child(_picker)
 
@@ -62,8 +66,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		close()
 
 
-## path のステージ集を開く。
-func open(path: String) -> void:
+## path のステージ集を開く。select_file の面があれば、それを選んでおく。added なら、それを入れたことを知らせる
+## （ステージ集の画面から作ったステージの、編集画面からもどったとき）。
+func open(path: String, select_file: String = "", added: bool = false) -> void:
 	_path = path
 	var parsed: StageSet.Parsed = StageSetStore.new(set_folder).read(path)
 	_stage_set = parsed.stage_set if parsed.stage_set != null else StageSet.new()
@@ -76,7 +81,10 @@ func open(path: String) -> void:
 	show()
 	_view.modes.set_mode(false)
 	_view.bar.set_stats_mode(false)
-	_refresh(0, MyStageSetTexts.SAVED_NOTICE)
+	_view.make_button.show()
+	var select: int = maxi(_stage_set.stage_files.find(select_file), 0)
+	var added_name: String = _stages[select_file].stage_name if added and _stages.has(select_file) else ""
+	_refresh(select, MyStageSetTexts.ADDED_NOTICE_FORMAT % added_name if added else MyStageSetTexts.SAVED_NOTICE)
 	(_selected_row() if _stage_set.stage_count() > 0 else _view.bar.add_button).grab_focus()
 
 
@@ -221,8 +229,26 @@ func _add(file_name: String) -> void:
 		_view.notice.text = MyStageSetTexts.FULL_NOTICE
 
 
+## 新しいステージを作りに、編集画面へ行く（保存してもどると、いちばん後ろに入る）。
+func _make() -> void:
+	if _stage_set.stage_count() >= StageSet.EDIT_MAX_STAGES:
+		_view.notice.text = MyStageSetTexts.FULL_NOTICE
+	else:
+		make_selected.emit(_path, "")
+
+
+## 選んでいる面のステージを直しに、編集画面へ行く。
+func _edit() -> void:
+	var entry: CustomStageStore.Entry = _stages.get(_stage_set.stage_files[selected_index()])
+	if entry == null:
+		_view.notice.text = MyStageSetTexts.MISSING_NOTICE
+	else:
+		make_selected.emit(_path, entry.path)
+
+
 func _on_mode_changed(stats: bool) -> void:
 	_view.bar.set_stats_mode(stats)
+	_view.make_button.visible = not stats
 	_refresh(selected_index(), MyStageSetTexts.SAVED_NOTICE)
 
 

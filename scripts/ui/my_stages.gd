@@ -14,6 +14,8 @@ signal play_selected(path: String, player_count: int)
 signal edit_selected(path: String)
 ## ステージ集の「遊ぶ」で、ステージ集のファイルと、始める面（1 から）と、人数が決まった。
 signal set_play_selected(path: String, stage_number: int, player_count: int)
+## ステージ集の画面の「＋ 新しく作る」「編集」が押された（stage_path が空なら新しく作る）。
+signal set_make_selected(set_path: String, stage_path: String)
 ## 「もどる」か Esc で閉じた。
 signal cancelled
 
@@ -108,6 +110,8 @@ func _ready() -> void:
 	_sets.play_selected.connect(func(path: String, stage_number: int, player_count: int) -> void:
 		set_play_selected.emit(path, stage_number, player_count))
 	_sets.cover_changed.connect(func(covered: bool) -> void: _content.visible = not covered)
+	_sets.make_selected.connect(func(set_path: String, stage_path: String) -> void:
+		set_make_selected.emit(set_path, stage_path))
 	_list.top = _sets.tabs.get_child(0) as Control
 	_list.focus_linked.connect(_sets.relink_tabs)
 	_kit = TouchMenuKit.new(self, _back, _content)
@@ -157,6 +161,13 @@ func open_sets(selected_path: String = "") -> void:
 		control.hide()
 	_sets.page.open(selected_path, _sets.current_tab(), _back_button)
 	_sets.link_tabs(_sets.page.new_button)
+
+
+## ステージ集の一覧の上に、path のステージ集を作る画面を出す（編集画面からもどったとき）。stage_file の面を選んでおく。
+func open_set_editor(path: String, stage_file: String, added: bool) -> void:
+	open_sets(path)
+	if not TouchTexts.prefers_touch():
+		_sets.editor.open(path, stage_file, added)
 
 
 ## 切りかえで、出す一覧を変える。選択は、切りかえのボタンに残す。

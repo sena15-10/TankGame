@@ -1,7 +1,7 @@
 class_name MyStageSetBar
 extends HBoxContainer
 ## ステージ集を作る画面（MyStageSetEditor）の、下のボタンの列（仕様書 8-2「ステージ集」）。選んでいる面に効く。
-## 左から「2面目:」[▲上へ][▼下へ]「クリアで残機」[－] +0 [＋] [外す]、右はしに [＋ 面を入れる]。
+## 左から「2面目:」[▲上へ][▼下へ]「クリアで残機」[－] +0 [＋] [編集][外す]、右はしに [＋ 面を入れる]。
 ## はし（いちばん上の面・+0 など）でも、ボタンは押せるままにする（押せなくすると、キーの選択が消えるため）。
 ## 押したら、画面のほうが、下の行でわけを知らせる。面が1つもない間だけ、[＋ 面を入れる] のほかを押せなくする。
 
@@ -10,6 +10,8 @@ signal move_pressed(step: int)
 ## クリアで残機の [－]（step = -1）か [＋]（+1）が押された。
 signal bonus_pressed(step: int)
 signal remove_pressed
+## [編集] が押された（選んでいる面のステージを、編集画面で直す）。
+signal edit_pressed
 signal add_pressed
 signal clear_pressed
 
@@ -23,13 +25,13 @@ const MINUS_TEXT: String = "－"
 const PLUS_TEXT: String = "＋"
 const REMOVE_TEXT: String = "外す"
 const ADD_TEXT: String = "＋ 面を入れる"
-const STAGE_LABEL_WIDTH: float = 64.0
-const MOVE_SIZE: Vector2 = Vector2(84.0, 46.0)
+const STAGE_LABEL_WIDTH: float = 56.0
+const MOVE_SIZE: Vector2 = Vector2(74.0, 46.0)
 const STEP_SIZE: Vector2 = Vector2(46.0, 46.0)
 const VALUE_WIDTH: float = 40.0
-const REMOVE_SIZE: Vector2 = Vector2(72.0, 46.0)
-const ADD_SIZE: Vector2 = Vector2(168.0, 46.0)
-const SEPARATION: int = 8
+const REMOVE_SIZE: Vector2 = Vector2(60.0, 46.0)
+const ADD_SIZE: Vector2 = Vector2(148.0, 46.0)
+const SEPARATION: int = 6
 const UP_HINT: String = "上へ＝この面を、1つ前にする"
 const DOWN_HINT: String = "下へ＝この面を、1つ後ろにする"
 const BONUS_HINT: String = "この面をクリアしたときに、ふえる残機"
@@ -61,6 +63,8 @@ func _init() -> void:
 	_value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_value_label)
 	_add_stage_button("BonusPlusButton", PLUS_TEXT, STEP_SIZE, BONUS_HINT, func() -> void: bonus_pressed.emit(1))
+	_add_stage_button("EditButton", MyStageSetTexts.EDIT_TEXT, REMOVE_SIZE, MyStageSetTexts.EDIT_HINT,
+			func() -> void: edit_pressed.emit())
 	_add_stage_button("RemoveButton", REMOVE_TEXT, REMOVE_SIZE, REMOVE_HINT, func() -> void: remove_pressed.emit())
 	var gap: Control = Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -156,6 +156,7 @@ func _ready() -> void:
 	_my_stages.play_selected.connect(_on_my_stage_play_selected)
 	_my_stages.edit_selected.connect(_on_my_stage_edit_selected)
 	_my_stages.set_play_selected.connect(_on_stage_set_play_selected)
+	_my_stages.set_make_selected.connect(_on_set_make_selected)
 	_my_stages.cancelled.connect(_stage_make_button.grab_focus)
 	add_child(_my_stages)
 	_load_screen = LoadScreen.new()
@@ -176,6 +177,10 @@ func _ready() -> void:
 	if GameStart.opens_stage_sets:
 		GameStart.opens_stage_sets = false
 		_my_stages.open_sets(GameStart.stage_set_path)
+	# ステージ集の画面から作った・直したステージの編集画面からもどったときは、そのステージ集の画面を出しなおす。
+	var made_set: String = StageSetMake.take_return()
+	if not made_set.is_empty():
+		_my_stages.open_set_editor(made_set, StageSetMake.stage_file, StageSetMake.added)
 
 
 func _on_start_button_pressed() -> void:
@@ -456,7 +461,15 @@ func _on_stage_set_play_selected(path: String, stage_number: int, player_count: 
 
 ## path の作ったステージを編集画面で開く。空なら、新しいステージから始める。
 func _on_my_stage_edit_selected(path: String) -> void:
+	StageSetMake.forget()
 	GameStart.edit_stage_path = path
+	if not stage_maker_scene_path.is_empty():
+		_leave_to(stage_maker_scene_path)
+
+
+## ステージ集の画面から、ステージを作る・直す。編集画面で保存してもどると、そのステージ集に入っている（StageSetMake）。
+func _on_set_make_selected(set_path: String, stage_path: String) -> void:
+	StageSetMake.begin(set_path, stage_path)
 	if not stage_maker_scene_path.is_empty():
 		_leave_to(stage_maker_scene_path)
 

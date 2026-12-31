@@ -9,6 +9,8 @@ extends Node
 signal tab_changed(is_sets: bool)
 ## ステージ集を、どこから・何人で遊ぶかが決まった。
 signal play_selected(path: String, stage_number: int, player_count: int)
+## ステージ集の画面から、ステージを作る・直す（stage_path が空なら新しく作る）。
+signal make_selected(set_path: String, stage_path: String)
 ## 人数の画面を出した・閉じた（出している間、一覧を隠してもらう）。
 signal cover_changed(covered: bool)
 
@@ -57,6 +59,8 @@ func _init(host: Control, rename: MyStageRename, below: Control) -> void:
 	editor.closed.connect(func(path: String) -> void: page.open(path, current_tab(), _below))
 	page.focus_linked.connect(relink_tabs)
 	editor.play_pressed.connect(_on_editor_play_pressed)
+	editor.make_selected.connect(func(set_path: String, stage_path: String) -> void:
+		make_selected.emit(set_path, stage_path))
 	_play.play_selected.connect(func(path: String, stage_number: int, player_count: int) -> void:
 		play_selected.emit(path, stage_number, player_count))
 	_play.cover_changed.connect(func(covered: bool) -> void:

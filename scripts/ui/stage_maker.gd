@@ -597,7 +597,9 @@ func _go_back() -> void:
 	UiSound.play(UiSound.Kind.BACK)
 	back_selected.emit()
 	if not title_scene_path.is_empty():
-		# タイトルのステージ一覧へもどす。編集していたステージを選んでおき、すぐ「遊ぶ」を押せるようにする。
-		GameStart.opens_my_stages = true
-		GameStart.my_stage_path = _file_menu.current_path
+		# ステージ集の画面から来たときは、保存したステージをそのステージ集に入れて、ステージ集の画面へもどす。
+		# そうでなければ、タイトルのステージ一覧へもどす。編集していたステージを選んでおき、すぐ「遊ぶ」を押せるようにする。
+		if not StageSetMake.finish(_file_menu.current_path):
+			GameStart.opens_my_stages = true
+			GameStart.my_stage_path = _file_menu.current_path
 		ScreenWipe.change_scene(self, title_scene_path)
