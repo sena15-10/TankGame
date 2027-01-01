@@ -72,6 +72,8 @@ var my_stages_folder: String = CustomStageStore.DEFAULT_FOLDER
 ## ステージ集のフォルダと、その記録のファイル。確認用シーンでは、本物を使わないよう別の場所にする。
 var stage_sets_folder: String = StageSetStore.DEFAULT_FOLDER
 var stage_set_record_path: String = StageSetRecord.DEFAULT_PATH
+## 敵戦車ずかんの記録のファイル。確認用シーンでは、本物の記録を使わないよう別のファイルにする。
+var enemy_book_path: String = EnemyBookSave.DEFAULT_PATH
 
 ## 難易度をえらぶ画面で難易度を選んだあとの始め方と、始める面（開いたボタンで決まる）と、人数の画面で選んだ人数。
 var _pending_mode: GameStart.Mode = GameStart.Mode.NEW_GAME
@@ -89,6 +91,9 @@ var _my_stages: MyStages = null
 var _load_screen: LoadScreen = null
 ## 「強化なし」か「強化あり」をえらぶ画面。
 var _power_mode_select: PowerModeSelect = null
+## 敵戦車ずかんのボタン（右上）と図鑑画面。
+var _enemy_book_button: EnemyBookButton = null
+var _enemy_book: EnemyBook = null
 
 @onready var _menu: Control = $Menu
 @onready var _start_button: Button = %StartButton
@@ -174,6 +179,7 @@ func _ready() -> void:
 	_power_mode_select.mode_selected.connect(_on_power_mode_selected)
 	_power_mode_select.cancelled.connect(func() -> void: _difficulty_select.open(_pending_level))
 	add_child(_power_mode_select)
+	_setup_enemy_book()
 	_update_continue_button()
 	_link_menu_focus()
 	# マウスを使わなくても Enter / Space ですぐ始められるよう、最初からボタンを選んでおく。
@@ -517,6 +523,32 @@ func _on_set_make_selected(set_path: String, stage_path: String) -> void:
 
 func _on_settings_button_pressed() -> void:
 	_settings_screen.open(_load_settings())
+
+
+func _setup_enemy_book() -> void:
+	_enemy_book_button = EnemyBookButton.new()
+	_enemy_book_button.position = Vector2(EnemyBook.SCREEN_SIZE.x - EnemyBookButton.BUTTON_SIZE.x - 20.0, 20.0)
+	_enemy_book_button.pressed.connect(_on_enemy_book_button_pressed)
+	add_child(_enemy_book_button)
+	# 設定や人数選択などの重ねる画面の下に隠れるよう、Menu のすぐ後ろに置く。
+	move_child(_enemy_book_button, _menu.get_index() + 1)
+	_enemy_book = EnemyBook.new()
+	_enemy_book.name = "EnemyBook"
+	_enemy_book.save_path = enemy_book_path
+	_enemy_book.closed.connect(_on_enemy_book_closed)
+	add_child(_enemy_book)
+
+
+func _on_enemy_book_button_pressed() -> void:
+	if _bgm_player != null:
+		_bgm_player.stream_paused = true
+	_enemy_book.open()
+
+
+func _on_enemy_book_closed() -> void:
+	if _bgm_player != null:
+		_bgm_player.stream_paused = false
+	_enemy_book_button.grab_focus()
 
 
 func _load_settings() -> GameSettings:
