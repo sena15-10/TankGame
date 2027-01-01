@@ -43,6 +43,11 @@ static var player_count: int = MIN_PLAYERS
 static var ride_type: String = ""
 ## スペシャルモードで、敵の色をくじで決めるか（「ランダムな敵」）。false なら、面のデータどおりの敵。
 static var random_enemies: bool = false
+## スペシャルモードで決めた、自分の戦車の性能の段（RideTuning）。空なら、ride_type の色の性能のまま。
+static var ride_levels: Array[int] = []
+## スペシャルモードの「敵の強さ」（FoeTuning.Mode の番号と、「自分で決める」の段）。はじめは「そのまま」。
+static var foe_mode: int = 0
+static var foe_levels: Array[int] = []
 ## 遊ぶ（遊んでいた・編集していた）、作ったステージのファイル。遊ぶ画面（MyStageGame）が読み、一覧（MyStages）に
 ## もどったときは、このステージを選んでおく。
 static var my_stage_path: String = ""

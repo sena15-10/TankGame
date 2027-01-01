@@ -4,8 +4,8 @@ extends Control
 ## ・ボタン: タイトルに「スペシャル」があり、押すと「戦車の性能をえらぶ」画面が出る
 ## ・乗れる色: 12面に着いたセーブでは、灰・茶と、11面までに初めて出た色だけ乗れる。まだの色は押しても進まない
 ## ・説明: まだ乗れない色を選ぶと「◯ 面をクリアすると選べます」、命中率の高い色には「エイム線つき」と出る
-## ・始め方: 色 → 相手（ランダムな敵）→ 難易度と選ぶと、GameStart にスペシャル・その色・ランダム・1人が入る
-## ・もどる: 難易度の「もどる」で相手の段、もう一度で色の段、もう一度でタイトルへ戻る
+## ・始め方: 色 → 性能・敵の強さ（変えずに進む）→ 相手（ランダムな敵）→ 難易度と選ぶと、GameStart にスペシャル・その色・ランダム・1人が入る
+## ・もどる: 難易度の「もどる」で相手の段、そこから1つずつ、敵の強さ・性能・色の段・タイトルへ戻る
 ## ・枠: 「エクストラ」が出ているとき（ボタン 7 つ）も、ボタンが枠（MenuPanel）の中におさまる
 ## 本物のセーブと記録はよごさないよう、確認用のファイルを使い、終わったら消す。
 
@@ -16,6 +16,7 @@ const TEST_SAVE_PATH: String = "user://test_ride_select_save.cfg"
 const TEST_RECORD_PATH: String = "user://test_ride_select_records.cfg"
 const TEST_SETTINGS_PATH: String = "user://test_ride_select_settings.cfg"
 ## 途中まで進んだセーブの、着いた面。
+const TEST_TUNING_PATH: String = "user://test_ride_select_special.cfg"
 const REACHED_STAGE: int = 12
 ## 乗れる色のうち、試しに選ぶ色。
 const PICK_TYPE: String = "brown"
@@ -88,10 +89,10 @@ func _check_ridable() -> bool:
 			continue
 		button.pressed.emit()
 		await get_tree().process_frame
-		# 進めたら、相手の段になっている。色の段へ戻してから次の色を試す。
-		if (_find("OpponentList") as Control).visible:
+		# 進めたら、性能を決める段になっている。色の段へ戻してから次の色を試す。
+		if _ride_select().tune_screen().visible:
 			got.append(type)
-			(_find("BackButton", _ride_select()) as Button).pressed.emit()
+			_ride_select().tune_screen().go_back()
 			await get_tree().process_frame
 	_notes[1] = "%d 面に着いたセーブで進める色 %s" % [REACHED_STAGE, ",".join(got)]
 	return got == want and got.has("gray") and got.has("brown") and not got.has("darkred") and got.size() < 15
@@ -122,6 +123,7 @@ func _check_start() -> bool:
 	_title.start_selected.connect(func() -> void: started[0] = true, CONNECT_ONE_SHOT)
 	(_find("RideButton_%s" % PICK_TYPE) as Button).pressed.emit()
 	await get_tree().process_frame
+	_pass_tune()
 	(_find("RandomButton") as Button).pressed.emit()
 	await get_tree().process_frame
 	var asked_level: bool = (_title.get_node("DifficultySelect") as Control).visible
@@ -140,16 +142,23 @@ func _check_back() -> bool:
 	(_find("SpecialButton") as Button).pressed.emit()
 	await get_tree().process_frame
 	(_find("RideButton_%s" % PICK_TYPE) as Button).pressed.emit()
+	_pass_tune()
 	(_find("StagesButton") as Button).pressed.emit()
 	await get_tree().process_frame
 	var difficulty_select: Control = _title.get_node("DifficultySelect") as Control
 	(_find("BackButton", difficulty_select) as Button).pressed.emit()
 	await get_tree().process_frame
 	steps.append("相手の段" if _ride_select().visible and (_find("OpponentList") as Control).visible else "？")
-	(_find("BackButton", _ride_select()) as Button).pressed.emit()
+	(_ride_select().get_node("Content/BackButton") as Button).pressed.emit()
+	await get_tree().process_frame
+	var tune: RideTuneScreen = _ride_select().tune_screen()
+	steps.append("敵の強さ" if tune.visible and tune.page == RideTuneScreen.Page.FOES else "？")
+	tune.go_back()
+	steps.append("性能" if tune.visible and tune.page == RideTuneScreen.Page.RIDE else "？")
+	tune.go_back()
 	await get_tree().process_frame
 	steps.append("色の段" if _ride_select().visible and (_find("ColorGrid") as Control).visible else "？")
-	(_find("BackButton", _ride_select()) as Button).pressed.emit()
+	(_ride_select().get_node("Content/BackButton") as Button).pressed.emit()
 	await get_tree().process_frame
 	var focused: Control = get_viewport().gui_get_focus_owner()
 	steps.append("タイトル" if not _ride_select().visible and focused == _find("SpecialButton") else "？")
@@ -183,12 +192,19 @@ func _open_title(stage: int, cleared: bool) -> void:
 	_title.settings_path = TEST_SETTINGS_PATH
 	_title.game_scene_path = ""
 	add_child(_title)
+	_ride_select().tune_screen().tuning_path = TEST_TUNING_PATH
 	move_child(_title, 0)
 	await get_tree().process_frame
 
 
 func _ride_select() -> RideSelect:
 	return _title.get_node("RideSelect") as RideSelect
+
+
+## 性能と敵の強さを、変えずに通りすぎる。
+func _pass_tune() -> void:
+	_ride_select().tune_screen().go_next()
+	_ride_select().tune_screen().go_next()
 
 
 func _find(node_name: String, from: Node = null) -> Node:
@@ -229,7 +245,7 @@ func _make_panel() -> void:
 
 
 func _clean_up() -> void:
-	for path: String in [TEST_SAVE_PATH, TEST_RECORD_PATH, TEST_SETTINGS_PATH]:
+	for path: String in [TEST_SAVE_PATH, TEST_RECORD_PATH, TEST_SETTINGS_PATH, TEST_TUNING_PATH]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 

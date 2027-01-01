@@ -5,7 +5,7 @@ extends Panel
 ## ・上の行: 色の名前と、できること（3方向に撃つ・エイム線つき）
 ## ・その下: 速さ・弾の速さ・撃つ間隔・弾の数・跳ね返り・地雷 を 2列×3段に。数は PC の説明と同じく、乗ったときの性能
 ## 　（RideTank.make_stats）で、速さは px/秒 を 32 でわって マス/秒 にする
-## ・右下: 黄色い「これにする」。この画面で先へ進むボタンはこれだけなので、タイトルの選んでいるボタンと同じ黄色にする
+## ・右下: 黄色い「これにする」。この画面で先へ進むボタンはこれだけなので、次の画面の「つぎへ」と同じ金色（HudButton）にする
 ## まだ乗れない色では、数のかわりに「◯ 面をクリアすると選べます」と出し、ボタンを押せない「まだ乗れない」にする。
 
 ## 「これにする」が押された。
@@ -41,10 +41,10 @@ const STAT_COLUMN_SEPARATION: int = 40
 const BUTTON_MARGIN: Vector2 = Vector2(16.0, 12.0)
 ## 乗れない色の説明と「これにする」の間のすきま。
 const LOCKED_TEXT_GAP: float = 16.0
-const BACKGROUND_COLOR: Color = Color(0.16, 0.15, 0.14)
-const BORDER_COLOR: Color = Color(0.5, 0.44, 0.36)
+const BACKGROUND_COLOR: Color = Color(0.10, 0.12, 0.19)
+const BORDER_COLOR: Color = Color(0.25, 0.30, 0.45)
 const BORDER_WIDTH: int = 2
-const CORNER_RADIUS: int = 10
+const CORNER_RADIUS: int = 2
 const NAME_COLOR: Color = Color(1.0, 1.0, 1.0)
 const TEXT_COLOR: Color = Color(0.93, 0.92, 0.9)
 const FEATURE_COLOR: Color = Color(0.6, 0.85, 1.0)
@@ -93,7 +93,7 @@ func _init(panel_size: Vector2) -> void:
 	_locked_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_locked_label.custom_minimum_size.x = panel_size.x - PADDING.x - BUTTON_MARGIN.x - BUTTON_SIZE.x - LOCKED_TEXT_GAP
 	add_child(_locked_label)
-	_decide_button = Button.new()
+	_decide_button = HudButton.new(HudButton.Look.PRIMARY)
 	_decide_button.name = "TouchDecideButton"
 	_decide_button.text = DECIDE_TEXT
 	_decide_button.focus_mode = Control.FOCUS_NONE
@@ -101,10 +101,6 @@ func _init(panel_size: Vector2) -> void:
 	_decide_button.size = BUTTON_SIZE
 	_decide_button.position = panel_size - BUTTON_MARGIN - BUTTON_SIZE
 	_decide_button.add_theme_font_size_override(&"font_size", BUTTON_FONT_SIZE)
-	# タイトルで選んでいるボタンと同じ黄色（押した瞬間と押せないときの見た目は、タッチ用の見た目のまま）。
-	var primary: StyleBox = TouchMenuLook.TITLE_THEME.get_stylebox(&"focus", &"Button")
-	_decide_button.add_theme_stylebox_override(&"normal", primary)
-	_decide_button.add_theme_stylebox_override(&"hover", primary)
 	_decide_button.pressed.connect(decide_pressed.emit)
 	add_child(_decide_button)
 

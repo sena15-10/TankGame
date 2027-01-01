@@ -1,9 +1,9 @@
 class_name RideColorCell
 extends Button
 ## スペシャルの「乗る戦車をえらぶ」画面で、タッチのときに並べる色のマス（RideSelectTouch が作る。仕様書 4-1）。
-## ・乗れる色: クリーム色のマスに、その色の戦車の絵（ステージの開始表示と同じ StageIntro.TankIcon）と、色の名前
-## ・まだ乗れない色: 暗い灰色のマスに、明るい色の錠前（RideLockIcon）と、乗れるようになる面（例: 9 面）と、色の名前
-## ・選んでいる色: 太いふちと、左上のかどの ✓（TouchMenuLook の印と同じ色・太さ。暗い灰色のマスでは明るい色にする）
+## ・乗れる色: 紺のマスに、その色の戦車の絵（ゲームと同じ絵。HudArt.draw_tank）と、色の名前
+## ・まだ乗れない色: 暗いマスに、明るい色の錠前（RideLockIcon）と、乗れるようになる面（例: 9 面）と、色の名前
+## ・選んでいる色: 太いふちと、左上のかどの ✓（金色。太さは TouchMenuLook の印と同じ。まだ乗れないマスでは明るい色にする）
 ## ・前に乗った色: 右上のかどに「前回」の札（選んでいる印とは別にして、ほかの色を選んでも、どれが前回かが分かるように）
 ## マスが小さいので、印は字や絵にかからない、かどに描く。印は戦車の絵より手前に出したいので、絵のあとに足した
 ## 子（Marks）に描く。押したときに何をするかは RideSelectTouch が決める。
@@ -17,11 +17,15 @@ const ICON_TOP: float = 2.0
 const TEXT_FONT_SIZE: int = 22
 ## 名前を書く段の、マスの下はしからの余白（px）。
 const BOTTOM_MARGIN: float = 4.0
-## まだ乗れない色のマスの色（暗い灰色）・押した瞬間の色・ふちの色と、字と錠前の色（暗い灰色の上で読める明るさ）。
-const LOCKED_COLOR: Color = Color(0.24, 0.24, 0.26)
-const LOCKED_PRESSED_COLOR: Color = Color(0.17, 0.17, 0.19)
-const LOCKED_BORDER_COLOR: Color = Color(0.52, 0.52, 0.56)
-const LOCKED_TEXT_COLOR: Color = Color(0.9, 0.9, 0.88)
+## まだ乗れない色のマスの色（暗い紺）・押した瞬間の色・ふちの色と、字と錠前の色（暗い地の上で読める明るさ）。
+const LOCKED_COLOR: Color = Color(0.09, 0.10, 0.15)
+const LOCKED_PRESSED_COLOR: Color = Color(0.06, 0.07, 0.11)
+const LOCKED_BORDER_COLOR: Color = Color(0.25, 0.28, 0.38)
+const LOCKED_TEXT_COLOR: Color = Color(0.72, 0.76, 0.86)
+## 乗れる色のマスの色・押した瞬間の色・ふちの色。
+const OPEN_COLOR: Color = Color(0.16, 0.20, 0.33)
+const OPEN_PRESSED_COLOR: Color = Color(0.11, 0.14, 0.24)
+const OPEN_BORDER_COLOR: Color = Color(0.36, 0.42, 0.60)
 ## ✓ の丸（左上のかど）の中心と半径・線の太さ。
 const CHECK_CENTER: Vector2 = Vector2(10.0, 10.0)
 const CHECK_RADIUS: float = 15.0
@@ -37,11 +41,11 @@ const NOTE_BORDER_WIDTH: int = 2
 const NOTE_CORNER_RADIUS: int = 6
 ## 選んでいる印のふちのかどの丸み（マスのかどの丸みと同じ）。
 const MARK_CORNER_RADIUS: int = 10
-## 暗い色の印の上に書く明るい色（✓・札の字）。暗い灰色のマスでは、印そのものをこの色にする。
+## 暗い色の印の上に書く明るい色（✓・札の字）。まだ乗れないマスでは、印そのものをこの色にする。
 const MARK_LIGHT_COLOR: Color = Color(0.98, 0.94, 0.82)
 
-## まだ乗れない色のマスの見た目（[ふだん, 押した瞬間]。作るのは1回だけ）。
-static var _locked_styles: Array[StyleBoxFlat] = []
+## マスの見た目（[乗れる・ふだん, 乗れる・押した瞬間, まだ・ふだん, まだ・押した瞬間]。作るのは1回だけ）。
+static var _styles: Array[StyleBoxFlat] = []
 
 var tank_type: String = ""
 var locked: bool = false
@@ -71,7 +75,9 @@ func _init(cell_type: String, front: Color, rear: Color) -> void:
 	size = CELL_SIZE
 	# 指で使う部品なので、キーで選ぶ印は出さない。
 	focus_mode = Control.FOCUS_NONE
-	_icon = StageIntro.TankIcon.new(front, rear)
+	_icon = Control.new()
+	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_icon.draw.connect(func() -> void: HudArt.draw_tank(_icon, ICON_SIZE * 0.5, ICON_SIZE.x, front, rear))
 	_icon.custom_minimum_size = ICON_SIZE
 	_icon.size = ICON_SIZE
 	_icon.position = Vector2((CELL_SIZE.x - ICON_SIZE.x) * 0.5, ICON_TOP)
@@ -89,12 +95,10 @@ func set_locked(is_locked: bool, stage_text: String) -> void:
 	locked = is_locked
 	unlock_text = stage_text
 	_icon.visible = not is_locked
-	var styles: Array[StyleBoxFlat] = _get_locked_styles()
+	var styles: Array[StyleBoxFlat] = _get_styles()
 	for style_name: StringName in [&"normal", &"hover", &"pressed", &"hover_pressed"] as Array[StringName]:
-		if is_locked:
-			add_theme_stylebox_override(style_name, styles[1] if String(style_name).contains("pressed") else styles[0])
-		else:
-			remove_theme_stylebox_override(style_name)
+		add_theme_stylebox_override(style_name,
+				styles[(2 if is_locked else 0) + int(String(style_name).contains("pressed"))])
 	queue_redraw()
 	_marks.queue_redraw()
 
@@ -106,7 +110,7 @@ func text_width(words: String) -> float:
 
 func _draw() -> void:
 	var font: Font = get_theme_font(&"font")
-	var text_color: Color = LOCKED_TEXT_COLOR if locked else get_theme_color(&"font_color")
+	var text_color: Color = LOCKED_TEXT_COLOR if locked else Color.WHITE
 	var label: String = Constants.ENEMY_LABELS.get(tank_type, tank_type)
 	var name_top: float = TOP_ROW_HEIGHT - BOTTOM_MARGIN
 	_draw_text(self, font, label, Vector2((size.x - text_width(label)) * 0.5,
@@ -135,8 +139,8 @@ func _draw_lock_row(font: Font) -> void:
 
 ## 太いふちと、左上のかどの丸に ✓。
 func _draw_check() -> void:
-	var mark_color: Color = MARK_LIGHT_COLOR if locked else TouchMenuLook.MARK_COLOR
-	var check_color: Color = TouchMenuLook.MARK_COLOR if locked else MARK_LIGHT_COLOR
+	var mark_color: Color = MARK_LIGHT_COLOR if locked else HudArt.GOLD
+	var check_color: Color = HudArt.INK
 	var border: StyleBoxFlat = StyleBoxFlat.new()
 	border.draw_center = false
 	border.set_border_width_all(int(TouchMenuLook.MARK_BORDER_WIDTH))
@@ -156,7 +160,7 @@ func _draw_note(font: Font) -> void:
 	var width: float = text_width(note) + NOTE_PADDING.x * 2.0
 	var rect: Rect2 = Rect2(Vector2(size.x - NOTE_RIGHT - width, NOTE_TOP), Vector2(width, height))
 	var tag: StyleBoxFlat = StyleBoxFlat.new()
-	tag.bg_color = TouchMenuLook.MARK_COLOR
+	tag.bg_color = HudArt.INK
 	tag.border_color = MARK_LIGHT_COLOR
 	tag.set_border_width_all(NOTE_BORDER_WIDTH)
 	tag.set_corner_radius_all(NOTE_CORNER_RADIUS)
@@ -175,15 +179,16 @@ static func _baseline(font: Font, top: float, height: float) -> float:
 	return top + (height + font.get_ascent(TEXT_FONT_SIZE) - font.get_descent(TEXT_FONT_SIZE)) * 0.5
 
 
-static func _get_locked_styles() -> Array[StyleBoxFlat]:
-	if not _locked_styles.is_empty():
-		return _locked_styles
+static func _get_styles() -> Array[StyleBoxFlat]:
+	if not _styles.is_empty():
+		return _styles
 	var base: StyleBoxFlat = TouchMenuLook.get_theme().get_stylebox(&"normal", &"Button") as StyleBoxFlat
-	for color: Color in [LOCKED_COLOR, LOCKED_PRESSED_COLOR] as Array[Color]:
+	for color: Color in [OPEN_COLOR, OPEN_PRESSED_COLOR, LOCKED_COLOR, LOCKED_PRESSED_COLOR] as Array[Color]:
 		var style: StyleBoxFlat = base.duplicate() as StyleBoxFlat
 		style.bg_color = color
-		style.border_color = LOCKED_BORDER_COLOR
-		_locked_styles.append(style)
-	# 押した瞬間は、影をなくして沈んで見せる（クリーム色のマスと同じ合図）。
-	_locked_styles[1].shadow_offset = Vector2.ZERO
-	return _locked_styles
+		style.border_color = OPEN_BORDER_COLOR if _styles.size() < 2 else LOCKED_BORDER_COLOR
+		# 押した瞬間は、影をなくして沈んで見せる。
+		if _styles.size() % 2 == 1:
+			style.shadow_offset = Vector2.ZERO
+		_styles.append(style)
+	return _styles

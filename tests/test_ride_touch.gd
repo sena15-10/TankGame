@@ -4,8 +4,8 @@ extends Node
 ## ・並び: 色のマスが 5列×3段で、148×76 以上・すきま 20〜24・ゲームの画面の中。名前がマスに入る。見出しがタッチの言葉
 ## ・1回目: 別の色を1回タップすると、選ばれて性能が出るが、決まらない（選ぶ前は「前回」の札がない）
 ## ・すぐの2回目: 0.4 秒たたずに同じマスをもう一度タップしても、決まらない
-## ・ゆっくり2回目: 0.4 秒すぎてからもう一度タップすると決まり、相手の段になる
-## ・もどる: 相手の段の左上の「もどる」で色の段にもどる。すばやく2回押しても、画面までは閉じない
+## ・ゆっくり2回目: 0.4 秒すぎてからもう一度タップすると決まり、性能を決める段になって、「つぎへ」「決定」で相手の段になる
+## ・もどる: 相手の段の左上の「もどる」で敵の強さ、さらに押すと色の段にもどる。すばやく2回押しても、2段はもどらない
 ## ・これにする: マスを選んで「これにする」を押すと決まる
 ## ・乗れない色: 灰色のマスで、乗れるようになる面が出る。選ぶと欄に条件が出て、ボタンは「まだ乗れない」で押せない。
 ## 　もう一度タップしても決まらない
@@ -31,6 +31,7 @@ const NARROW_WINDOW: Vector2i = Vector2i(1920, 1080)
 const SETTINGS_PATH: String = "user://test_ride_touch_settings.cfg"
 const SAVE_PATH: String = "user://test_ride_touch_save.cfg"
 const RECORD_PATH: String = "user://test_ride_touch_records.cfg"
+const TUNING_PATH: String = "user://test_ride_touch_special.cfg"
 const REACHED_STAGE: int = 12
 const PICK_TYPE: String = "brown"
 const LOCKED_TYPE: String = "darkred"
@@ -79,6 +80,7 @@ func _ready() -> void:
 	layer.add_child(_label)
 	await _frames(6)
 	_ride = _title.get_node("RideSelect") as RideSelect
+	_ride.tune_screen().tuning_path = TUNING_PATH
 	_ride.ride_selected.connect(func(type: String, random: bool) -> void: _decided.append([type, random]))
 	var before: Array = await _pc_snapshot()
 	TouchControls.active = true
@@ -156,7 +158,9 @@ func _check_quick_tap() -> bool:
 func _check_slow_tap() -> bool:
 	await _wait(SLOW_SECOND_TAP)
 	await _tap(_cell(PICK_TYPE))
-	var ok: bool = not _at_colors() and _ride._type == PICK_TYPE and _view().cards[0].visible \
+	var tuning: bool = _ride.tune_screen().visible
+	await _pass_tune()
+	var ok: bool = tuning and not _at_colors() and _ride._type == PICK_TYPE and _view().cards[0].visible \
 			and _view().sub_label.text == RideTouchView.RIDE_FORMAT % Constants.ENEMY_LABELS[PICK_TYPE]
 	if not ok:
 		print("  ゆっくり2回目: 段 %s・色 %s・乗る戦車「%s」" % [_ride._step, _ride._type, _view().sub_label.text])
@@ -168,7 +172,9 @@ func _check_back() -> bool:
 	# 「もどる」をすばやく2回押す。2回目は、段が変わってすぐの押せない時間なので、画面は閉じない。
 	await _tap(_back_button())
 	await _tap(_back_button())
-	var ok: bool = _ride.visible and _at_colors() and _cell(PICK_TYPE).selected
+	var at_foes: bool = _ride.tune_screen().visible and _ride.tune_screen().page == RideTuneScreen.Page.FOES
+	await _back_from_tune()
+	var ok: bool = at_foes and _ride.visible and _at_colors() and _cell(PICK_TYPE).selected
 	await _wait(AFTER_LOCK_SECONDS)
 	return ok
 
@@ -178,9 +184,10 @@ func _check_decide_button() -> bool:
 	var pick: String = RideTank.ridable_types(unlocks).back()
 	await _tap(_cell(pick))
 	await _tap(_view().panel.decide_button())
+	await _pass_tune()
 	var ok: bool = not _at_colors() and _ride._type == pick and _decided.is_empty()
-	await _wait(AFTER_LOCK_SECONDS)
 	await _tap(_back_button())
+	await _back_from_tune()
 	await _wait(AFTER_LOCK_SECONDS)
 	if not ok:
 		print("  これにする: %s を選んで押したあと 段 %s・色 %s" % [pick, _ride._step, _ride._type])
@@ -208,7 +215,7 @@ func _check_locked() -> bool:
 func _check_cards() -> bool:
 	await _tap(_cell(PICK_TYPE))
 	await _tap(_view().panel.decide_button())
-	await _wait(AFTER_LOCK_SECONDS)
+	await _pass_tune()
 	var ok: bool = _view().cards.size() == 2 \
 			and RideTouchView.CARD_DETAILS[0].replace("\n", "") == RideSelect.STAGES_DETAIL \
 			and RideTouchView.CARD_DETAILS[1].replace("\n", "") == RideSelect.RANDOM_DETAIL
@@ -221,7 +228,7 @@ func _check_cards() -> bool:
 					and label.get_visible_line_count() == label.get_line_count()
 		var lines: int = (card.get_node("Texts/Detail") as Label).get_line_count()
 		ok = ok and lines == RideTouchView.CARD_DETAILS[card_index].count("\n") + 1 \
-				and not card.has_theme_stylebox_override(&"normal")
+				and (card.get_theme_stylebox(&"normal") as StyleBoxFlat).bg_color == HudButton.CARD_COLOR
 		if not ok:
 			print("  カード: %s の説明 %d 行・枠 %s" % [card.name, lines, card_rect])
 	await _tap(_view().cards[1])
@@ -249,7 +256,7 @@ func _check_previous() -> bool:
 func _check_previous_kept() -> bool:
 	await _tap(_cell(OTHER_TYPE))
 	await _tap(_view().panel.decide_button())
-	await _wait(AFTER_LOCK_SECONDS)
+	await _pass_tune()
 	await _tap(_view().cards[0])
 	await _frames(2)
 	var difficulty: Control = _title.get_node("DifficultySelect") as Control
@@ -258,6 +265,7 @@ func _check_previous_kept() -> bool:
 	_title._on_difficulty_select_cancelled()
 	await _wait(AFTER_LOCK_SECONDS)
 	await _tap(_back_button())
+	await _back_from_tune()
 	await _wait(AFTER_LOCK_SECONDS)
 	var notes: Dictionary[String, String] = _notes()
 	var kept: bool = _at_colors() and notes.size() == 1 and notes.get(PICK_TYPE, "") == "前回" \
@@ -296,7 +304,7 @@ func _check_narrow() -> bool:
 	for cell: RideColorCell in _view().cells.values():
 		rects.append(Rect2(cell.position, cell.size))
 	await _tap(_view().panel.decide_button())
-	await _wait(AFTER_LOCK_SECONDS)
+	await _pass_tune()
 	rects.append_array([_text_rect(_view().heading), _text_rect(_view().sub_label)] as Array[Rect2])
 	for card: Button in _view().cards:
 		rects.append(Rect2(card.position, card.size))
@@ -306,6 +314,7 @@ func _check_narrow() -> bool:
 		if not (GAME_RECT.encloses(rect) and not rect.intersects(back)):
 			print("  16:9: %s が、はみ出すか「もどる」（%s）に重なる" % [rect, back])
 	await _tap(_back_button())
+	await _back_from_tune()
 	await _wait(AFTER_LOCK_SECONDS)
 	await _tap(_back_button())
 	await _frames(2)
@@ -337,7 +346,8 @@ func _pc_snapshot() -> Array:
 	for node: Node in _ride.find_children("*", "Control", true, false):
 		var control: Control = node as Control
 		var path: String = String(_ride.get_path_to(control))
-		if path.begins_with("Touch") or control.name == &"DetailLabel":
+		# 性能を決める画面は、開くたびに自分で並べ直すので、数えない（隠れたまま）。
+		if path.begins_with("Touch") or path.begins_with("RideTuneScreen") or control.name == &"DetailLabel":
 			continue
 		values.append([path, control.visible, control.size, control.custom_minimum_size, control.modulate,
 				control.get_theme_font_size("font_size"), control.get_theme_constant("separation"),
@@ -345,6 +355,21 @@ func _pc_snapshot() -> Array:
 	_ride._go_back()
 	await _frames(2)
 	return values
+
+
+## 性能と敵の強さを、変えずに「つぎへ」「決定」で通りすぎる。
+func _pass_tune() -> void:
+	for step: int in 2:
+		await _wait(AFTER_LOCK_SECONDS)
+		await _tap(_ride.tune_screen().get_node("Content/GoButton") as Control)
+	await _wait(AFTER_LOCK_SECONDS)
+
+
+## 敵の強さから、性能・色の段へ、左上の「もどる」でもどる。
+func _back_from_tune() -> void:
+	for step: int in 2:
+		await _wait(AFTER_LOCK_SECONDS)
+		await _tap(_ride.tune_screen().get_node("TouchBackButton") as Control)
 
 
 func _gaps_ok(starts: Array, cell_length: float) -> bool:
@@ -420,6 +445,6 @@ func _result(ok: bool, index: int) -> Check:
 
 
 func _clean_up() -> void:
-	for path: String in [SETTINGS_PATH, SAVE_PATH, RECORD_PATH]:
+	for path: String in [SETTINGS_PATH, SAVE_PATH, RECORD_PATH, TUNING_PATH]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
