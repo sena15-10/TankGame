@@ -266,13 +266,13 @@ func _clear_children(node: Node) -> void:
 		child.queue_free()
 
 
-func _make_label(text: String, font_size: int, color: Color, wrap: bool = false) -> Label:
+func _make_label(text: String, font_size: int, color: Color, wrapped: bool = false) -> Label:
 	var label: Label = Label.new()
 	label.text = text
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override(&"font_size", font_size)
 	label.add_theme_color_override(&"font_color", color)
-	if wrap:
+	if wrapped:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	return label
 
