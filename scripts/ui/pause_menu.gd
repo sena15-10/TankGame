@@ -20,6 +20,8 @@ var continue_label: String = ""
 
 ## タッチで遊ぶときの並べ方と、「タイトルへ」の2回押し。
 var _touch: PauseMenuTouch = null
+## 「この面の敵の強化」の表（「強化あり」だけ。はじめて出すときに作る）。
+var _boosts_panel: PauseBoosts = null
 
 @onready var _resume_button: Button = %ResumeButton
 @onready var _settings_button: Button = %SettingsButton
@@ -60,6 +62,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func set_leave_text(text: String, armed_text: String) -> void:
 	_title_button.text = text
 	_touch.armed_text = armed_text
+
+
+## 「この面の敵の強化」を出す（「強化あり」で、敵が強くなった面だけ）。boosts が null なら出さない。
+## game.gd が、止めるときに入れる。
+func show_enemy_boosts(boosts: EnemyBoosts) -> void:
+	if _boosts_panel == null:
+		if boosts == null:
+			return
+		_boosts_panel = PauseBoosts.new()
+		add_child(_boosts_panel)
+		# 設定画面を開いたときに、その上に出ないよう、設定画面より後ろに置く。
+		move_child(_boosts_panel, _settings_screen.get_index())
+	_boosts_panel.show_boosts(boosts)
 
 
 ## 一時停止の画面を出す。
