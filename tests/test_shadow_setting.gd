@@ -3,7 +3,7 @@ extends Node
 ## ・保存: はじめは「あり」。「なし」にして書くと、読み直しても「なし」で、apply で見た目のスイッチに入る
 ## ・PC: 設定画面の「影」のボタンで入れかわり、設定画面は 576px に収まる
 ## ・戦車と壁: 「なし」では戦車の下の影が消え、壁の影の絵が描かれない。「あり」にもどすと出る
-## ・タッチ: 「あり」「なし」の2つのボタンで入れかわって保存され、画面の中身は 576px に収まる
+## ・タッチ: 見出しの行の「影」のボタンで入れかわって保存され、画面の中身は 576px に収まる
 
 const TITLE_SCENE: PackedScene = preload("res://scenes/ui/title.tscn")
 const PLAYER_SCENE: PackedScene = preload("res://scenes/player.tscn")
@@ -102,24 +102,25 @@ func _check_touch(title: Title) -> bool:
 	await _frames(3)
 	(title.get_node("%SettingsButton") as Button).pressed.emit()
 	await get_tree().create_timer(TouchMenuKit.LOCK_SECONDS + 0.15).timeout
-	var shadow: SettingsTouchShadow = null
+	var header: SettingsTouchHeader = null
 	for child: Node in _screen.get_children():
 		if child is SettingsTouch:
-			shadow = (child as SettingsTouch).shadow()
-	if shadow == null or not shadow.row.is_visible_in_tree():
+			header = (child as SettingsTouch).header()
+	if header == null or not header.row.is_visible_in_tree():
 		return false
-	shadow.off_button.pressed.emit()
+	var start: bool = header.shadow_button.text == "影：あり"
+	header.shadow_button.pressed.emit()
 	await _frames(2)
 	var saved: GameSettings = GameSettings.new(SETTINGS_PATH)
 	saved.read()
-	var off: bool = not saved.shadows and not VisualStyle.shadows
-	shadow.on_button.pressed.emit()
+	var off: bool = not saved.shadows and not VisualStyle.shadows and header.shadow_button.text == "影：なし"
+	header.shadow_button.pressed.emit()
 	await _frames(2)
 	saved.read()
 	var on: bool = saved.shadows and VisualStyle.shadows
 	var fits: bool = _fits()
 	_screen.close()
-	return off and on and fits
+	return start and off and on and fits
 
 
 func _fits() -> bool:

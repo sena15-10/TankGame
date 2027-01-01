@@ -9,3 +9,6 @@ extends RefCounted
 static var use_images: bool = true
 ## false なら、壁の長い影・部屋のすみの暗さ・明かりと、戦車の下の影を描かない（設定の「影」）。
 static var shadows: bool = true
+## 弾・地雷・爆発のまわりの光（設定の「光の演出」）。保存する数なので、並びは変えず、増やすときは後ろに足す。
+enum Light { NORMAL, STRONG, OFF }
+static var light: Light = Light.NORMAL

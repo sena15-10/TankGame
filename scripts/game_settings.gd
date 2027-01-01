@@ -20,6 +20,8 @@ const SECTION_DISPLAY: String = "display"
 const KEY_FULLSCREEN: String = "fullscreen"
 ## 影を描くか。
 const KEY_SHADOWS: String = "shadows"
+## 弾・地雷・爆発のまわりの光の強さ（VisualStyle.Light の番号）。
+const KEY_LIGHT: String = "light"
 ## スペシャルモードのエイム線（跳ね返りの先まで見せるか）。
 const KEY_AIM_GUIDE: String = "aim_guide"
 const SECTION_GAME: String = "game"
@@ -40,6 +42,8 @@ var sfx_volume: int = MAX_VOLUME
 var fullscreen: bool = false
 ## 影と明かりを描くか。見た目だけで、ルールは変わらない。
 var shadows: bool = true
+## 弾・地雷・爆発のまわりの光。見た目だけで、ルールは変わらない。
+var light: VisualStyle.Light = VisualStyle.Light.NORMAL
 ## スペシャルモードで「エイム線つき」の戦車に乗ったとき、弾の通り道を跳ね返りの先まで見せるか。
 ## false なら、ふつうの自機と同じ、カーソルまでの線になる。
 var aim_guide: bool = true
@@ -63,6 +67,7 @@ func read() -> void:
 	sfx_volume = _read_volume(file, KEY_SFX, MAX_VOLUME)
 	fullscreen = _read_bool(file, SECTION_DISPLAY, KEY_FULLSCREEN, false)
 	shadows = _read_bool(file, SECTION_DISPLAY, KEY_SHADOWS, true)
+	light = _read_light(file)
 	aim_guide = _read_bool(file, SECTION_DISPLAY, KEY_AIM_GUIDE, true)
 	ally_bullets_hit = _read_bool(file, SECTION_GAME, KEY_ALLY_BULLETS, true)
 	keys.read(file)
@@ -75,6 +80,7 @@ func write() -> Error:
 	file.set_value(SECTION, KEY_SFX, sfx_volume)
 	file.set_value(SECTION_DISPLAY, KEY_FULLSCREEN, fullscreen)
 	file.set_value(SECTION_DISPLAY, KEY_SHADOWS, shadows)
+	file.set_value(SECTION_DISPLAY, KEY_LIGHT, int(light))
 	file.set_value(SECTION_DISPLAY, KEY_AIM_GUIDE, aim_guide)
 	file.set_value(SECTION_GAME, KEY_ALLY_BULLETS, ally_bullets_hit)
 	keys.write(file)
@@ -87,6 +93,7 @@ func apply() -> void:
 	_apply_to_bus(BUS_SFX, sfx_volume, volume_to_db(sfx_volume))
 	_apply_display_mode(fullscreen)
 	VisualStyle.shadows = shadows
+	VisualStyle.light = light
 	RideAimLine.guide_enabled = aim_guide
 	Bullet.hits_allies = ally_bullets_hit
 	keys.apply()
@@ -120,6 +127,14 @@ static func _apply_to_bus(bus_name: StringName, volume: int, volume_db: float) -
 	AudioServer.set_bus_mute(index, volume <= 0)
 	if volume > 0:
 		AudioServer.set_bus_volume_db(index, volume_db)
+
+
+## 光の強さを読む。無い・数でない・知らない番号のときは「ふつう」。
+static func _read_light(file: ConfigFile) -> VisualStyle.Light:
+	var value: Variant = file.get_value(SECTION_DISPLAY, KEY_LIGHT, VisualStyle.Light.NORMAL)
+	if typeof(value) != TYPE_INT or not VisualStyle.Light.values().has(value):
+		return VisualStyle.Light.NORMAL
+	return value as VisualStyle.Light
 
 
 static func _read_bool(file: ConfigFile, section: String, key: String, fallback: bool) -> bool:
