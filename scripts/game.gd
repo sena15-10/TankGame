@@ -341,8 +341,7 @@ func _show_intro(keep_defeated: bool) -> void:
 	var hint: String = StageHints.get_hint(_stage_number) if GameStart.course == RunRecord.Course.MAIN else ""
 	# その面で初めて出てくる敵には「NEW!」を付ける。ミスのやり直しでは、動かさずに、はじめから付けておく。
 	_stage_intro.show_enemies(_stage_data, hint,
-			NewEnemies.find(GameStart.course, _stage_number, _difficulty, _stage_data), not keep_defeated,
-			_enemy_boosts())
+			NewEnemies.find(GameStart.course, _stage_number, _difficulty, _stage_data), not keep_defeated)
 	_touch_hud.show_stage_lives(_lives.count)
 
 
@@ -372,7 +371,7 @@ func _stat_overrides() -> Dictionary[String, Dictionary]:
 	return DIFFICULTY_DATA.get_stat_overrides(_difficulty)
 
 
-## 開始表示に印を出す、敵の強化（「強化あり」だけ）。ふだんは null。
+## 一時停止の画面に上げ幅を出す、敵の強化（「強化あり」だけ）。ふだんは null。
 func _enemy_boosts() -> EnemyBoosts:
 	return null
 
@@ -545,6 +544,7 @@ func _pause() -> void:
 	get_viewport().set_input_as_handled()
 	get_tree().paused = true
 	_pause_menu.continue_label = _continue_label()
+	_pause_menu.show_enemy_boosts(_enemy_boosts())
 	_pause_menu.open()
 
 

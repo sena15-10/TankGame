@@ -8,7 +8,7 @@ extends RefCounted
 
 enum Kind { AIM, DODGE, SPEED, BOUNCE, BULLETS, MINES, LEAD, RAPID }
 
-## 開始表示の札（BoostBadge）に出す名前。
+## 一時停止の画面の札（BoostBadge）に出す名前。
 const LABELS: Dictionary[Kind, String] = {
 	Kind.AIM: "ねらい", Kind.DODGE: "よける", Kind.SPEED: "弾速", Kind.BOUNCE: "反射",
 	Kind.BULLETS: "弾+1", Kind.MINES: "地雷+1", Kind.LEAD: "先読み", Kind.RAPID: "連射",
@@ -48,11 +48,24 @@ const MAX_DODGE: float = 0.90
 const MAX_LEAD: float = 1.0
 const MAX_SPEED: float = 12.0 * Constants.TILE_SIZE
 const MAX_ORANGE_SPEED: float = 7.9 * Constants.TILE_SIZE
+## 一時停止の画面に出す、上げ幅の書き方（describe）。
+const RANGE_FORMAT: String = "%s → %s"
+const PERCENT_FORMAT: String = "%d%%"
+const FINE_PERCENT_FORMAT: String = "%.1f%%"
+const SPEED_FORMAT: String = "%.1f"
+const BOUNCE_FORMAT: String = "%d回に1回"
+const BULLETS_FORMAT: String = "%d発"
+const MINES_FORMAT: String = "%d個"
+const SECONDS_FORMAT: String = "%.2f秒"
+## 割合を 1% きざみで書いてよい、ずれの大きさ（これよりずれていたら、小数1けたまで書く。黒の +1.5% など）。
+const WHOLE_PERCENT_ERROR: float = 0.05
 
 ## 色 → 性能の上書き（難易度の強化も入っている）。
 var overrides: Dictionary[String, Dictionary] = {}
 ## 色 → 上がった性能。上がっていない色は入れない。
 var kinds: Dictionary[String, Array] = {}
+## 色 → 上がった性能ごとの [性能, 上げる前の数, 上げたあとの数]。一時停止の画面に、上げ幅を出すのに使う。
+var changes: Dictionary[String, Array] = {}
 ## 上げ幅の段（0 から）。まだ上がらない面では -1。
 var tier: int = -1
 
@@ -83,8 +96,14 @@ func _init(types: Array[String], stage_number: int, run_seed: int, difficulty: D
 		if picked.is_empty():
 			continue
 		kinds[type] = picked
+		var rows: Array = []
 		for kind: Kind in picked:
+			for property: StringName in options[kind]:
+				# ねらい撃ち率は、難易度の倍率を掛けたあとの数に足している（_change）ので、前の数も同じにそろえる。
+				var before: float = float(stats.get(property)) * (scale if property == &"aim_fire_rate" else 1.0)
+				rows.append([kind, before, float(options[kind][property])])
 			base.merge(options[kind], true)
+		changes[type] = rows
 		overrides[type] = base
 
 
@@ -95,6 +114,32 @@ static func tier_of(stage_number: int) -> int:
 		if stage_number >= first:
 			tier_index += 1
 	return tier_index
+
+
+## 一時停止の画面に出す、上げ幅の字（例: 「60% → 65%」）。弾の速さはマス/秒。赤の反射は、もとが「なし」なので、
+## 当たる割合だけを書く。
+static func describe(kind: Kind, before: float, after: float) -> String:
+	match kind:
+		Kind.AIM, Kind.DODGE, Kind.LEAD:
+			return RANGE_FORMAT % [_percent(before), _percent(after)]
+		Kind.SPEED:
+			return RANGE_FORMAT % [SPEED_FORMAT % (before / Constants.TILE_SIZE), SPEED_FORMAT % (after / Constants.TILE_SIZE)]
+		Kind.BOUNCE:
+			return BOUNCE_FORMAT % roundi(1.0 / after)
+		Kind.BULLETS:
+			return RANGE_FORMAT % [BULLETS_FORMAT % roundi(before), BULLETS_FORMAT % roundi(after)]
+		Kind.MINES:
+			return RANGE_FORMAT % [MINES_FORMAT % roundi(before), MINES_FORMAT % roundi(after)]
+		Kind.RAPID:
+			return RANGE_FORMAT % [SECONDS_FORMAT % before, SECONDS_FORMAT % after]
+	return ""
+
+
+static func _percent(rate: float) -> String:
+	var percent: float = rate * 100.0
+	if absf(percent - roundf(percent)) < WHOLE_PERCENT_ERROR:
+		return PERCENT_FORMAT % roundi(percent)
+	return FINE_PERCENT_FORMAT % percent
 
 
 ## 性能 kind を上げたときの上書き。上がらない（もう上限・この段ではまだ）なら空。
