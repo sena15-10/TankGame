@@ -22,9 +22,10 @@ const STEER_DEGREES: Array[float] = [45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 18
 ## 回りこむ先が空いているかを、このマス数ぶん先まで見る（戦車の半分くらい）。
 const STEER_PROBE_TILES: float = 0.5
 ## 砲台のふち。砲台の画像を明るい赤でぬった写しを、この倍率で砲台の下に重ねる
-## （明るい縁取り TankDecoration と同じ太さにして、その上にかぶせる）。
+## （外側の暗い縁取り TankDecoration より細くして、その上にかぶせる）。
 const RIM_NODE_NAME: String = "DarkredRim"
 const RIM_COLOR: Color = Color(1.0, 0.22, 0.18, 1.0)
+const RIM_WIDTH: float = 1.0
 
 ## 安全な場所を選ぶ。
 var _safe_spot: SafeSpot = SafeSpot.new()
@@ -138,8 +139,8 @@ func _add_rim() -> void:
 	var rim: Sprite2D = Sprite2D.new()
 	rim.name = RIM_NODE_NAME
 	rim.texture = _turret_sprite.texture
-	rim.scale = _turret_sprite.scale * TankDecoration.OUTLINE_SCALE
+	rim.scale = _turret_sprite.scale
 	rim.modulate = RIM_COLOR
-	rim.material = TankDecoration._get_silhouette_material()
+	rim.material = TankEdge.get_outline_material(RIM_WIDTH)
 	_turret.add_child(rim)
 	_turret.move_child(rim, 0)

@@ -22,8 +22,7 @@ const SHINE_WIDTH: float = 0.09
 const SHINE_STRENGTH: float = 0.75
 const SHINE_COLOR: Color = Color(1.0, 0.98, 0.85)
 
-const SHADER_CODE: String = """
-shader_type canvas_item;
+const SHADER_CODE: String = "shader_type canvas_item;\n" + TankEdge.SMOOTH_READ_CODE + """
 uniform vec4 dark_color : source_color;
 uniform vec4 mid_color : source_color;
 uniform vec4 light_color : source_color;
@@ -34,6 +33,7 @@ uniform float shine_period;
 uniform float shine_sweep_seconds;
 uniform float shine_width;
 uniform float shine_strength;
+uniform float blend_pixels = 1.0;
 // 頂点の COLOR は modulate（親から受けつぐ薄まりなどもふくむ）。fragment の COLOR には絵の色がもう
 // 掛かっているので、modulate だけを頂点から受けわたし、最後に掛ける。
 varying vec4 tint;
@@ -43,7 +43,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 tex = texture(TEXTURE, UV);
+	vec4 tex = smooth_read(TEXTURE, UV, blend_pixels);
 	float lum = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
 	vec3 c = lum < mid_at
 			? mix(dark_color.rgb, mid_color.rgb, smoothstep(0.1, mid_at, lum))
@@ -84,4 +84,5 @@ static func get_material() -> ShaderMaterial:
 		_material.set_shader_parameter("shine_sweep_seconds", SHINE_SWEEP_SECONDS)
 		_material.set_shader_parameter("shine_width", SHINE_WIDTH)
 		_material.set_shader_parameter("shine_strength", SHINE_STRENGTH)
+		_material.set_shader_parameter("blend_pixels", TankEdge.BLEND_PIXELS)
 	return _material
