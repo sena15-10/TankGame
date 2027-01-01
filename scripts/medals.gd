@@ -107,6 +107,20 @@ static func earned_in_extra(all_clear: bool, misses: int) -> Array[Kind]:
 	return kinds
 
 
+## この通しで cleared_stages 面クリアしたあと、次に目指すメダルに要る面の数と名前 [20, "銅メダル"]。次がなければ空。
+## もう同じ難易度（か、もっと難しい難易度）で持っているメダルは、もらい直せないのでとばす。stage_count はコースの面の数。
+func next_goal(course: RunRecord.Course, cleared_stages: int, stage_count: int, level: Difficulty.Level) -> Array:
+	var goals: Dictionary[Kind, int] = {Kind.EXTRA_PLATINUM: stage_count}
+	if course == RunRecord.Course.MAIN:
+		goals = {Kind.BRONZE: BRONZE_CLEARED_STAGES, Kind.SILVER: SILVER_CLEARED_STAGES, Kind.GOLD: GOLD_CLEARED_STAGES,
+			Kind.PLATINUM: stage_count}
+	for kind: Kind in goals:
+		var owned: bool = has_medal(kind) and star_count(levels[kind]) >= star_count(level)
+		if goals[kind] > cleared_stages and not owned:
+			return [goals[kind], display_name(kind)]
+	return []
+
+
 static func is_extra(kind: Kind) -> bool:
 	return EXTRA_KINDS.has(kind)
 

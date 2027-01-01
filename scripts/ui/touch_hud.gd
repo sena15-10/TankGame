@@ -9,9 +9,9 @@ extends Control
 ## PC の表示は変えない。タッチでないときは何もせず、上の列も元のまま出す。
 ## 使い方: game.gd が Hud に足し、面の始まり・ミス・敵を倒したときに知らせる。
 
-## 残機の絵の列を、画面のまん中からどれだけずらすか（px）。始まりは「STAGE n」の上、ミスは「MISS」の下。
-const INTRO_ROW_OFFSET_Y: float = -92.0
-const MISS_ROW_OFFSET_Y: float = 64.0
+## 残機の絵の列を、画面のまん中からどれだけずらすか（px）。始まりは「STAGE n」の帯の上、ミスは「MISS」の帯の下。
+const INTRO_ROW_OFFSET_Y: float = -168.0
+const MISS_ROW_OFFSET_Y: float = 122.0
 const LIVES_CAPTION: String = "残機"
 const ROW_SEPARATION: int = 8
 const FONT_SIZE: int = 24
@@ -148,7 +148,7 @@ func _fill_lives(count: int) -> void:
 	_lives_row.add_child(_make_label(LIVES_CAPTION, FONT_SIZE))
 	var color: Color = PLAYER_STATS.body_color
 	for i: int in count:
-		_lives_row.add_child(StageIntro.TankIcon.new(color, color))
+		_lives_row.add_child(StageIntro.BandTankIcon.new(color, color, StageIntro.SMALL_SIDE))
 
 
 func _place_lives(offset_y: float) -> void:
