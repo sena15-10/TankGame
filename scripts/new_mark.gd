@@ -51,6 +51,8 @@ const TEXT_OUTLINE_COLOR: Color = Color(0.35, 0.02, 0.02)
 const BURST_COLOR: Color = Color(1.0, 0.9, 0.3)
 const BURST_EDGE_COLOR: Color = Color(0.0, 0.0, 0.0, 0.8)
 
+## 敵の絵の中心からのずれ（px）。大きな絵では、絵にかからないよう、右上へずらす。
+var offset: Vector2 = OFFSET
 var _icon: Control = null
 var _land_time: float = 0.0
 var _time: float = 0.0
@@ -88,7 +90,7 @@ func _draw() -> void:
 	if since_land < -FALL_SECONDS:
 		return
 	# 絵の位置は、列が並び終わってから決まるので、描くときに読む。
-	var center: Vector2 = _icon.get_global_rect().get_center() - global_position + OFFSET
+	var center: Vector2 = _icon.get_global_rect().get_center() - global_position + offset
 	if since_land >= 0.0 and since_land < BURST_SECONDS:
 		_draw_burst(center, since_land / BURST_SECONDS)
 	var seal_scale: Vector2 = _squash_scale(MARK_SQUASH)

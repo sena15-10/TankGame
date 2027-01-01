@@ -46,6 +46,10 @@ class RunInfo:
 	var passed_allies: bool = false
 	## 新しくもらったメダル・星が増えたメダルのお知らせ（例: 「銀メダル★★ 獲得！」）。1 つ 1 行で出す。
 	var medal_news: Array[String] = []
+	## 次のメダル（Medals.next_goal）: この通しでクリアした面の数・要る面の数（0 なら次がない）・メダルの名前。
+	var cleared_stages: int = 0
+	var next_medal_goal: int = 0
+	var next_medal_name: String = ""
 	## Wi-Fi の 2P の画面か。「やり直す」を出さず、ホストを待っていることを知らせる。
 	var waits_for_host: bool = false
 	## Wi-Fi の相手についてのお知らせ（「ホストを待っています」など。空なら出さない）。
@@ -65,6 +69,9 @@ class RunInfo:
 
 ## タッチで遊ぶときの並べ方（ResultScreenTouch）。
 var _touch: ResultScreenTouch = null
+## 記録の後ろの板と、次のメダルまでの線。
+var _panel: ResultPanel = null
+var _medal_progress: MedalProgress = MedalProgress.new()
 var _run_info: RunInfo = null
 ## 作ったステージで遊ぶ画面用か（use_for_my_stage）。
 var _for_my_stage: bool = false
@@ -75,8 +82,16 @@ var _has_retry_text: bool = false
 func _ready() -> void:
 	_retry_button.pressed.connect(retry_selected.emit)
 	_title_button.pressed.connect(title_selected.emit)
+	var content: VBoxContainer = $Content
+	_panel = ResultPanel.new(content, _heading_label, $Content/Records as GridContainer)
+	add_child(_panel)
+	move_child(_panel, content.get_index())
+	content.add_child(_medal_progress)
+	content.move_child(_medal_progress, _retry_button.get_parent().get_index())
+	_heading_label.add_theme_font_override(&"font", HudArt.bold())
 	_touch = ResultScreenTouch.new(self)
 	add_child(_touch)
+	_touch.kit.touch_changed.connect(func(_is_touch: bool) -> void: _update_number())
 	# この画面を出している間は、タッチのスティックやボタンを隠す（画面のボタンと重ならないように）。
 	visibility_changed.connect(func() -> void: TouchControls.set_covered(self, is_visible_in_tree()))
 	tree_exiting.connect(func() -> void: TouchControls.set_covered(self, false))
@@ -118,6 +133,8 @@ func show_result(stats: GameStats, run_info: RunInfo = null, stage_label: String
 	if _for_my_stage:
 		_heading_label.text = HEADING_MY_STAGE
 	_stage_value.text = stage_label if not stage_label.is_empty() else "STAGE %d" % stats.reached_stage
+	_panel.cleared = stats.cleared_all or _for_my_stage
+	_update_number()
 	_kills_value.text = "%d 台" % stats.enemies_destroyed
 	_misses_value.text = "%d 回" % stats.misses
 	_play_time_value.text = GameStats.format_time(stats.play_seconds)
@@ -131,6 +148,19 @@ func show_result(stats: GameStats, run_info: RunInfo = null, stage_label: String
 	(_title_button if waits_for_host else _retry_button).grab_focus()
 	# 戦っていた指で、そのままボタンを押さないよう、タッチでは少しの間は押せなくする。
 	_touch.kit.lock()
+
+
+## PC では、着いた面の番号を、記録の左に大きく出す（同じ番号を2回書かないよう、記録の行は隠す）。
+## 番号のない面（作ったステージ）と、ボタンが大きくて場所のないタッチでは、記録の行に書く。
+func _update_number() -> void:
+	var number: PackedStringArray = HudArt.split_label(_stage_value.text)
+	if _touch.kit.is_touch():
+		number = PackedStringArray()
+	_panel.number = number
+	_stage_value.visible = number.is_empty()
+	($Content/Records/StageName as Label).visible = number.is_empty()
+	($Content/Records as Control).size_flags_horizontal = SIZE_SHRINK_CENTER if number.is_empty() else SIZE_SHRINK_END
+	_panel.queue_redraw()
 
 
 ## 出している間に、Wi-Fi の相手についてのお知らせを変える（show_result に run_info を渡したときだけ）。
@@ -167,3 +197,7 @@ func _show_run_info(run_info: RunInfo) -> void:
 	if run_info != null:
 		medal_news = run_info.medal_news
 	_touch.set_medal_news(medal_news)
+	if run_info == null:
+		_medal_progress.hide()
+	else:
+		_medal_progress.show_goal(run_info.cleared_stages, run_info.next_medal_goal, run_info.next_medal_name)

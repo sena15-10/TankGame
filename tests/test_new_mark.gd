@@ -196,22 +196,18 @@ func _check_pause() -> void:
 
 ## 付いた印が、ほかの物と重ならないか。
 func _check_place(mark: NewMark) -> void:
-	var center: Vector2 = mark._icon.get_global_rect().get_center() + NewMark.OFFSET
+	var center: Vector2 = mark._icon.get_global_rect().get_center() + mark.offset
 	var seal: Rect2 = Rect2(center - NewMark.RADIUS, NewMark.RADIUS * 2.0)
-	var message: Label = _main.get_node("Hud/MessageLabel") as Label
-	var font: Font = message.get_theme_font(&"font")
-	var font_size: int = message.get_theme_font_size(&"font_size")
-	# 数字と大文字だけなので、文字の下のはしは、ベースラインと同じ。
-	var text_bottom: float = (message.get_global_rect().get_center().y
-			+ (font.get_ascent(font_size) - font.get_descent(font_size)) * 0.5)
+	# 面の番号は、帯（StageBanner）が左に大きく描く。
+	var number: Rect2 = (_main.get_node("Hud/StageBanner") as StageBanner).number_rect()
 	var row: HBoxContainer = mark._icon.get_parent().get_parent() as HBoxContainer
 	var hits_other: bool = false
 	for item: Node in row.get_children():
 		if item != mark._icon.get_parent() and seal.intersects((item as Control).get_global_rect()):
 			hits_other = true
-	var gap: float = seal.position.y - text_bottom
+	var gap: float = seal.position.x - number.end.x
 	var inside: bool = get_viewport_rect().encloses(seal)
-	_notes[1] = "「STAGE」の文字の %.1f px 下・となりと%s" % [gap, "重なる" if hits_other else "重ならない"]
+	_notes[1] = "面の番号の %.1f px 右・となりと%s" % [gap, "重なる" if hits_other else "重ならない"]
 	_checks[1] = Check.OK if gap >= 0.0 and inside and not hits_other else Check.NG
 
 

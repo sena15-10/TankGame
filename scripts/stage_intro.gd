@@ -27,6 +27,17 @@ const HINT_FONT_SIZE: int = 24
 ## ふつうの文字（白）と見分けがつくよう、ヒントは黄色にする。
 const HINT_COLOR: Color = Color(1.0, 0.9, 0.3)
 const HINT_NODE_NAME: String = "StageHint"
+## 帯の中での、絵の一辺（px）。1行に入れば大きな絵、入らなければ、中くらいの絵を2行に分けて、どちらも絵の下に台数を書く。
+## 2行分の高さがない所（作ったステージ）では、小さな絵の横に台数を書く。
+const BIG_SIDE: float = 76.0
+const MIDDLE_SIDE: float = 50.0
+const SMALL_SIDE: float = 34.0
+const MIDDLE_MIN_HEIGHT: float = 180.0
+const BIG_SEPARATION: int = 34
+## 絵の下に台数を書くときの、「NEW!」の印のずれ（絵の一辺を 1 とした比）。絵にかからないよう、右上へずらす。
+const MARK_RATIO: Vector2 = Vector2(0.3, -0.45)
+## 帯の下のヒントの位置（px）。
+const HINT_TOP: float = 424.0
 
 
 ## 色アイコン1つ。戦車を上から見た形（車体・砲台・砲身）を図形で描く。
@@ -64,6 +75,24 @@ class TankIcon:
 		draw_circle(center, size.x * 0.07, DARK_COLOR)
 
 
+## 敵の色をゲームと同じ絵で描くアイコン（帯の中で使う）。
+class BandTankIcon:
+	extends TankIcon
+
+	const DISC_COLOR: Color = Color(1.0, 1.0, 1.0, 0.1)
+
+	func _init(icon_color: Color, icon_rear_color: Color, side: float) -> void:
+		super(icon_color, icon_rear_color)
+		custom_minimum_size = Vector2(side, side)
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+
+	func _draw() -> void:
+		draw_circle(size * 0.5, size.x * 0.5, DISC_COLOR, true, -1.0, true)
+		HudArt.draw_tank(self, size * 0.5, size.x * 0.84, color, rear_color, PI)
+
+
+## 敵を並べる場所（大きな帯 StageBanner が決める）。空なら、画面のまん中の「STAGE n」の下に並べる。
+var area: Rect2 = Rect2()
 var _row: HBoxContainer = null
 ## 2行目。1行で入るときは空。
 var _second_row: HBoxContainer = null
@@ -94,35 +123,26 @@ func _ready() -> void:
 ## new_types の色の絵には「NEW!」の印を貼る。animate が false（ミスのやり直し）なら、動かさずに、はじめから貼っておく。
 func show_enemies(data: StageData, hint: String = "", new_types: Array[String] = [],
 		animate: bool = true) -> void:
-	for box: Control in [_row, _second_row, _marks]:
-		for child: Node in box.get_children():
-			box.remove_child(child)
-			child.queue_free()
 	var counts: Dictionary[String, int] = count_enemies(data)
-	for type: String in counts:
-		var item: HBoxContainer = HBoxContainer.new()
-		item.add_theme_constant_override("separation", ICON_TEXT_SEPARATION)
-		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var icon: TankIcon = TankIcon.new(World.get_enemy_color(type), World.get_enemy_rear_color(type))
-		item.add_child(icon)
-		if new_types.has(type):
-			_marks.add_child(NewMark.new(icon, NewMark.pick_land_time(new_types.find(type), new_types.size()), animate))
-		var label: Label = Label.new()
-		label.text = "%s×%d" % [Constants.ENEMY_LABELS.get(type, type), counts[type]]
-		label.add_theme_font_size_override("font_size", FONT_SIZE)
-		label.add_theme_color_override("font_color", TEXT_COLOR)
-		label.add_theme_color_override("font_outline_color", TEXT_OUTLINE_COLOR)
-		label.add_theme_constant_override("outline_size", FONT_OUTLINE_SIZE)
-		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		item.add_child(label)
-		_row.add_child(item)
 	# 自分の大きさ（ゲームの画面と同じ）を使う。窓の大きさだと、横長の全画面で左右の飾りの枠まで数えてしまうため。
 	var screen: Vector2 = size
-	_split_row(screen.x - SCREEN_MARGIN_X * 2.0)
-	# 中身が変わると幅も変わるので、並べ終わってから画面の中央にそろえる。
-	var mark_shift: float = 0.0 if new_types.is_empty() else NEW_ROW_SHIFT_Y
-	var bottom: float = _place_row(_row,
-			(screen.y - _row.get_combined_minimum_size().y) * 0.5 + ROW_OFFSET_Y + mark_shift)
+	var width: float = area.size.x if area.has_area() else screen.x - SCREEN_MARGIN_X * 2.0
+	# 帯の中では、まず大きな絵で並べてみて、1行に入らなければ、絵を小さくして2行までに並べ直す。
+	var vertical: bool = area.has_area()
+	_fill_row(counts, new_types, animate, vertical, BIG_SIDE if vertical else 0.0)
+	if vertical and _row.get_combined_minimum_size().x > width:
+		vertical = area.size.y >= MIDDLE_MIN_HEIGHT
+		_fill_row(counts, new_types, animate, vertical, MIDDLE_SIDE if vertical else SMALL_SIDE)
+	_split_row(width)
+	# 中身が変わると幅も変わるので、並べ終わってから中央にそろえる。
+	var mark_shift: float = 0.0 if new_types.is_empty() or vertical else NEW_ROW_SHIFT_Y
+	var top: float = (screen.y - _row.get_combined_minimum_size().y) * 0.5 + ROW_OFFSET_Y + mark_shift
+	if area.has_area():
+		var height: float = _row.get_combined_minimum_size().y
+		if _second_row.get_child_count() > 0:
+			height += LINE_GAP + mark_shift + _second_row.get_combined_minimum_size().y
+		top = area.get_center().y - height * 0.5
+	var bottom: float = _place_row(_row, top)
 	if _second_row.get_child_count() > 0:
 		bottom = _place_row(_second_row, bottom + LINE_GAP + mark_shift)
 	# ヒントは列の下に、画面の左右の中央にそろえて出す。ヒントのない面では隠す。
@@ -130,8 +150,46 @@ func show_enemies(data: StageData, hint: String = "", new_types: Array[String] =
 	_hint.visible = not hint.is_empty()
 	_hint.reset_size()
 	var hint_size: Vector2 = _hint.get_combined_minimum_size()
-	_hint.position = Vector2((screen.x - hint_size.x) * 0.5, bottom + HINT_GAP)
+	_hint.position = Vector2((screen.x - hint_size.x) * 0.5, HINT_TOP if area.has_area() else bottom + HINT_GAP)
 	show()
+
+
+## 敵の絵と台数を、1行目に並べる。vertical なら、絵の下に台数を書く。
+## side は帯の中で使う絵の一辺（0 なら、帯の外で使う図形の絵）。
+func _fill_row(counts: Dictionary[String, int], new_types: Array[String], animate: bool, vertical: bool,
+		side: float) -> void:
+	for box: Control in [_row, _second_row, _marks]:
+		for child: Node in box.get_children():
+			box.remove_child(child)
+			child.queue_free()
+	for row: HBoxContainer in [_row, _second_row] as Array[HBoxContainer]:
+		row.scale = Vector2.ONE
+		row.add_theme_constant_override("separation", BIG_SEPARATION if side == BIG_SIDE else ITEM_SEPARATION)
+	for type: String in counts:
+		var item: BoxContainer = BoxContainer.new()
+		item.vertical = vertical
+		item.add_theme_constant_override("separation", ICON_TEXT_SEPARATION)
+		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var color: Color = World.get_enemy_color(type)
+		var rear_color: Color = World.get_enemy_rear_color(type)
+		var icon: TankIcon = (BandTankIcon.new(color, rear_color, side) if side > 0.0
+				else TankIcon.new(color, rear_color))
+		item.add_child(icon)
+		if new_types.has(type):
+			var mark: NewMark = NewMark.new(icon, NewMark.pick_land_time(new_types.find(type), new_types.size()), animate)
+			if vertical:
+				mark.offset = MARK_RATIO * side
+			_marks.add_child(mark)
+		var label: Label = Label.new()
+		label.text = "%s×%d" % [Constants.ENEMY_LABELS.get(type, type), counts[type]]
+		label.add_theme_font_size_override("font_size", FONT_SIZE)
+		label.add_theme_color_override("font_color", TEXT_COLOR)
+		label.add_theme_color_override("font_outline_color", TEXT_OUTLINE_COLOR)
+		label.add_theme_constant_override("outline_size", FONT_OUTLINE_SIZE)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		item.add_child(label)
+		_row.add_child(item)
 
 
 func _add_row() -> HBoxContainer:
@@ -160,7 +218,11 @@ func _split_row(width: float) -> void:
 func _place_row(row: HBoxContainer, top: float) -> float:
 	row.reset_size()
 	var row_size: Vector2 = row.get_combined_minimum_size()
-	row.position = Vector2((size.x - row_size.x) * 0.5, top)
+	var center_x: float = area.get_center().x if area.has_area() else size.x * 0.5
+	# 作ったステージで色がとても多いときだけ、2行でも入らないので、入る大きさまで縮める。
+	if area.has_area():
+		row.scale = Vector2.ONE * minf(area.size.x / maxf(row_size.x, 1.0), 1.0)
+	row.position = Vector2(center_x - row_size.x * row.scale.x * 0.5, top)
 	return top + row_size.y
 
 

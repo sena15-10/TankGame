@@ -32,6 +32,14 @@ const DIFFICULTY_DATA: Difficulty = preload("res://data/difficulty.tres")
 const INVINCIBLE_STATUS_TEXT: String = "    無敵（F2）"
 ## 画面上部の表示の、残機の所（残機のない遊び方では出さない）。
 const LIVES_STATUS_TEXT: String = "    残機 %d"
+## それぞれの場面で出す、大きな帯の種類。
+const BANNER_KINDS: Dictionary[Phase, StageBanner.Kind] = {
+	Phase.INTRO: StageBanner.Kind.INTRO,
+	Phase.CLEARED: StageBanner.Kind.CLEAR,
+	Phase.MISSED: StageBanner.Kind.MISS,
+	Phase.GAME_OVER: StageBanner.Kind.GAME_OVER,
+	Phase.ALL_CLEAR: StageBanner.Kind.ALL_CLEAR,
+}
 
 ## セーブのファイル。確認用シーンでは、本物の記録を書きかえないよう別のファイルにする。
 var save_path: String = SaveData.DEFAULT_PATH
@@ -71,6 +79,11 @@ var _saved_medal_news: Array[String] = []
 var _random_seed: int = 0
 ## タッチで遊ぶときの表示（戦っている間は上の列を隠し、始まり・ミス・敵を倒したときだけ出す。仕様書 4-1）。
 var _touch_hud: TouchHud = null
+## 上の列の絵と、開始・クリア・ミスなどの大きな帯。
+var _status_bar: StatusBar = null
+var _banner: StageBanner = null
+## 自機が置ける地雷の数。撃破されて自機がいなくなっても、上の列の絵の数が変わらないよう覚えておく。
+var _max_mines: int = 0
 
 @onready var _status_label: Label = $Hud/StatusLabel
 @onready var _message_label: Label = $Hud/MessageLabel
@@ -92,6 +105,11 @@ func _ready() -> void:
 	_bgm = BgmLayers.new()
 	_bgm.name = "BgmLayers"
 	add_child(_bgm)
+	_status_bar = StatusBar.new(_status_label)
+	_banner = StageBanner.new(_message_label, _hint_label, _stage_intro)
+	$Hud.add_child(_banner)
+	# 帯が画面を暗くしても、上の列はいつもの明るさで読めるよう、いちばん後ろに置く。
+	$Hud.move_child(_banner, 0)
 	_touch_hud = TouchHud.new(_status_label, _pause_menu, _stage_intro)
 	$Hud.add_child(_touch_hud)
 	_stage_count = _count_stages()
@@ -502,6 +520,13 @@ func _record_run() -> ResultScreen.RunInfo:
 	info.title_name = RunTitles.name_for(cleared_stages, _stats.cleared_all)
 	info.new_record = record.record_run(_difficulty, reached_stage, _stats.cleared_all) or _saved_new_record
 	info.medal_news = _saved_medal_news + _award_medals(cleared_stages)
+	var medals: Medals = Medals.new(record_path)
+	medals.read()
+	var goal: Array = medals.next_goal(GameStart.course, cleared_stages, _stage_count, _difficulty)
+	if not goal.is_empty():
+		info.cleared_stages = cleared_stages
+		info.next_medal_goal = goal[0]
+		info.next_medal_name = goal[1]
 	# 「やり直す」で同じゲームをもう一度記録しないよう、一度記録したら外す（やり直すと、また入れる）。
 	_counts_as_run = false
 	return info
@@ -597,6 +622,7 @@ func _remaining_enemy_types() -> Array[String]:
 func _show_message(message: String, hint: String) -> void:
 	_message_label.text = message
 	_hint_label.text = hint
+	_banner.present(BANNER_KINDS.get(_phase, StageBanner.Kind.NONE), message, hint)
 
 
 func _update_status() -> void:
@@ -605,12 +631,27 @@ func _update_status() -> void:
 	var own_player: Player = _own_player()
 	if own_player != null:
 		mines_available = own_player.get_mines_available()
+		_max_mines = own_player.stats.max_mines
 	# 地雷の数は 1P のもの。協力プレイで全員ぶん並べると、上部の表示が長くなりすぎるため。
 	var lives_text: String = LIVES_STATUS_TEXT % _lives.count if _has_lives() else ""
 	_status_label.text = "%s%s    敵 %d    地雷 %d" % [
 			_stage_label(_stage_number), lives_text, enemies_left, mines_available]
 	if _invincible:
 		_status_label.text += INVINCIBLE_STATUS_TEXT
+	_status_bar.show_status(_stage_label(_stage_number), _lives.count if _has_lives() else -1, mines_available, _max_mines,
+			INVINCIBLE_STATUS_TEXT.strip_edges() if _invincible else "")
+	_show_enemy_icons()
+
+
+## 上の列に、この面の敵を1台ずつ出す。倒れた敵は、開始マスで見分ける。
+func _show_enemy_icons() -> void:
+	var types: Array[String] = []
+	var alive: Array[bool] = []
+	if _stage_data != null and _world != null:
+		types = _stage_data.enemy_types
+		for cell: Vector2i in _stage_data.enemy_cells:
+			alive.append(not _world.destroyed_enemy_cells.has(cell))
+	_status_bar.show_enemies(types, alive)
 
 
 ## 画面上部の「地雷」の数を出す自機（1P）。撃破されていれば null。
