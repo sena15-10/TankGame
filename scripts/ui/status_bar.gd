@@ -129,11 +129,11 @@ func _draw_mines(left: float) -> float:
 	var right: float = _plate(left, _icons_width(icons, grouped), MINE_EDGE)
 	for i: int in icons:
 		# 置いてある分は暗くして、いま置ける数だけを光らせる。
-		var ready: bool = i < _mines
+		var can_place: bool = i < _mines
 		var center: Vector2 = _icon_center(left, i)
 		draw_circle(center, MINE_RADIUS, Color(0.1, 0.08, 0.03), true, -1.0, true)
-		draw_circle(center, MINE_RADIUS - 1.5, Mine.BODY_COLOR if ready else DESTROYED_COLOR, true, -1.0, true)
-		draw_circle(center, 3.0, Mine.LAMP_ON_COLOR if ready else HudArt.INK, true, -1.0, true)
+		draw_circle(center, MINE_RADIUS - 1.5, Mine.BODY_COLOR if can_place else DESTROYED_COLOR, true, -1.0, true)
+		draw_circle(center, 3.0, Mine.LAMP_ON_COLOR if can_place else HudArt.INK, true, -1.0, true)
 	if grouped:
 		_draw_count(left, _mines)
 	return right

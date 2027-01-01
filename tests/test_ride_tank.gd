@@ -143,6 +143,8 @@ func _check_look() -> Check:
 	var plain_body: int = plain.get_node(^"Body").get_child_count()
 	var plain_turret: int = plain.get_node(^"Turret/TurretSprite").get_child_count()
 	var plain_children: int = plain.get_child_count()
+	# ふちをなめらかに描く材料は、どの戦車にも同じものが付く。金のかがやきのような、色ごとの材料が付いていないことを見る。
+	var plain_material: Material = (plain.get_node(^"Body/BodySprite") as Sprite2D).material
 	for type: String in Constants.ENEMY_ORDER:
 		await _build(type, false)
 		var player: RidePlayer = _world.player as RidePlayer
@@ -155,7 +157,7 @@ func _check_look() -> Check:
 				or player.get_child_count() != plain_children):
 			return _note("%s: 自機に無い飾りが付いている" % type)
 		var sprite: Sprite2D = player.get_node(^"Body/BodySprite") as Sprite2D
-		if sprite.modulate != PLAYER_STATS.body_color or sprite.material != null:
+		if sprite.modulate != PLAYER_STATS.body_color or sprite.material != plain_material:
 			return _note("%s: 車体が自機の青でない" % type)
 	return Check.OK
 
