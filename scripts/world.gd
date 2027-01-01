@@ -48,6 +48,8 @@ var player: Player = null
 var players: Array[Player] = []
 ## 1P が乗る色（"yellow" など。スペシャルモード）。空なら、ふつうの自機。build の前に入れる。
 var ride_type: String = ""
+## スペシャルモードで決めた性能の段（RideTuning）。空なら、ride_type の色の性能のまま。
+var ride_levels: Array[int] = []
 ## 1P が持っているパーツ（「強化あり」）。null なら、ふつうの自機。build の前に入れる。
 var power_ups: PowerUps = null
 var enemies_left: int = 0
@@ -177,6 +179,7 @@ func _make_player(index: int) -> Player:
 		return PLAYER_SCENE.instantiate() as Player
 	var ride_player: RidePlayer = RIDE_PLAYER_SCENE.instantiate() as RidePlayer
 	ride_player.ride_type = ride_type
+	ride_player.ride_levels = ride_levels
 	return ride_player
 
 

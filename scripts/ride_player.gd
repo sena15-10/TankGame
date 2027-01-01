@@ -1,6 +1,7 @@
 class_name RidePlayer
 extends Player
-## スペシャルモードの自機。自機の性能が、選んだ色の敵の性能になる（性能と決まりは RideTank）。
+## スペシャルモードの自機。自機の性能が、選んだ色の敵の性能になる（性能と決まりは RideTank。
+## 性能を自分で決めたときは RideTuning）。
 ## ・性能: ride_type の色の敵のデータから作る。操作は自機と同じ（砲台はカーソルへすぐ向く）
 ## ・見た目: いつもの青い自機のまま。同じ色の敵が出ても、自分を見失わないようにするため
 ## ・橙の性能にすると、敵の橙（EnemyShotgun）と同じく、3方向に同時に撃つ（砲身は 1 本のまま）
@@ -9,10 +10,12 @@ extends Player
 
 ## 乗る色（"yellow" など）。ツリーに入れる前に入れる。
 @export var ride_type: String = ""
+## 自分で決めた性能の段（RideTuning）。空なら、乗る色の性能のまま。ツリーに入れる前に入れる。
+@export var ride_levels: Array[int] = []
 
 
 func _ready() -> void:
-	var ride_stats: TankStats = RideTank.make_stats(ride_type)
+	var ride_stats: TankStats = RideTuning.make_stats(ride_type, ride_levels)
 	if ride_stats != null:
 		stats = ride_stats
 	super()
@@ -22,7 +25,7 @@ func _ready() -> void:
 	var guide: RideAimLine = _aim_line as RideAimLine
 	if guide != null:
 		guide.tank = self
-		guide.smart = RideTank.has_smart_aim(ride_type)
+		guide.smart = RideTuning.has_smart_aim(ride_type, ride_levels)
 		guide.max_bounces = stats.max_bounces
 
 

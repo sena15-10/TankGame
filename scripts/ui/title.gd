@@ -219,6 +219,10 @@ func _on_special_button_pressed() -> void:
 func _on_ride_selected(type: String, random_enemies: bool) -> void:
 	GameStart.ride_type = type
 	GameStart.random_enemies = random_enemies
+	var tune: RideTuneScreen = _ride_select.tune_screen()
+	GameStart.ride_levels = tune.ride_levels.duplicate()
+	GameStart.foe_mode = tune.foe_mode
+	GameStart.foe_levels = tune.foe_levels.duplicate()
 	_difficulty_select.open(GameStart.difficulty)
 
 

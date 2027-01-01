@@ -77,6 +77,8 @@ var _saved_new_record: bool = false
 var _saved_medal_news: Array[String] = []
 ## 「ランダムな敵」（スペシャルモード）のくじのもと。ゲームを始めるたびに引き直す（RandomEnemies）。
 var _random_seed: int = 0
+## スペシャルの「自動で強くする」の、いまの面の敵の強化。ほかの遊び方では null。
+var _special_boosts: EnemyBoosts = null
 ## タッチで遊ぶときの表示（戦っている間は上の列を隠し、始まり・ミス・敵を倒したときだけ出す。仕様書 4-1）。
 var _touch_hud: TouchHud = null
 ## 上の列の絵と、開始・クリア・ミスなどの大きな帯。
@@ -336,6 +338,7 @@ func _start_stage(stage_number: int, keep_defeated: bool = false) -> void:
 func _prepare_world() -> void:
 	# スペシャルモードでは、1P が選んだ色の戦車に乗る（それ以外は空で、ふつうの自機）。
 	_world.ride_type = GameStart.active_ride_type()
+	_world.ride_levels = GameStart.ride_levels
 
 
 ## 面 stage_number に、何人ぶんの敵を置くか（Wi-Fi で、とちゅうから1人になった面だけ、遊ぶ人数とちがう）。
@@ -384,14 +387,22 @@ func _on_phase_timer_timeout() -> void:
 			_show_result()
 
 
-## 敵の色ごとの、性能の上書き（むずかしいの強化）。
+## 敵の色ごとの、性能の上書き（むずかしいの強化と、スペシャルモードの「敵の強さ」）。
 func _stat_overrides() -> Dictionary[String, Dictionary]:
+	_special_boosts = null
+	if GameStart.mode == GameStart.Mode.SPECIAL:
+		match GameStart.foe_mode:
+			FoeTuning.Mode.AUTO:
+				_special_boosts = EnemyBoosts.new(_stage_data.enemy_types, _stage_number, _random_seed, DIFFICULTY_DATA, _difficulty)
+				return _special_boosts.overrides
+			FoeTuning.Mode.CUSTOM:
+				return FoeTuning.make_overrides(_stage_data.enemy_types, GameStart.foe_levels, DIFFICULTY_DATA, _difficulty)
 	return DIFFICULTY_DATA.get_stat_overrides(_difficulty)
 
 
-## 一時停止の画面に上げ幅を出す、敵の強化（「強化あり」だけ）。ふだんは null。
+## 一時停止の画面に上げ幅を出す、敵の強化（「強化あり」と、スペシャルの「自動で強くする」だけ）。ふだんは null。
 func _enemy_boosts() -> EnemyBoosts:
-	return null
+	return _special_boosts
 
 
 ## じゅんびタイムの長さ（秒）。

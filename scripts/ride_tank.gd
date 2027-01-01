@@ -77,3 +77,14 @@ static func ridable_types(unlocks: StageMakerUnlocks) -> Array[String]:
 		if can_ride(type) and unlocks.is_unlocked(type):
 			types.append(type)
 	return types
+
+
+## type の色の戦車の [前の色, 後ろの色]（灰＋茶だけ2色。World.get_enemy_rear_color と同じ決め方）。
+## World を通さないのは、タイトル画面を開くときに、全部の敵のシーンまで読みこまないようにするため。
+static func body_colors(type: String) -> Array[Color]:
+	var enemy: Tank = RideTank.make_enemy(type)
+	var front: Color = enemy.stats.body_color
+	var two_tone: EnemyGrayBrown = enemy as EnemyGrayBrown
+	var rear: Color = two_tone.rear_color if two_tone != null else front
+	enemy.free()
+	return [front, rear]
