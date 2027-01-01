@@ -19,6 +19,8 @@ const HOLE_EDGE_WIDTH: float = 2.5
 
 var _wall_cells: Array[Vector2i] = []
 var _hole_cells: Array[Vector2i] = []
+## ステージメイクの「街」の床では、穴をひび割れたアスファルトにする（CrackedHole）。
+var _cracked_holes: bool = false
 ## まだ壊れていない赤い壁のマス。
 var _breakable_cells: Array[Vector2i] = []
 ## 木の壁と赤い壁を合わせた「壁があるマス」。となりに壁があるかを調べるのに使う。
@@ -62,6 +64,7 @@ func build(data: StageData) -> void:
 	_dark_walls = WallDarkStyle.uses_dark(data)
 	_breakable_style = (WallPainter.Style.BARRICADE if ExtraRoadStyle.applies_to(data)
 			else WallPainter.Style.BRICK)
+	_cracked_holes = CrackedHole.applies_to(data)
 	_update_solid_cells()
 	_rebuild_body($Walls as StaticBody2D, Constants.LAYER_WALL, _wall_cells)
 	# 弾のマスクには穴のレイヤーを入れていないので、弾は穴の上を通り抜ける。
@@ -133,6 +136,9 @@ func _draw() -> void:
 	for row: int in range(1, Constants.STAGE_ROWS):
 		draw_line(Vector2(0.0, row * tile), Vector2(stage_size.x, row * tile), GRID_COLOR)
 	for cell: Vector2i in _hole_cells:
+		if _cracked_holes:
+			CrackedHole.draw(self, cell, _hole_cells)
+			continue
 		var hole_center: Vector2 = StageData.cell_to_position(cell)
 		draw_circle(hole_center, HOLE_RADIUS, HOLE_EDGE_COLOR, true, -1.0, true)
 		draw_circle(hole_center, HOLE_RADIUS - HOLE_EDGE_WIDTH, HOLE_COLOR, true, -1.0, true)

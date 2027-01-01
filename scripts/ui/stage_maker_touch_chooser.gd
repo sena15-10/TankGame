@@ -29,6 +29,10 @@ const SWATCH_SIZE: int = 30
 const LOOK_SIZE: Vector2 = Vector2(140.0, 86.0)
 const LOOK_FONT_SIZE: int = 15
 const LOOK_ICON_SIZE: int = 30
+## 床は9種類あるので、2段に分けて並べる。2段でも画面に収まるよう、壁のボタンより低くし、見本の絵は左に置く。
+const FLOOR_COLUMNS: int = 5
+const FLOOR_SIZE: Vector2 = Vector2(140.0, 54.0)
+const FLOOR_FONT_SIZE: int = 13
 const CLOSE_SIZE: Vector2 = Vector2(150.0, 52.0)
 const CLEAR_SIZE: Vector2 = Vector2(170.0, 60.0)
 const TITLE_FONT_SIZE: int = 22
@@ -71,11 +75,13 @@ func _ready() -> void:
 	column.add_child(_make_title_row())
 	column.add_child(_make_parts())
 	column.add_child(_make_header(FLOOR_HEADER))
-	var floors: HBoxContainer = _make_row()
+	var floors: GridContainer = GridContainer.new()
+	floors.columns = FLOOR_COLUMNS
+	floors.add_theme_constant_override(&"h_separation", GAP)
+	floors.add_theme_constant_override(&"v_separation", GAP)
 	for area: int in FloorPainter.FLOOR_TEXTURES.size():
 		# 見本の絵は、PC の「床」のページと同じものを使う（同じ床が同じ絵に見えるように）。
-		var button: Button = _make_look_button("FloorChoice%d" % area, FloorPainter.FLOOR_NAMES[area],
-				FloorPainter.FLOOR_STAGES[area], StageMakerFloorPage._make_sample(area))
+		var button: Button = _make_floor_button(area)
 		button.pressed.connect(_choose.bind(floor_chosen, area))
 		floors.add_child(button)
 		_floor_buttons.append(button)
@@ -169,7 +175,16 @@ func _make_parts() -> GridContainer:
 	return grid
 
 
-## 床・壁の見た目のボタン（見本の絵が上、名前と使う面が下）。
+## 床のボタン（見本の絵が左、名前と使う面が右。ステージメイクだけの床は、使う面がないので名前だけ）。
+func _make_floor_button(area: int) -> Button:
+	var text: String = "%s\n%s" % [FloorPainter.FLOOR_NAMES[area], FloorPainter.FLOOR_STAGES[area]]
+	var button: Button = _make_button("FloorChoice%d" % area, text.strip_edges(), FLOOR_SIZE, FLOOR_FONT_SIZE, true)
+	button.icon = StageMakerFloorPage._make_sample(area)
+	button.add_theme_constant_override(&"icon_max_width", LOOK_ICON_SIZE)
+	return button
+
+
+## 壁の見た目のボタン（見本の絵が上、名前と使う面が下）。
 func _make_look_button(node_name: String, title: String, stages: String, sample: Texture2D) -> Button:
 	var button: Button = _make_button(node_name, "%s\n%s" % [title, stages], LOOK_SIZE, LOOK_FONT_SIZE, true)
 	button.icon = sample

@@ -5,14 +5,17 @@ extends Control
 ## ・戻す: Ctrl+Z（戻す）で木の板の床に戻り、やり直すで畳に戻る
 ## ・ファイル: 選んだ床がファイルの「floor 名前」の行に書かれ、読むと同じ床になる。木の板は書かない。
 ##   床の行がない（前に保存した）ファイルは木の板として読め、知らない床の名前は理由を出して読まない
-## ・遊ぶ: テストプレイ用の写しにも床が入り、41〜50面の床（コンクリート）では壁も黒い壁になる
+## ・遊ぶ: テストプレイ用の写しにも床が入り、41〜50面の床（コンクリート）では壁も黒い壁になる。
+##   ステージメイクだけの床（人工芝・砂場・ダンボール・街）では、ふつうの壁のまま
+## ・新しい床: ステージメイクだけの床も、ファイルに書いて読み直すと同じ床になり、床の一覧が左の欄からはみ出さない
+## ・街の穴: 「街」の床のときだけ、穴がひび割れたアスファルトになる（通れないマスは同じ）
 ## 調べ終わると、そのまま手でさわれる。
 
 enum Check { WAITING, OK, NG }
 
 const STAGE_MAKER_SCENE: PackedScene = preload("res://scenes/ui/stage_maker.tscn")
 const TEST_SAVE_PATH: String = "user://test_stage_maker_floor_save.cfg"
-const CHECK_NAMES: Array[String] = ["タブ", "選ぶ", "戻す", "ファイル", "遊ぶ"]
+const CHECK_NAMES: Array[String] = ["タブ", "選ぶ", "戻す", "ファイル", "遊ぶ", "新しい床", "街の穴"]
 const CHECK_TEXT: Array[String] = ["確認中", "OK", "NG"]
 ## 畳・テーブルクロス・コンクリートの床の番号（FloorPainter.FLOOR_TEXTURES の順）。
 const TATAMI: int = 1
@@ -48,6 +51,8 @@ func _ready() -> void:
 	_set_check(2, _check_undo())
 	_set_check(3, _check_file())
 	_set_check(4, _check_play())
+	_set_check(5, await _check_maker_floors())
+	_set_check(6, _check_town_holes())
 	var parts: PackedStringArray = PackedStringArray()
 	for index: int in CHECK_NAMES.size():
 		parts.append("%s %s（%s）" % [CHECK_NAMES[index], CHECK_TEXT[_checks[index]], _notes[index]])
@@ -131,6 +136,51 @@ func _check_play() -> bool:
 	_notes[4] = "写しの床 %d、コンクリートで黒い壁 %s、畳で黒い壁 %s" % [
 			play_data.floor_area, _yes(dark), _yes(tatami_dark)]
 	return play_data.floor_area == CONCRETE and dark and not tatami_dark
+
+
+func _check_maker_floors() -> bool:
+	var ok_count: int = 0
+	var total: int = FloorPainter.FLOOR_TEXTURES.size() - FloorPainter.MAIN_FLOOR_COUNT
+	for area: int in range(FloorPainter.MAIN_FLOOR_COUNT, FloorPainter.FLOOR_TEXTURES.size()):
+		_maker.select_floor(area)
+		var play_data: StageData = StageEdit.make_play_data(_maker.data)
+		var data: StageData = StageEdit.make_new()
+		StageEdit.place_enemy(data, "gray", Vector2i(20, 8), StageEdit.MAX_ENEMIES)
+		data.floor_area = area
+		var read: CustomStageFile.Parsed = CustomStageFile.parse(CustomStageFile.to_text(data, "新しい床の面"))
+		if (play_data.floor_area == area and not WallDarkStyle.uses_dark(play_data)
+				and read.data != null and read.data.floor_area == area):
+			ok_count += 1
+	await _click_control(_find("Tab1"))
+	var last: Control = _find("FloorButton%d" % (FloorPainter.FLOOR_TEXTURES.size() - 1))
+	var last_bottom: float = last.get_global_rect().end.y
+	# 画面を大きくしていても同じ答えになるよう、いまの窓ではなく、もとの画面の高さ（576）で比べる。
+	var screen_height: float = float(ProjectSettings.get_setting("display/window/size/viewport_height"))
+	var stage_bottom: float = screen_height - StageMakerPalette.BAR_HEIGHT
+	var fits: bool = last_bottom <= stage_bottom
+	_notes[5] = "ふつうの壁・ファイル %d / %d、いちばん下のボタン %.0f（欄の下 %.0f）" % [
+			ok_count, total, last_bottom, stage_bottom]
+	return total > 0 and ok_count == total and fits
+
+
+func _check_town_holes() -> bool:
+	var cracked_areas: Array[int] = []
+	var bodies_ok: bool = true
+	for area: int in FloorPainter.FLOOR_TEXTURES.size():
+		var data: StageData = StageEdit.make_new()
+		data.floor_area = area
+		data.hole_cells.append(Vector2i(10, 8))
+		data.hole_cells.append(Vector2i(11, 8))
+		var stage: Stage = (load("res://scenes/stage.tscn") as PackedScene).instantiate() as Stage
+		add_child(stage)
+		stage.build(data)
+		if stage.get("_cracked_holes"):
+			cracked_areas.append(area)
+		# となり合う2つの穴は、当たり判定では1つの長方形にまとまる。
+		bodies_ok = bodies_ok and stage.get_node(^"Holes").get_child_count() == 1
+		stage.queue_free()
+	_notes[6] = "ひび割れた穴になる床 %s、通れないマスは同じ %s" % [cracked_areas, _yes(bodies_ok)]
+	return cracked_areas == [FloorPainter.TOWN_AREA] and FloorPainter.FLOOR_KEYS[FloorPainter.TOWN_AREA] == "town" and bodies_ok
 
 
 func _find(node_name: String) -> Control:

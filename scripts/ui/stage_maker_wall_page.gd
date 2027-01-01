@@ -3,13 +3,14 @@ extends VBoxContainer
 ## ステージメイクの左の欄の「壁」のページ。木の壁（地形の記号 #）の見た目を、本編にある壁（ふつうの壁・黒い壁）から選ぶ。
 ## 床と別に選べるようにするため（例: 床は畳、壁は黒）。押すと wall_selected を出す（壁を変えるのは StageMaker）。
 ## 赤い壁（レンガ）は「地雷で壊れる」の目印なので、ここでは変えない（WallDarkStyle の決まりと同じ）。
-## 見た目は「床」のページ（stage_maker_floor_page.gd）とそろえる（見本の絵が上、名前と使う面が下）。
+## 見た目は「床」のページ（stage_maker_floor_page.gd）とそろえる（見本の絵が上、名前が下）。
 
 ## 壁の見た目が選ばれた（style は WallDarkStyle.WALL_NORMAL か WALL_DARK）。
 signal wall_selected(style: int)
 
-## ボタンの大きさ、見本の絵の大きさ（px）、文字の大きさ、ボタンの間のすきまは、床のページと同じにする。
-const BUTTON_SIZE: Vector2 = StageMakerFloorPage.BUTTON_SIZE
+## 見本の絵の大きさ（px）、文字の大きさ、ボタンの間のすきまは、床のページと同じにする。
+## ボタンは、2種類だけで場所があまるので、床より高くして、使う面も出す。
+const BUTTON_SIZE: Vector2 = Vector2(92.0, 62.0)
 const ICON_SIZE: int = StageMakerFloorPage.ICON_SIZE
 const FONT_SIZE: int = StageMakerFloorPage.FONT_SIZE
 const GAP: int = StageMakerFloorPage.GAP
