@@ -13,8 +13,6 @@ const SHADOW_OFFSET: Vector2 = Vector2(4.0, 4.0)
 const SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.28)
 ## 縁取りの色は、戦車の色にこの割合を掛けて暗くする（青い戦車なら紺になる）。
 const OUTLINE_DARKEN: float = 0.22
-## 金の黒いふちと、ダークレッドの赤いふち（どちらも拡大した写し）の大きさ。
-const OUTLINE_SCALE: float = 1.12
 ## 画像の形（透明でない所）だけを使い、色は1色でぬりつぶすシェーダー。
 ## modulate だけでは画像の暗い所（キャタピラなど）が暗いまま残り、縁が明るく見えないため。
 const SILHOUETTE_SHADER_CODE: String = """
@@ -65,6 +63,7 @@ func _ready() -> void:
 	_shadow_turret.modulate = SHADOW_COLOR
 	_smooth_sprites(_body)
 	_smooth_sprites(_turret)
+	_add_barrel_outlines()
 	_sync()
 
 
@@ -87,6 +86,41 @@ static func _smooth_sprites(part: Node2D) -> void:
 		var sprite: Sprite2D = child as Sprite2D
 		if sprite != null and sprite.material == null:
 			sprite.material = TankEdge.get_image_material()
+		_smooth_polygons(child)
+
+
+## 図形で足してある部品（長い砲身、地雷の箱など。どれも四角）のふちも、なめらかにする。
+static func _smooth_polygons(node: Node) -> void:
+	var part: Polygon2D = node as Polygon2D
+	if part != null:
+		part.material = TankEdge.get_box_material(_box_of(part))
+	for child: Node in node.get_children():
+		_smooth_polygons(child)
+
+
+## 図形で足した砲身は絵の写しに入らないので、少し大きい四角を、砲台の縁取りの子として置く
+## （縁取りの色・向き・大きさは、親から受けつぐ）。
+func _add_barrel_outlines() -> void:
+	# 太さはゲームの画面の px で決まっているので、砲台の拡大率で割っておく。
+	var grow: float = TankEdge.OUTLINE_WIDTH / (_turret.scale.x * _turret_sprite.scale.x)
+	for child: Node in _turret_sprite.get_children():
+		var part: Polygon2D = child as Polygon2D
+		if part == null:
+			continue
+		var box: Rect2 = _box_of(part).grow(grow)
+		var outline: Polygon2D = Polygon2D.new()
+		outline.polygon = PackedVector2Array([box.position, Vector2(box.end.x, box.position.y),
+				box.end, Vector2(box.position.x, box.end.y)])
+		outline.transform = part.transform
+		outline.material = TankEdge.get_box_material(box)
+		_outline_turret.add_child(outline)
+
+
+static func _box_of(part: Polygon2D) -> Rect2:
+	var box: Rect2 = Rect2(part.polygon[0], Vector2.ZERO)
+	for point: Vector2 in part.polygon:
+		box = box.expand(point)
+	return box
 
 
 ## 弾の目印（BulletAura）も、同じぬり方を使う。

@@ -10,18 +10,8 @@ const OUTLINE_WIDTH: float = 1.5
 ## 境目をまぜる幅（画面の1ピクセルを 1.0 とする）。
 const BLEND_PIXELS: float = 1.15
 
-## 絵と影のシェーダー。flat_color が true なら、形だけを使って1色でぬる（影用）。
-const SMOOTH_SHADER_CODE: String = """
-shader_type canvas_item;
-uniform bool flat_color = false;
-uniform float blend_pixels = 1.0;
-// modulate（白の敵が消えるときの薄まりもふくむ）。
-varying vec4 tint;
-
-void vertex() {
-	tint = COLOR;
-}
-
+## ドットの境目をなめらかにまぜて読む関数（金の光沢のシェーダーでも使う）。
+const SMOOTH_READ_CODE: String = """
 // 透明な所の色（黒）がふちにまざらないよう、透明度を掛けてから返す。
 vec4 dot_at(sampler2D image, ivec2 at) {
 	ivec2 size = textureSize(image, 0);
@@ -32,17 +22,33 @@ vec4 dot_at(sampler2D image, ivec2 at) {
 	return vec4(c.rgb * c.a, c.a);
 }
 
-void fragment() {
-	vec2 p = UV * vec2(textureSize(TEXTURE, 0));
+vec4 smooth_read(sampler2D image, vec2 uv, float blend_pixels) {
+	vec2 p = uv * vec2(textureSize(image, 0));
 	vec2 blend = max(fwidth(p), vec2(0.0001)) * blend_pixels;
 	vec2 border = floor(p + 0.5);
 	vec2 rate = clamp((p - border) / blend + 0.5, 0.0, 1.0);
 	ivec2 at = ivec2(border);
-	vec4 up = mix(dot_at(TEXTURE, at + ivec2(-1, -1)), dot_at(TEXTURE, at + ivec2(0, -1)), rate.x);
-	vec4 down = mix(dot_at(TEXTURE, at + ivec2(-1, 0)), dot_at(TEXTURE, at), rate.x);
+	vec4 up = mix(dot_at(image, at + ivec2(-1, -1)), dot_at(image, at + ivec2(0, -1)), rate.x);
+	vec4 down = mix(dot_at(image, at + ivec2(-1, 0)), dot_at(image, at), rate.x);
 	vec4 c = mix(up, down, rate.y);
-	vec3 rgb = flat_color ? vec3(1.0) : c.rgb / max(c.a, 0.001);
-	COLOR = vec4(rgb, c.a) * tint;
+	return vec4(c.rgb / max(c.a, 0.001), c.a);
+}
+"""
+
+## 絵と影のシェーダー。flat_color が true なら、形だけを使って1色でぬる（影用）。
+const SMOOTH_SHADER_CODE: String = "shader_type canvas_item;\n" + SMOOTH_READ_CODE + """
+uniform bool flat_color = false;
+uniform float blend_pixels = 1.0;
+// modulate（白の敵が消えるときの薄まりもふくむ）。
+varying vec4 tint;
+
+void vertex() {
+	tint = COLOR;
+}
+
+void fragment() {
+	vec4 c = smooth_read(TEXTURE, UV, blend_pixels);
+	COLOR = vec4(flat_color ? vec3(1.0) : c.rgb, c.a) * tint;
 }
 """
 
@@ -88,9 +94,36 @@ void fragment() {
 }
 """
 
+## 四角い図形（長い砲身、地雷の箱など）のシェーダー。Polygon2D の antialiased では
+## なめらかにならないので、四角の辺までの距離で、外側の1ピクセルをうすくする。
+const BOX_SHADER_CODE: String = """
+shader_type canvas_item;
+uniform vec2 box_center;
+uniform vec2 box_half;
+// うすくする所の分だけ、図形を外へ広げる。
+const float MARGIN = 1.0;
+varying vec4 tint;
+varying vec2 local;
+
+void vertex() {
+	tint = COLOR;
+	VERTEX += sign(VERTEX - box_center) * MARGIN;
+	local = VERTEX - box_center;
+}
+
+void fragment() {
+	vec2 pixel = max(fwidth(local), vec2(0.0001));
+	vec2 cover = clamp((box_half - abs(local)) / pixel + 0.5, 0.0, 1.0);
+	COLOR = vec4(tint.rgb, tint.a * cover.x * cover.y);
+}
+"""
+
 static var _image_material: ShaderMaterial = null
 static var _shadow_material: ShaderMaterial = null
-static var _outline_material: ShaderMaterial = null
+## 四角の位置と大きさごとの、図形の材料。
+static var _box_materials: Dictionary[Rect2, ShaderMaterial] = {}
+## 太さごとの、ふちの材料。
+static var _outline_materials: Dictionary[float, ShaderMaterial] = {}
 
 
 ## 車体・砲台の絵に使う材料。
@@ -111,11 +144,22 @@ static func get_shadow_material() -> ShaderMaterial:
 
 
 ## ふちに使う材料。絵と同じ大きさのスプライトに付ける（拡大しない）。
-static func get_outline_material() -> ShaderMaterial:
-	if _outline_material == null:
-		_outline_material = _make_material(OUTLINE_SHADER_CODE)
-		_outline_material.set_shader_parameter("width_px", OUTLINE_WIDTH)
-	return _outline_material
+static func get_outline_material(width: float = OUTLINE_WIDTH) -> ShaderMaterial:
+	if not _outline_materials.has(width):
+		var material: ShaderMaterial = _make_material(OUTLINE_SHADER_CODE)
+		material.set_shader_parameter("width_px", width)
+		_outline_materials[width] = material
+	return _outline_materials[width]
+
+
+## 四角い図形に使う材料。box は図形の中での位置と大きさ。
+static func get_box_material(box: Rect2) -> ShaderMaterial:
+	if not _box_materials.has(box):
+		var material: ShaderMaterial = _make_material(BOX_SHADER_CODE)
+		material.set_shader_parameter("box_center", box.get_center())
+		material.set_shader_parameter("box_half", box.size / 2.0)
+		_box_materials[box] = material
+	return _box_materials[box]
 
 
 static func _make_material(code: String) -> ShaderMaterial:
