@@ -54,6 +54,8 @@ static func attach(tank: Node2D, body: Node2D, body_sprite: Sprite2D, turret: No
 
 
 func _ready() -> void:
+	# 一時停止の中の設定画面で「影」を変えても、その場で反映されるようにする。
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	# 描く順は、影（車体→砲台）、縁取り（車体→砲台）。どれも本物の車体・砲台より先に描く。
 	_shadow_body = _make_copy(TankEdge.get_shadow_material())
 	_shadow_turret = _make_copy(TankEdge.get_shadow_material())
@@ -141,6 +143,9 @@ static func _get_silhouette_material() -> ShaderMaterial:
 func _sync() -> void:
 	_copy(_shadow_body, _body, _body_sprite, SHADOW_OFFSET)
 	_copy(_shadow_turret, _turret, _turret_sprite, SHADOW_OFFSET)
+	if not VisualStyle.shadows:
+		_shadow_body.visible = false
+		_shadow_turret.visible = false
 	_copy(_outline_body, _body, _body_sprite, Vector2.ZERO)
 	_copy(_outline_turret, _turret, _turret_sprite, Vector2.ZERO)
 	# 2P〜4P の色などは、あとから付くことがあるので、ここで毎回そろえる。

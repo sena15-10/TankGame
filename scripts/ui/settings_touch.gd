@@ -5,6 +5,7 @@ extends Node
 ## 左右の帯までの濃い幕・開いてすぐは押せない時間をつけ、そのうえで:
 ## ・「画面」（ウィンドウ・全画面）の行を隠す（スマホでは意味がないため）。キーの割り当ては TouchTexts が隠す
 ## ・BGM と効果音は、スライダーの左右に大きな「−」「＋」を足し、数を大きく出す（SettingsTouchVolume）
+## ・見出し「設定」の行の右に、影の「あり」「なし」を出す（SettingsTouchShadow。行を足すと画面に収まらないため）
 ## ・エイム線と「自分と味方の弾」は、2つ並べた選ぶボタンにする（SettingsTouchAim）
 ## ・指で変えたもの（「−」「＋」、つまみを離したとき、エイム線）は、その場で保存する（スマホでは「もどる」を押さずに
 ## 　アプリを閉じることがあるため。PC は、これまでどおり閉じるときに1回だけ保存する）
@@ -21,7 +22,7 @@ const CONTENT_SEPARATION: int = 24
 ## 出さない（DifficultySelect と同じ）。
 const HIDDEN_PATHS: Array[String] = [
 	"Content/Volumes/BgmName", "%BgmValue", "Content/Volumes/SfxName", "%SfxValue", "Content/DisplayRow",
-	"Content/AimGuideRow", "Content/AllyBulletsRow", "%BackButton", "Content/HintLabel",
+	"Content/AimGuideRow", "Content/AllyBulletsRow", "%BackButton", "Content/HintLabel", "Content/HeadingLabel",
 ]
 
 var _screen: SettingsScreen = null
@@ -31,6 +32,8 @@ var _grid: GridContainer = null
 var _volumes: Array[SettingsTouchVolume] = []
 var _aim: SettingsTouchAim = null
 var _ally: SettingsTouchAim = null
+## 見出しと影の行。
+var _shadow: SettingsTouchShadow = null
 ## タッチのときだけ出す部品。
 var _parts: Array[CanvasItem] = []
 ## 音量の表の元の値 [列の数, h_separation を上書きしていたか, その値, v_separation を上書きしていたか, その値]。
@@ -70,6 +73,11 @@ func aim() -> SettingsTouchAim:
 ## 「自分と味方の弾」の行（確認用シーンが調べる）。タッチになる前は null。
 func ally() -> SettingsTouchAim:
 	return _ally
+
+
+## 見出しと影の行（確認用シーンが調べる）。タッチになる前は null。
+func shadow() -> SettingsTouchShadow:
+	return _shadow
 
 
 func _on_touch_changed(touch: bool) -> void:
@@ -133,6 +141,9 @@ func _make_controls() -> void:
 	_ally = SettingsTouchAim.for_ally_bullets(_screen)
 	_ally.choice_pressed.connect(_on_ally_choice_pressed)
 	_parts.append(_ally.block)
+	_shadow = SettingsTouchShadow.new(_screen)
+	_shadow.choice_pressed.connect(_on_shadow_choice_pressed)
+	_parts.append(_shadow.row)
 
 
 ## 数・「−」「＋」が押せるか・エイム線の印を、いまの設定に合わせる。
@@ -145,6 +156,7 @@ func _refresh() -> void:
 	_kit.look.clear_marks()
 	_aim.mark(_kit.look, settings.aim_guide)
 	_ally.mark(_kit.look, settings.ally_bullets_hit)
+	_shadow.mark(_kit.look, settings.shadows)
 
 
 func _on_volume_changed() -> void:
@@ -167,6 +179,15 @@ func _on_ally_choice_pressed(hits: bool) -> void:
 	if settings == null or settings.ally_bullets_hit == hits:
 		return
 	(_screen.get_node("%AllyBulletsButton") as Button).pressed.emit()
+	_save()
+	_refresh()
+
+
+func _on_shadow_choice_pressed(shadows: bool) -> void:
+	var settings: GameSettings = _screen.get_settings()
+	if settings == null or settings.shadows == shadows:
+		return
+	(_screen.get_node("%ShadowButton") as Button).pressed.emit()
 	_save()
 	_refresh()
 

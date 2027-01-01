@@ -28,6 +28,9 @@ const NOT_WAITING: int = -1
 ## 全画面モード切り替えボタンに出す文字。
 const FULLSCREEN_ON_TEXT: String = "全画面"
 const FULLSCREEN_OFF_TEXT: String = "ウィンドウ"
+## 影の切り替えボタンに出す文字。
+const SHADOW_ON_TEXT: String = "あり"
+const SHADOW_OFF_TEXT: String = "なし"
 ## エイム線（スペシャルモードで、跳ね返りの先まで見せるか）の切り替えボタンに出す文字。
 const AIM_GUIDE_ON_TEXT: String = "オン（跳ね返りの先まで）"
 const AIM_GUIDE_OFF_TEXT: String = "オフ（カーソルまで）"
@@ -47,6 +50,7 @@ var _waiting_slot: int = NOT_WAITING
 @onready var _bgm_value: Label = %BgmValue
 @onready var _sfx_value: Label = %SfxValue
 @onready var _fullscreen_button: Button = %FullscreenButton
+@onready var _shadow_button: Button = %ShadowButton
 @onready var _aim_guide_button: Button = %AimGuideButton
 @onready var _ally_bullets_button: Button = %AllyBulletsButton
 @onready var _back_button: Button = %BackButton
@@ -62,14 +66,15 @@ func _ready() -> void:
 	_bgm_slider.value_changed.connect(_on_bgm_slider_changed)
 	_sfx_slider.value_changed.connect(_on_sfx_slider_changed)
 	_fullscreen_button.pressed.connect(_on_fullscreen_button_pressed)
+	_shadow_button.pressed.connect(_on_shadow_button_pressed)
 	_aim_guide_button.pressed.connect(_on_aim_guide_button_pressed)
 	_ally_bullets_button.pressed.connect(_on_ally_bullets_button_pressed)
 	_back_button.pressed.connect(close)
 	_reset_keys_button.pressed.connect(_on_reset_keys_pressed)
 	_make_key_buttons()
 	# 後ろの画面（タイトルや一時停止）のボタンへ選択が移らないよう、上下の移動をこの画面の中で回す。
-	var focus_order: Array[Control] = [_bgm_slider, _sfx_slider, _fullscreen_button, _aim_guide_button,
-			_ally_bullets_button]
+	var focus_order: Array[Control] = [_bgm_slider, _sfx_slider, _fullscreen_button, _shadow_button,
+			_aim_guide_button, _ally_bullets_button]
 	focus_order.append_array(_key_buttons)
 	focus_order.append_array([_reset_keys_button, _back_button])
 	_link_focus(focus_order)
@@ -126,6 +131,7 @@ func open(settings: GameSettings) -> void:
 	_sfx_slider.set_value_no_signal(float(settings.sfx_volume))
 	_update_labels()
 	_update_fullscreen_button()
+	_update_shadow_button()
 	_update_aim_guide_button()
 	_update_ally_bullets_button()
 	_waiting_slot = NOT_WAITING
@@ -177,6 +183,19 @@ func _on_fullscreen_button_pressed() -> void:
 
 func _update_fullscreen_button() -> void:
 	_fullscreen_button.text = FULLSCREEN_ON_TEXT if _settings.fullscreen else FULLSCREEN_OFF_TEXT
+
+
+## 押すたびに、影のありとなしを入れかえる。遊んでいる途中でも変わる。
+func _on_shadow_button_pressed() -> void:
+	if _settings == null:
+		return
+	_settings.shadows = not _settings.shadows
+	_settings.apply()
+	_update_shadow_button()
+
+
+func _update_shadow_button() -> void:
+	_shadow_button.text = SHADOW_ON_TEXT if _settings.shadows else SHADOW_OFF_TEXT
 
 
 ## 押すたびに、スペシャルモードのエイム線のオンとオフを入れかえる。遊んでいる途中でも、すぐに変わる。

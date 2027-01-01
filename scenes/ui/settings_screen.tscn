@@ -108,14 +108,25 @@ text = "画面"
 
 [node name="FullscreenButton" type="Button" parent="Content/DisplayRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 34)
+custom_minimum_size = Vector2(146, 34)
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
 text = "ウィンドウ"
 
-[node name="DisplaySpacer" type="Control" parent="Content/DisplayRow"]
-custom_minimum_size = Vector2(72, 0)
+[node name="ShadowName" type="Label" parent="Content/DisplayRow"]
+custom_minimum_size = Vector2(44, 0)
 layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "影"
+horizontal_alignment = 2
+
+[node name="ShadowButton" type="Button" parent="Content/DisplayRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(106, 34)
+layout_mode = 2
+tooltip_text = "壁と戦車の影と、明かり。見た目だけが変わる"
+theme_override_font_sizes/font_size = 20
+text = "あり"
 
 [node name="AimGuideRow" type="HBoxContainer" parent="Content"]
 layout_mode = 2

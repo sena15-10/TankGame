@@ -8,6 +8,7 @@ extends Node
 ## ・−＋: 指で押すと 10% ずつ変わってその場で保存し、100 と 0 で止まる（はしでは押せない見た目）。効果音も同じ
 ## ・おすすめ: 印がおすすめの音量（70%）の所にあり、みぞのその所を指で押すと 70% になる。下の字を押しても変わらない
 ## ・エイム線: いまの方にだけ印と「いま」が付き、もう一方を押すと設定が入れかわって保存され、印も移る
+## ・影: 見出しの行の「あり」「なし」も、ほかと同じ大きさで、いまの方に印が付く（入れかえは test_shadow_setting）
 ## ・味方の弾: 「自分と味方の弾」も同じように入れかわって保存され、エイム線の印は消えない
 ## ・一時停止: 一時停止の画面の中の設定画面でも、保存した値と印が出て、＋で変わり、「もどる」で一時停止の画面にもどる
 ## ・PC にもどす: マウスを使ったことにすると、タイトルと一時停止の両方の設定画面が、タッチにする前とまったく同じ
@@ -136,7 +137,7 @@ func _check_size() -> bool:
 		big = big and button.size.x >= MIN_TAP_SIZE and button.size.y >= MIN_TAP_SIZE \
 				and button.get_theme_font_size(&"font_size") >= MIN_BUTTON_TEXT_SIZE
 	for button: Button in [touch.aim().on_button, touch.aim().off_button, touch.ally().on_button,
-			touch.ally().off_button] as Array[Button]:
+			touch.ally().off_button, touch.shadow().on_button, touch.shadow().off_button] as Array[Button]:
 		big = big and button.size.y >= MIN_TAP_SIZE and button.get_theme_font_size(&"font_size") >= MIN_BUTTON_TEXT_SIZE \
 				and _mark_clear(button)
 	for volume: SettingsTouchVolume in touch.volumes():
@@ -188,7 +189,8 @@ func _placed(screen: SettingsScreen) -> bool:
 	if caption.visible:
 		back = back.merge(caption.get_global_rect())
 	var parts: Array[Control] = [touch.aim().on_button, touch.aim().off_button, touch.ally().on_button,
-			touch.ally().off_button, touch.ally().block, screen.get_node("Content/Volumes/TouchBgmName") as Control,
+			touch.ally().off_button, touch.ally().block, touch.shadow().on_button, touch.shadow().off_button,
+			screen.get_node("Content/Volumes/TouchBgmName") as Control,
 			screen.get_node("Content/Volumes/TouchSfxName") as Control]
 	for volume: SettingsTouchVolume in touch.volumes():
 		parts.append_array([volume.slider, volume.minus, volume.plus, volume.value_label] as Array[Control])
@@ -256,10 +258,10 @@ func _check_aim() -> bool:
 	var aim: SettingsTouchAim = _touch_of(_screen).aim()
 	var marks: Dictionary[Button, String] = _kit_of(_screen).look._marks
 	var settings: GameSettings = _screen.get_settings()
-	var first: bool = settings.aim_guide and marks.size() == 2 \
+	var first: bool = settings.aim_guide and marks.size() == 3 \
 			and marks.get(aim.on_button, "") == SettingsTouchAim.CURRENT_NOTE
 	await _tap(aim.off_button)
-	var switched: bool = not settings.aim_guide and not RideAimLine.guide_enabled and marks.size() == 2 \
+	var switched: bool = not settings.aim_guide and not RideAimLine.guide_enabled and marks.size() == 3 \
 			and marks.get(aim.off_button, "") == SettingsTouchAim.CURRENT_NOTE and not _read_saved().aim_guide
 	await _tap(aim.off_button)
 	var same: bool = not settings.aim_guide

@@ -7,3 +7,5 @@ extends RefCounted
 
 ## true なら画像を使う。画像が読めないときは、どの描き方も図形にもどる。
 static var use_images: bool = true
+## false なら、壁の長い影・部屋のすみの暗さ・明かりと、戦車の下の影を描かない（設定の「影」）。
+static var shadows: bool = true

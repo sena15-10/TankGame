@@ -20,10 +20,14 @@ var _cells_image: Image = null
 var _cells_texture: ImageTexture = null
 var _material: ShaderMaterial = ShaderMaterial.new()
 var _bake: SubViewport = SubViewport.new()
+## いま画面に出ている絵が、影ありで描いたものか。
+var _drawn_shadows: bool = true
 
 
 func _init() -> void:
 	name = "StageLight"
+	# 一時停止の中の設定画面で「影」を変えても、その場で描き直せるようにする。
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	var stage_size: Vector2i = Vector2i(Constants.STAGE_COLS, Constants.STAGE_ROWS) * Constants.TILE_SIZE
 	_cells_image = Image.create(Constants.STAGE_COLS, Constants.STAGE_ROWS, false, Image.FORMAT_RGB8)
 	_cells_texture = ImageTexture.create_from_image(_cells_image)
@@ -61,5 +65,13 @@ func refresh(solid: Dictionary[Vector2i, bool], holes: Array[Vector2i], dark_wal
 	_bake.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
+func _process(_delta: float) -> void:
+	if _drawn_shadows != VisualStyle.shadows:
+		queue_redraw()
+
+
 func _draw() -> void:
+	_drawn_shadows = VisualStyle.shadows
+	if not _drawn_shadows:
+		return
 	draw_texture_rect(_bake.get_texture(), Rect2(Vector2.ZERO, Vector2(_bake.size) / float(BAKE_SCALE)), false)

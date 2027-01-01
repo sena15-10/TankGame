@@ -18,6 +18,8 @@ const KEY_BGM: String = "bgm_volume"
 const KEY_SFX: String = "sfx_volume"
 const SECTION_DISPLAY: String = "display"
 const KEY_FULLSCREEN: String = "fullscreen"
+## 影を描くか。
+const KEY_SHADOWS: String = "shadows"
 ## スペシャルモードのエイム線（跳ね返りの先まで見せるか）。
 const KEY_AIM_GUIDE: String = "aim_guide"
 const SECTION_GAME: String = "game"
@@ -36,6 +38,8 @@ const VOLUME_STEP: int = 10
 var bgm_volume: int = DEFAULT_BGM_VOLUME
 var sfx_volume: int = MAX_VOLUME
 var fullscreen: bool = false
+## 影と明かりを描くか。見た目だけで、ルールは変わらない。
+var shadows: bool = true
 ## スペシャルモードで「エイム線つき」の戦車に乗ったとき、弾の通り道を跳ね返りの先まで見せるか。
 ## false なら、ふつうの自機と同じ、カーソルまでの線になる。
 var aim_guide: bool = true
@@ -58,6 +62,7 @@ func read() -> void:
 	bgm_volume = _read_volume(file, KEY_BGM, DEFAULT_BGM_VOLUME)
 	sfx_volume = _read_volume(file, KEY_SFX, MAX_VOLUME)
 	fullscreen = _read_bool(file, SECTION_DISPLAY, KEY_FULLSCREEN, false)
+	shadows = _read_bool(file, SECTION_DISPLAY, KEY_SHADOWS, true)
 	aim_guide = _read_bool(file, SECTION_DISPLAY, KEY_AIM_GUIDE, true)
 	ally_bullets_hit = _read_bool(file, SECTION_GAME, KEY_ALLY_BULLETS, true)
 	keys.read(file)
@@ -69,6 +74,7 @@ func write() -> Error:
 	file.set_value(SECTION, KEY_BGM, bgm_volume)
 	file.set_value(SECTION, KEY_SFX, sfx_volume)
 	file.set_value(SECTION_DISPLAY, KEY_FULLSCREEN, fullscreen)
+	file.set_value(SECTION_DISPLAY, KEY_SHADOWS, shadows)
 	file.set_value(SECTION_DISPLAY, KEY_AIM_GUIDE, aim_guide)
 	file.set_value(SECTION_GAME, KEY_ALLY_BULLETS, ally_bullets_hit)
 	keys.write(file)
@@ -80,6 +86,7 @@ func apply() -> void:
 	_apply_to_bus(BUS_BGM, bgm_volume, bgm_volume_to_db(bgm_volume))
 	_apply_to_bus(BUS_SFX, sfx_volume, volume_to_db(sfx_volume))
 	_apply_display_mode(fullscreen)
+	VisualStyle.shadows = shadows
 	RideAimLine.guide_enabled = aim_guide
 	Bullet.hits_allies = ally_bullets_hit
 	keys.apply()
