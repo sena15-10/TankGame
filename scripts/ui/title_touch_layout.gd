@@ -48,7 +48,7 @@ const LINE_LENGTH_RATIO: float = 0.56
 
 ## タイトルの上に重ねて出す画面。開いている間は ≡ を隠す（帯の上に残って、重ねて開けてしまわないように）。
 const OVERLAYS: Array[String] = ["PlayerSelect", "RideSelect", "DifficultySelect", "SettingsScreen", "%StageSelectPanel",
-		"WifiLobby", "MyStages", "LoadScreen"]
+		"WifiLobby", "MyStages", "LoadScreen", "EnemyBook"]
 
 var _title: Control = null
 ## いまタッチの並べ方にしてあるか。

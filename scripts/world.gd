@@ -57,6 +57,9 @@ var enemies_left: int = 0
 var destroyed_enemy_cells: Array[Vector2i] = []
 ## この面の道探し（敵が自機へ近づく道に使う）。
 var nav: NavGrid = NavGrid.new()
+## ステージに登場した敵を敵戦車ずかんへ記録するか（確認用シーンで本番記録を汚さないため差し替え可能）。
+var record_enemy_book: bool = true
+var enemy_book_path: String = EnemyBookSave.DEFAULT_PATH
 var _retarget_left: float = RETARGET_INTERVAL
 
 
@@ -79,6 +82,11 @@ func build(data: StageData, aim_fire_rate_scale: float = 1.0, player_count: int 
 		add_child(breakable_wall)
 
 	_add_players(data, player_count)
+
+	if record_enemy_book and not data.enemy_types.is_empty():
+		var book_save: EnemyBookSave = EnemyBookSave.new(enemy_book_path)
+		book_save.read()
+		book_save.mark_seen(data.enemy_types)
 
 	# 仮の敵の台数を、色の名前ごとに数える（出力の1行にまとめるため）。
 	var placeholder_counts: Dictionary[String, int] = {}
