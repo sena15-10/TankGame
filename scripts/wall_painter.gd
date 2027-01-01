@@ -23,7 +23,7 @@ const SIDE_TEXTURE_SHADE: Color = Color(0.62, 0.62, 0.66)
 
 ## 手前の横の面の高さ（px）。マス（32px）の下側をこの高さだけ暗く塗る。
 ## 当たり判定（1マス）からはみ出さないよう、マスの中に収める。積み木の高さが分かるよう、少し高めにする。
-const SIDE_HEIGHT: float = 10.0
+const SIDE_HEIGHT: float = 14.0
 ## 影をどれだけ右下にずらすか（px）。光が左上から当たっている見え方にする。
 const SHADOW_OFFSET: Vector2 = Vector2(5.0, 5.0)
 const SHADOW_COLOR: Color = Color(0.0, 0.0, 0.0, 0.22)

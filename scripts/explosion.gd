@@ -7,6 +7,7 @@ enum Kind {
 	MINE,
 }
 
+const GROUP: StringName = &"explosions"
 const MAX_RADIUS: float = 40.0
 const TANK_DURATION: float = 0.80
 const MINE_DURATION: float = 1.10
@@ -41,6 +42,7 @@ func setup_mine() -> void:
 
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	var is_mine: bool = (_kind == Kind.MINE)
 	var lobe_count: int = 7 if is_mine else 5
 	for i: int in lobe_count:
@@ -69,6 +71,11 @@ func _ready() -> void:
 		_spark_dists.append(randf_range(spark_max_dist * 0.45, spark_max_dist))
 		_spark_radii.append(randf_range(1.8, 3.2))
 		_spark_colors.append(spark_palette[i % spark_palette.size()])
+
+
+## まわりの床を照らす強さ（1〜0）。はじめがいちばん明るく、消えるまでにだんだん暗くなる（BattleGlow が使う）。
+func get_light_strength() -> float:
+	return clampf(1.0 - _elapsed / TANK_DURATION, 0.0, 1.0)
 
 
 func _process(delta: float) -> void:

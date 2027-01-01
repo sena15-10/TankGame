@@ -15,7 +15,7 @@ const LIGHT_STAGE: int = 40
 const L_WALLS: Array[Vector2i] = [Vector2i(4, 4), Vector2i(5, 4), Vector2i(6, 4), Vector2i(4, 5), Vector2i(4, 6)]
 const BRICK_NEXT_TO_WALL: Vector2i = Vector2i(7, 4)
 ## L字の内側の角（マス (4,4) の右下）。ここに縁があれば、縁が角でつながっている。
-const INNER_CORNER_POINT: Vector2 = Vector2(4 * 32 + 32 - 3, 4 * 32 + 32 - 11)
+const INNER_CORNER_POINT: Vector2 = Vector2(4 * 32 + 32 - 3, 4 * 32 + 32 - WallPainter.SIDE_HEIGHT - 1.0)
 
 var _world: World = null
 var _terrain_index: int = 0
