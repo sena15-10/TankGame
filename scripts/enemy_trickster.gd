@@ -30,7 +30,7 @@ const BACK_PROBE_TILES: float = 0.5
 ## （境目で「下がる・止まる」を毎フレームくり返して、その場でふるえないようにするため）。
 const BACK_RESUME_TILES: float = 0.5
 ## 車体の黒いふちどり。車体の画像を黒くぬった写しを、この倍率で車体の下に重ねる
-## （明るい縁取り TankDecoration と同じ大きさにして、その上にかぶせる）。
+## （ほかの戦車の縁取り TankDecoration と同じ太さにして、その上にかぶせる）。
 const OUTLINE_NODE_NAME: String = "GoldOutline"
 const OUTLINE_COLOR: Color = Color(0.0, 0.0, 0.0, 1.0)
 
@@ -190,8 +190,8 @@ func _add_outline() -> void:
 	var outline: Sprite2D = Sprite2D.new()
 	outline.name = OUTLINE_NODE_NAME
 	outline.texture = _body_sprite.texture
-	outline.scale = _body_sprite.scale * TankDecoration.OUTLINE_SCALE
+	outline.scale = _body_sprite.scale
 	outline.modulate = OUTLINE_COLOR
-	outline.material = TankDecoration._get_silhouette_material()
+	outline.material = TankEdge.get_outline_material()
 	_body.add_child(outline)
 	_body.move_child(outline, 0)
